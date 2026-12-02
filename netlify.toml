@@ -1,0 +1,86 @@
+[build]
+  command = "npm run build"
+  publish = "out"
+
+  [build.environment]
+    NODE_VERSION = "22"
+
+# Public MCP address. Forward requests to the Supabase backend without a redirect.
+[[redirects]]
+  from = "/mcp"
+  to = "https://psawxpjwkokscqgeqbgo.supabase.co/functions/v1/myoquant-mcp"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/mcp/"
+  to = "https://psawxpjwkokscqgeqbgo.supabase.co/functions/v1/myoquant-mcp"
+  status = 200
+  force = true
+
+# OAuth discovery for the MCP, proxied to Supabase. Must stay above the page rules and the 404 rule.
+[[redirects]]
+  from = "/.well-known/oauth-protected-resource"
+  to = "https://psawxpjwkokscqgeqbgo.supabase.co/functions/v1/myoquant-mcp/.well-known/oauth-protected-resource"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/.well-known/oauth-protected-resource/mcp"
+  to = "https://psawxpjwkokscqgeqbgo.supabase.co/functions/v1/myoquant-mcp/.well-known/oauth-protected-resource"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/oauth/consent"
+  to = "/oauth/consent.html"
+  status = 200
+
+# SPA fallback for client-side routing
+# Serve specific pages first, then fallback
+[[redirects]]
+  from = "/dashboard"
+  to = "/dashboard.html"
+  status = 200
+
+[[redirects]]
+  from = "/auth"
+  to = "/auth.html"
+  status = 200
+
+[[redirects]]
+  from = "/mesocycle"
+  to = "/mesocycle.html"
+  status = 200
+
+[[redirects]]
+  from = "/workout"
+  to = "/workout.html"
+  status = 200
+
+[[redirects]]
+  from = "/progress"
+  to = "/progress.html"
+  status = 200
+
+[[redirects]]
+  from = "/settings"
+  to = "/settings.html"
+  status = 200
+
+[[redirects]]
+  from = "/pricing"
+  to = "/pricing.html"
+  status = 200
+
+[[redirects]]
+  from = "/features"
+  to = "/features.html"
+  status = 200
+
+# Unknown paths return the real 404 page (do NOT rewrite to index.html with a 200 —
+# that masks every 404 as the homepage and breaks offline navigation expectations).
+[[redirects]]
+  from = "/*"
+  to = "/404.html"
+  status = 404

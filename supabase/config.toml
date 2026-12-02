@@ -1,0 +1,21 @@
+project_id = "myoquant"
+
+# The function verifies Supabase OAuth access tokens itself (issuer, JWKS signature, client_id claim).
+[functions.myoquant-mcp]
+verify_jwt = false
+entrypoint = "./functions/myoquant-mcp/index.ts"
+
+# Takes a first-party user session JWT; the function also rejects OAuth client tokens.
+[functions.myoquant-weekly-review]
+verify_jwt = true
+entrypoint = "./functions/myoquant-weekly-review/index.ts"
+
+# Classifies workout-note pain through jev. Same auth as the weekly review; fails closed to no flags.
+[functions.myoquant-note-check]
+verify_jwt = true
+entrypoint = "./functions/myoquant-note-check/index.ts"
+
+[auth.oauth_server]
+enabled = true
+authorization_url_path = "/oauth/consent"
+allow_dynamic_registration = true

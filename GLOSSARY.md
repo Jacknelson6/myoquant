@@ -1,0 +1,75 @@
+# Myoquant
+
+Myoquant plans and coaches hypertrophy training in blocks, following Renaissance Periodization's published rules, and adapts each block to how the lifter recovers.
+
+## Planning
+
+**Mesocycle**:
+A training block of several accumulation weeks followed by a **Deload** week, with a fixed set of **Workouts** repeated each week.
+_Avoid_: Block, routine, program, plan
+
+**Workout**:
+One planned training day inside a **Mesocycle**, listing its **Exercises** and their sets. It repeats every week.
+_Avoid_: Routine, day template
+
+**Session**:
+One performance of a **Workout** in a specific week, from **Check-in** to finish.
+_Avoid_: Workout (for the performed instance), log, completed workout
+
+**Muscle priority**:
+How much a muscle is trained in a **Mesocycle**: Emphasize, Grow, Train, Maintain or Skip.
+_Avoid_: Tier, focus level
+
+**Rep range**:
+The span of reps an **Exercise** is trained in for a whole **Mesocycle**, drawn from three loading bands: heavy 5 to 10, moderate 10 to 20, light 20 to 30.
+_Avoid_: Rep target (for the range itself)
+
+**Volume landmarks**:
+A muscle's weekly set thresholds: Keep (enough to maintain), Grow (the least that still builds muscle), Sweet spot (where most people grow best) and Limit (the most the lifter can recover from).
+_Avoid_: MV, MEV, MAV, MRV in anything a lifter reads
+
+## Coaching
+
+**Target**:
+The weight and reps the coach plans for one set before it is lifted. It is kept apart from what the lifter logs.
+_Avoid_: Suggestion, suggested weight, prescription
+
+**Down set**:
+A set given a lighter **Target** so its reps stay inside the **Rep range**.
+_Avoid_: Drop set, back-off set
+
+**First exposure**:
+An **Exercise** with no usable history, where the lifter picks a starting weight from the **Rep range** and **Reps left** target.
+
+**Reps left**:
+How many more reps the lifter could have done when they stopped a set. The coach sets a target per week and the lifter reports it once per **Exercise**.
+_Avoid_: RIR, reps in reserve, in the tank (in data and code names)
+
+**Coach line**:
+One plain-English sentence explaining why an **Exercise** has the **Targets** it has.
+_Avoid_: Engine note, reason (in the UI)
+
+## Adapting
+
+**Check-in**:
+The soreness question asked before a **Session**, scored by when each muscle healed: a while ago, just in time, or still sore.
+_Avoid_: Recovery feedback, soreness survey
+
+**Stimulus check**:
+Two scores (challenge and pump) a lifter gives a muscle in week one, used to set the next week's sets.
+_Avoid_: Pump rating (as a standalone question)
+
+**Weekly set decision**:
+The coach's choice to add, hold or reduce a muscle's weekly sets for the coming week, from its **Check-in** and performance.
+_Avoid_: Fatigue score, autoregulation, push/back-off action
+
+**Proposal**:
+A change the coach suggests and the lifter accepts or dismisses, never applied automatically: a **Recovery session** or an early **Deload**.
+_Avoid_: Recommendation, alert
+
+**Recovery session**:
+A lighter **Session** for one muscle, with half the sets and reps, after it underperforms two sessions in a row.
+_Avoid_: Recovery day (in code), light day
+
+**Deload**:
+The easy final week of a **Mesocycle**, or one brought forward by a **Proposal**, that clears fatigue before the next block.

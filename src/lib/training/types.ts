@@ -1,0 +1,237 @@
+// Shared training contract used by the app and Supabase MCP.
+export interface VolumeLandmarks {
+  mv: number; // Maintenance Volume
+  mev: number; // Minimum Effective Volume
+  mav: number; // Maximum Adaptive Volume
+  mrv: number; // Maximum Recoverable Volume
+}
+
+export type MuscleGroup =
+  | "Chest"
+  | "Back"
+  | "Shoulders"
+  | "Quads"
+  | "Hamstrings"
+  | "Glutes"
+  | "Biceps"
+  | "Triceps"
+  | "Calves"
+  | "Abs";
+
+export const ALL_MUSCLE_GROUPS: MuscleGroup[] = [
+  "Chest",
+  "Back",
+  "Shoulders",
+  "Quads",
+  "Hamstrings",
+  "Glutes",
+  "Biceps",
+  "Triceps",
+  "Calves",
+  "Abs",
+];
+
+export type TrainingAge = "beginner" | "intermediate" | "advanced";
+export type Goal = "hypertrophy" | "strength" | "maintenance";
+// Known splits plus any template/custom name (e.g. a superhero template "Superman").
+// The `(string & {})` keeps autocomplete for the known values while allowing any string.
+export type Split = "PPL" | "Upper/Lower" | "Full Body" | "Bro Split" | "Custom" | (string & {});
+
+export type WeightUnit = "kg" | "lbs";
+
+export interface UserProfile {
+  name: string;
+  trainingAge: TrainingAge;
+  goal: Goal;
+  availableDays: number;
+  volumeLandmarks: Record<MuscleGroup, VolumeLandmarks>;
+  dietPhase: "hypercaloric" | "hypocaloric" | "maintenance";
+  weightUnit: WeightUnit;
+}
+
+export interface Exercise {
+  id: string;
+  name: string;
+  primaryMuscle: MuscleGroup;
+  secondaryMuscles: MuscleGroup[];
+  equipment: string;
+  difficulty: string;
+  cues: string[];
+  tier: 1 | 2 | 3 | 4;
+  mechanicalTension: "high" | "medium" | "low";
+  stretchPosition: boolean;
+  stabilityDemand: "high" | "medium" | "low";
+  fatigueRatio: "high" | "medium" | "low";
+  recommendedRepRange: { min: number; max: number };
+  recommendedRIR: number;
+  notes: string;
+}
+
+export type MusclePriority = "normal" | "high" | "top" | "maintenance" | "none";
+
+export interface SetFeedback {
+  performance: "easy" | "right" | "hard";
+  estimatedRIR: number;
+}
+
+export interface ExerciseFeedback {
+  /** 1-3, only on exercises logged before the RP engine. Pump is now asked in the week 1 stimulus check, so a missing value means no signal. */
+  pump?: number;
+  jointFeel: "good" | "mild" | "pain";
+}
+
+/**
+ * Pre-workout soreness for one muscle, scored by WHEN it healed (RP).
+ * 0 = healed a while ago (RP soreness 0-1), 1 = healed just in time (RP 2),
+ * 2 = still sore (RP 3). Values logged before the RP engine meant
+ * fresh / a bit sore / still sore and map onto the same scale.
+ */
+export type Soreness = 0 | 1 | 2;
+
+/** RP weekly set decision for one muscle (SoHT Tables 2.2 and 2.3). */
+export interface MuscleWeekDecision {
+  muscle: MuscleGroup;
+  /** Week the decision applies to (the coming week). */
+  week: number;
+  /** Change versus the planned sets for that week. */
+  setDelta: number;
+  /** Resulting weekly sets, clamped to the muscle's landmarks for the diet phase. */
+  weeklySets: number;
+  action: "add" | "hold" | "reduce" | "recovery";
+  /** Plain English, no jargon. */
+  reason: string;
+}
+
+/** A proposal the lifter accepts or dismisses (never applied automatically). */
+export interface TrainingProposal {
+  id: string;
+  kind: "recovery_session" | "early_deload";
+  muscles: MuscleGroup[];
+  week: number;
+  title: string;
+  body: string;
+}
+export type RecoveryCheckIn = Partial<Record<MuscleGroup, Soreness>>;
+export type MuscleAction = "push" | "progress" | "hold" | "back_off";
+
+export interface WorkoutFeedback {
+  jointIssues: "none" | "mild" | "severe";
+  notes?: string;
+}
+
+/** RP loading bands (Scientific Principles of Hypertrophy Training pp. 248-250): 5-10, 10-20, 20-30 reps. */
+export type RepBand = "heavy" | "moderate" | "light";
+
+/** What the engine planned for one set, kept apart from what the lifter logs. */
+export interface SetTarget {
+  weight: number;
+  reps: number;
+  /** A lighter set added so reps stay inside the range (SoHT pp. 71-72). */
+  downSet?: boolean;
+}
+
+/** Week 1 stimulus check per muscle (SoHT Table 2.2): each scored 0-3. */
+export interface StimulusCheck {
+  challenge: 0 | 1 | 2 | 3;
+  pump: 0 | 1 | 2 | 3;
+}
+
+export interface WorkoutSet {
+  /** Planned target for this set. Absent on sets logged before the RP engine. */
+  target?: SetTarget;
+  weight: number;
+  reps: number;
+  completed: boolean;
+  timestamp?: number;
+  feedback?: SetFeedback;
+  /** True when 0 is a deliberate weight (bodyweight, or a machine with no added load), not a blank field. */
+  bodyweight?: boolean;
+}
+
+export interface WorkoutExercise {
+  exerciseId: string;
+  sets: WorkoutSet[];
+  targetSets: number;
+  targetReps: number;
+  targetRIR?: number;
+  feedback?: ExerciseFeedback;
+  suggestedWeight?: number;
+  engineNote?: string;
+  swapSuggested?: boolean;
+  /** Per-block override of the exercise's rep range. */
+  repRange?: { min: number; max: number };
+  /** Custom weight increment in the user's unit (odd machines, small dumbbell jumps). */
+  loadStep?: number;
+  /** Reps the lifter had left after the last set, asked once per exercise. */
+  repsInReserve?: number;
+  /** One plain-English line telling the lifter why these targets were chosen. */
+  targetReason?: string;
+  /** No usable history: set 1 asks the lifter to pick a weight with about 4 reps left. */
+  firstExposure?: boolean;
+  /** Progression frozen on this exercise because of joint pain; a swap is offered instead. */
+  painHold?: boolean;
+  /** Week 1 stimulus check for the exercise's primary muscle (asked after its last exercise that session). */
+  stimulus?: StimulusCheck;
+}
+
+export interface Workout {
+  id: string;
+  name: string;
+  dayOfWeek: number;
+  exercises: WorkoutExercise[];
+  completed: boolean;
+  startedAt?: number;
+  completedAt?: number;
+  feedback?: WorkoutFeedback;
+  isReview?: boolean;
+  targetWeek?: number;
+  mesocycleId?: string;
+  checkIn?: RecoveryCheckIn;
+}
+
+export interface NoteFlag {
+  muscle: MuscleGroup;
+  kind: "pain";
+  probability: number;
+}
+
+export interface CompletedWorkoutRecord {
+  workoutId: string;
+  week: number;
+  completedAt: number;
+  exercises: WorkoutExercise[];
+  feedback?: WorkoutFeedback;
+  checkIn?: RecoveryCheckIn;
+  noteFlags?: NoteFlag[];
+}
+
+export interface MesocycleReport {
+  muscleGrowth: Record<string, number>; // progressive overload % per muscle
+  bestExercises: { exerciseId: string; avgPump: number; progressionPct: number }[];
+  estimatedLandmarks: Partial<Record<MuscleGroup, VolumeLandmarks>>;
+  recommendations: string[];
+}
+
+export interface Mesocycle {
+  id: string;
+  name: string;
+  split: Split;
+  durationWeeks: number;
+  startWeek: number;
+  workouts: Workout[];
+  volumeProgression: Record<MuscleGroup, number[]>;
+  createdAt: number;
+  active: boolean;
+  musclePriorities?: Record<MuscleGroup, MusclePriority>;
+  report?: MesocycleReport;
+  completedWorkouts?: CompletedWorkoutRecord[];
+  weekWorkouts?: Record<string, Workout[]>;
+  /** Adaptive weekly sets per muscle decided by the RP set algorithm; overrides volumeProgression where present. */
+  adaptiveSets?: Partial<Record<MuscleGroup, number[]>>;
+  /** Weeks whose sets were already decided by the weekly set algorithm, so each runs once. */
+  decidedWeeks?: number[];
+  /** Recovery sessions the lifter accepted: muscle and week. */
+  recoveryWeeks?: { muscle: MuscleGroup; week: number }[];
+  /** Proposal ids the lifter dismissed. */
+  dismissedProposals?: string[];
+}

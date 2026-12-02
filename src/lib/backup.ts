@@ -1,0 +1,135 @@
+import { z } from "zod";
+import { customExercise, muscle } from "./agents/schema";
+import { useAppStore } from "./store";
+import type { Mesocycle, UserProfile, Workout, Exercise } from "./training/types";
+import type { SplitTemplate } from "./splits";
+
+/**
+ * Backup import. A backup file is untrusted input: it is parsed and validated
+ * here, then applied through the store's `restoreBackup` action so every row
+ * reaches the cloud through the outbox (docs/adr/0001). Shapes mirror
+ * src/lib/agents/schema.ts where the two overlap. Unknown keys are kept, not
+ * rejected, because older backups and cloud rows carry fields the app no
+ * longer writes.
+ */
+
+const MAX_BACKUP_BYTES = 5 * 1024 * 1024;
+
+const landmark = z.object({ mv: z.number(), mev: z.number(), mav: z.number(), mrv: z.number() }).passthrough();
+const profile = z.object({
+  name: z.string().max(100),
+  trainingAge: z.enum(["beginner", "intermediate", "advanced"]),
+  goal: z.enum(["hypertrophy", "strength", "maintenance"]),
+  availableDays: z.number().int().min(1).max(7),
+  volumeLandmarks: z.record(muscle, landmark),
+  dietPhase: z.enum(["hypercaloric", "hypocaloric", "maintenance"]),
+  weightUnit: z.enum(["kg", "lbs"]),
+}).passthrough();
+
+const workoutSet = z.object({ weight: z.number(), reps: z.number(), completed: z.boolean() }).passthrough();
+const workoutExercise = z.object({
+  exerciseId: z.string().min(1), sets: z.array(workoutSet), targetSets: z.number(), targetReps: z.number(),
+}).passthrough();
+const workout = z.object({
+  id: z.string().min(1), name: z.string(), dayOfWeek: z.number().int().min(0).max(6),
+  exercises: z.array(workoutExercise), completed: z.boolean(),
+}).passthrough();
+const completedRecord = z.object({
+  workoutId: z.string().min(1), week: z.number(), completedAt: z.number(), exercises: z.array(workoutExercise),
+}).passthrough();
+const mesocycle = z.object({
+  id: z.string().min(1), name: z.string(), split: z.string(),
+  durationWeeks: z.number().int().min(1).max(52), startWeek: z.number(),
+  workouts: z.array(workout), volumeProgression: z.record(z.string(), z.array(z.number())),
+  createdAt: z.number(), active: z.boolean(),
+  completedWorkouts: z.array(completedRecord).optional(),
+  weekWorkouts: z.record(z.string(), z.array(workout)).optional(),
+}).passthrough();
+const split = z.object({
+  id: z.string().min(1), name: z.string().min(1), daysPerWeek: z.number(),
+  dayLabels: z.array(z.string()), muscleGroupsPerDay: z.array(z.array(muscle)),
+}).passthrough();
+
+const backupSchema = z.object({
+  version: z.string(),
+  profile: profile.nullable().optional(),
+  mesocycles: z.array(mesocycle).optional(),
+  customExercises: z.array(customExercise.passthrough()).optional(),
+  customSplits: z.array(split).optional(),
+  favoriteExercises: z.array(z.string()).optional(),
+  onboardingComplete: z.boolean().optional(),
+  activeWorkout: workout.nullable().optional(),
+}).passthrough();
+
+/** The parts of a backup the app restores. Missing keys are left as they are. */
+export interface Backup {
+  profile?: UserProfile;
+  mesocycles?: Mesocycle[];
+  customExercises?: Exercise[];
+  customSplits?: SplitTemplate[];
+  favoriteExercises?: string[];
+  onboardingComplete?: boolean;
+  activeWorkout?: Workout;
+}
+
+export type BackupResult = { ok: true; summary: string } | { ok: false; error: string };
+
+const NOT_A_BACKUP = "This file isn't a Myoquant backup.";
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Say where the first problem is in words a lifter understands. */
+function describe(issue: z.ZodIssue): string {
+  const [head, index, ...rest] = issue.path;
+  const list = (one: string, many: string) => (typeof index === "number" ? `${one} ${index + 1}` : many);
+  const where = head === "profile" ? "your profile"
+    : head === "mesocycles" ? list("training block", "the training blocks")
+    : head === "customExercises" ? list("custom exercise", "your custom exercises")
+    : head === "customSplits" ? list("custom split", "your custom splits")
+    : head === "favoriteExercises" ? "your favorite exercises"
+    : head === "activeWorkout" ? "the workout in progress"
+    : "the file";
+  const field = rest.length > 0 ? String(rest[rest.length - 1]) : typeof index === "string" ? index : "";
+  if (!field && issue.code === "invalid_type" && issue.expected === "array") return `${where} should be a list`;
+  if (!field) return `${where} isn't in the expected form`;
+  return issue.code === "invalid_type" && issue.received === "undefined"
+    ? `${where} is missing "${field}"` : `${where} has a "${field}" value that doesn't look right`;
+}
+
+/**
+ * Check a backup file's text and, unless `dryRun` is set, apply it. Errors are
+ * plain English and nothing changes when the file is refused.
+ */
+export function importBackup(json: string, options: { dryRun?: boolean } = {}): BackupResult {
+  if (json.length > MAX_BACKUP_BYTES) return { ok: false, error: "That file is too large to be a backup." };
+  let raw: unknown;
+  try { raw = JSON.parse(json); } catch { return { ok: false, error: NOT_A_BACKUP }; }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: NOT_A_BACKUP };
+  const keys = raw as Record<string, unknown>;
+  if (typeof keys.version !== "string" || !["profile", "mesocycles", "exercises"].some((k) => k in keys)) {
+    return { ok: false, error: NOT_A_BACKUP };
+  }
+  const parsed = backupSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, error: `Couldn't read this backup: ${describe(parsed.error.issues[0])}. Nothing was changed.` };
+  }
+  const data = parsed.data;
+  const ids = (data.mesocycles ?? []).map((m) => m.id);
+  if (new Set(ids).size !== ids.length) {
+    return { ok: false, error: "Couldn't read this backup: two training blocks share the same id. Nothing was changed." };
+  }
+  // The legacy `exercises` catalog is ignored: it is not saved data.
+  const backup: Backup = {
+    ...(data.profile ? { profile: data.profile as unknown as UserProfile } : {}),
+    ...(data.mesocycles ? { mesocycles: data.mesocycles as unknown as Mesocycle[] } : {}),
+    ...(data.customExercises ? { customExercises: data.customExercises as unknown as Exercise[] } : {}),
+    ...(data.customSplits ? { customSplits: data.customSplits as unknown as SplitTemplate[] } : {}),
+    ...(data.favoriteExercises ? { favoriteExercises: data.favoriteExercises } : {}),
+    ...(data.onboardingComplete !== undefined ? { onboardingComplete: data.onboardingComplete } : {}),
+    ...(data.activeWorkout ? { activeWorkout: data.activeWorkout as unknown as Workout } : {}),
+  };
+  if (Object.keys(backup).length === 0) return { ok: false, error: "This backup has nothing to restore." };
+  if (!options.dryRun) useAppStore.getState().restoreBackup(backup);
+  const blocks = backup.mesocycles?.length;
+  return { ok: true, summary: blocks !== undefined ? `Restored ${plural(blocks, "training block")}.` : "Backup restored." };
+}

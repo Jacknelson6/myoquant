@@ -1,0 +1,103 @@
+import type { OutboxInput } from "./outbox";
+import type { Mesocycle, UserProfile, Workout } from "./training/types";
+
+/**
+ * The one place that turns app state into cloud rows. Each builder returns an
+ * outbox input (see src/lib/outbox.ts and docs/adr/0001): nothing here talks to
+ * Supabase. Store actions, hydrate re-pushes and backup restore all share these
+ * so a row never has two shapes.
+ */
+
+/** RP engine state that lives in one jsonb column; undefined fields are left out. */
+export const trainingStateOf = (m: Mesocycle) => Object.fromEntries(Object.entries({
+  adaptiveSets: m.adaptiveSets, decidedWeeks: m.decidedWeeks, recoveryWeeks: m.recoveryWeeks, dismissedProposals: m.dismissedProposals,
+}).filter(([, v]) => v !== undefined));
+
+export const mesocycleRow = (userId: string, m: Mesocycle) => ({
+  id: m.id,
+  user_id: userId,
+  name: m.name,
+  split: m.split,
+  duration_weeks: m.durationWeeks,
+  start_week: m.startWeek,
+  workouts: m.workouts,
+  week_workouts: m.weekWorkouts ?? {},
+  volume_progression: m.volumeProgression,
+  muscle_priorities: m.musclePriorities ?? null,
+  active: m.active,
+  report: m.report ?? null,
+  completed_workouts: m.completedWorkouts ?? [],
+  training_state: trainingStateOf(m),
+  created_at: new Date(m.createdAt).toISOString(),
+});
+
+export const profileFields = (profile: UserProfile) => ({
+  name: profile.name,
+  training_age: profile.trainingAge,
+  goal: profile.goal,
+  available_days: profile.availableDays,
+  volume_landmarks: profile.volumeLandmarks,
+  diet_phase: profile.dietPhase,
+  weight_unit: profile.weightUnit,
+});
+
+/** Everything in the preferences row except the in-progress workout. */
+export interface PreferenceFields {
+  favoriteExercises?: string[];
+  customSplits?: unknown[];
+  customExercises?: unknown[];
+  onboardingComplete?: boolean;
+}
+
+export const preferencesFields = (prefs: PreferenceFields): Record<string, unknown> => ({
+  ...(prefs.favoriteExercises !== undefined ? { favorite_exercises: prefs.favoriteExercises } : {}),
+  ...(prefs.customSplits !== undefined ? { custom_splits: prefs.customSplits } : {}),
+  ...(prefs.customExercises !== undefined ? { custom_exercises: prefs.customExercises } : {}),
+  ...(prefs.onboardingComplete !== undefined ? { onboarding_complete: prefs.onboardingComplete } : {}),
+});
+
+export interface HistoryInput {
+  id: string;
+  mesocycleId: string | null;
+  workout: Workout;
+  completedAt: number;
+}
+
+export const historyRow = (userId: string, h: HistoryInput) => ({
+  id: h.id,
+  user_id: userId,
+  mesocycle_id: h.mesocycleId,
+  name: h.workout.name,
+  day_of_week: h.workout.dayOfWeek,
+  exercises: h.workout.exercises,
+  started_at: h.workout.startedAt ? new Date(h.workout.startedAt).toISOString() : null,
+  completed_at: new Date(h.completedAt).toISOString(),
+  feedback: h.workout.feedback ?? null,
+});
+
+export const activeWorkoutRow = (userId: string, workout: Workout | null) => ({ user_id: userId, active_workout: workout ?? null });
+
+// ── Outbox inputs ───────────────────────────────────────────────
+
+export const mesocycleUpsert = (userId: string, m: Mesocycle): OutboxInput =>
+  ({ kind: "mesocycle.upsert", key: m.id, payload: mesocycleRow(userId, m) });
+
+export const mesocycleDelete = (id: string): OutboxInput =>
+  ({ kind: "mesocycle.delete", key: id, payload: { id } });
+
+export const profileUpsert = (userId: string, fields: Record<string, unknown>): OutboxInput =>
+  ({ kind: "profile.upsert", key: userId, payload: { id: userId, ...fields } });
+
+export const preferencesUpsert = (userId: string, fields: Record<string, unknown>): OutboxInput =>
+  ({ kind: "preferences.upsert", key: userId, payload: { user_id: userId, ...fields } });
+
+export const historyUpsert = (userId: string, h: HistoryInput): OutboxInput =>
+  ({ kind: "history.upsert", key: h.id, payload: historyRow(userId, h) });
+
+/** Latest value wins: queued saves collapse and the row resolver sends the live workout at send time. */
+export const activeWorkoutUpsert = (userId: string, workout: Workout | null): OutboxInput =>
+  ({ kind: "activeWorkout.upsert", key: userId, payload: activeWorkoutRow(userId, workout) });
+
+/** The lifter's apply/dismiss choices for one weekly review. Latest map wins: queued saves for the same review collapse. */
+export const weeklyReviewDecisions = (reviewId: string, decisions: Record<string, "applied" | "dismissed">): OutboxInput =>
+  ({ kind: "weeklyReview.decisions", key: reviewId, payload: { decisions } });

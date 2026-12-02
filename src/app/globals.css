@@ -1,0 +1,436 @@
+@import "tailwindcss";
+
+@custom-variant pointer-fine (@media (pointer: fine));
+@custom-variant desktop (@media (min-width: 868px));
+
+@theme inline {
+  /* ── Color Tokens (matched to RP Hyper dark mode) ─────────────────────── */
+  /* Three-tier background system: deepest → surface → elevated */
+  --color-background: #0e0f11;       /* mono charcoal: page bg, input bg */
+  --color-surface: #1b1c1f;          /* cards, content areas */
+  --color-card: #17181b;             /* premium card base */
+  --color-card-top: #2a2c31;         /* card gradient highlight */
+  --color-elevated: #4a4b50;         /* b1 — elevated panels, focused inputs */
+  --color-surface-hover: #26272b;    /* hover state for surfaces */
+
+  /* Text */
+  --color-foreground: #f4f6f8;       /* bc — primary text (near-white) */
+  --color-text-muted: #9a9aa3;       /* secondary text — ≥4.5:1 on bg + card (AA) */
+  --color-text-light: rgba(244, 246, 248, 0.55); /* tertiary text */
+  --color-text-disabled: rgba(244, 246, 248, 0.2);
+
+  /* Brand: monochrome (Rythm-style). The "accent" is white light, not a hue.
+     Filled accent controls use dark text (text-background). */
+  --color-accent: #f2f3f5;
+  --color-accent-hover: #ffffff;
+  --color-accent-muted: rgba(255, 255, 255, 0.08);
+  --color-accent-text: #eceef1;      /* emphasis text/icons on dark */
+
+  /* Semantic */
+  --color-success: #22c55e;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-info: #3b82f6;
+  --color-teal: #14B8A6;
+
+  /* Borders */
+  --color-border: rgba(244, 246, 248, 0.1);       /* standard */
+  --color-border-strong: rgba(244, 246, 248, 0.2); /* emphasized */
+
+  /* Fonts — Geist matches RP's clean sans-serif aesthetic */
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  /* ── Custom Font Scale (matched to RP Hyper) ──────────────────────────── */
+  --text-xxs: 0.66rem;   /* tiny labels */
+  --text-xs: 0.75rem;    /* 12px — small labels */
+  --text-sm: 0.8125rem;  /* 13px — body small */
+  --text-base: 0.9375rem;/* 15px — body */
+  --text-lg: 1.125rem;   /* 18px — large body */
+  --text-xl: 1.3125rem;  /* 21px — h4 */
+  --text-2xl: 1.4375rem; /* 23px — h3 */
+  --text-3xl: 1.625rem;  /* 26px — h2 */
+  --text-4xl: 2.125rem;  /* 34px — h1 */
+}
+
+/* ── Root Variables ───────────────────────────────────────────────────── */
+:root {
+  --safe-area-inset-top: env(safe-area-inset-top);
+  --safe-area-inset-bottom: env(safe-area-inset-bottom);
+  --rounded-btn: 4px;
+  --rounded-badge: 4px;
+
+  /* Semantic z-index scale — never use arbitrary 999/9999 */
+  --z-nav: 40;
+  --z-overlay: 60;
+  --z-modal: 80;
+  --z-toast: 90;
+  --z-banner: 95;
+  --z-splash: 100;
+}
+
+/* ── Base Styles ──────────────────────────────────────────────────────── */
+html {
+  -webkit-overflow-scrolling: touch;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  font-size: var(--text-base);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* No double-tap zoom; taps fire immediately like native controls. */
+  touch-action: manipulation;
+  text-rendering: optimizeLegibility;
+  /* Consistent digit widths app-wide so weights/reps/RIR/timers don't shimmer */
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Ambient light field ───────────────────────────────────────────────────
+   Soft monochrome light behind the app so glass surfaces have something to
+   frost. A fixed pseudo-element (background-attachment: fixed is ignored
+   on iOS). Drifts very slowly; static under reduced motion. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(28rem 28rem at 18% 12%, rgba(255, 255, 255, 0.13), transparent 62%),
+    radial-gradient(24rem 24rem at 88% 34%, rgba(255, 255, 255, 0.08), transparent 62%),
+    radial-gradient(32rem 26rem at 40% 92%, rgba(255, 255, 255, 0.07), transparent 64%),
+    radial-gradient(18rem 18rem at 70% 70%, rgba(170, 176, 190, 0.07), transparent 60%);
+  animation: ambient-drift 38s ease-in-out infinite alternate;
+}
+@keyframes ambient-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-3%, 2%, 0) scale(1.06); }
+}
+
+/* ── Typography defaults ─────────────────────────────────────────────────
+   In @layer base so utility classes (text-*, font-*) on an element win.
+   Unlayered, these rules beat Tailwind v4 utilities and forced every h1-h5
+   to bold and every <p> to 15px regardless of its classes. */
+@layer base {
+  h1 {
+    font-size: var(--text-4xl);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+  h2 {
+    font-size: var(--text-3xl);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  h3 {
+    font-size: var(--text-2xl);
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  h4 {
+    font-size: var(--text-xl);
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  h5 {
+    font-size: var(--text-lg);
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  p {
+    font-size: var(--text-base);
+    line-height: 1.5;
+  }
+}
+
+/* ── Safe Area ────────────────────────────────────────────────────────── */
+@supports (padding-top: env(safe-area-inset-top)) {
+  .safe-area-top {
+    padding-top: env(safe-area-inset-top);
+  }
+  .safe-area-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* ── Bottom Nav Spacing ───────────────────────────────────────────────── */
+.has-bottom-nav {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 868px) {
+  .has-bottom-nav {
+    padding-bottom: 0;
+  }
+}
+
+/* ── Mobile Footer (RP pattern) ───────────────────────────────────────── */
+@media (max-width: 867px) {
+  .mobile-footer {
+    padding-bottom: calc(var(--safe-area-inset-bottom) + 6px);
+    padding-top: 4px;
+  }
+  .padded-mobile-footer {
+    padding-bottom: max(16px, calc(var(--safe-area-inset-bottom) + 16px));
+  }
+}
+.safe-footer {
+  padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom));
+}
+
+/* ── RP-Style Utilities ───────────────────────────────────────────────── */
+.rp-border {
+  border-color: rgba(244, 246, 248, 0.1);
+}
+.rp-divide > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(244, 246, 248, 0.1);
+}
+
+/* Glass card — RP surface style */
+.glass-card {
+  background: rgba(255, 255, 255, 0.055);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+/* ── Premium surfaces (Rythm-inspired: slate gradient, soft radius) ──── */
+.card {
+  --glass-filter: blur(22px) saturate(150%);
+  position: relative;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(255, 255, 255, 0.06) 100%),
+    rgba(20, 21, 24, 0.42);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    0 12px 32px rgba(0, 0, 0, 0.32);
+}
+.card-flat {
+  --glass-filter: blur(14px) saturate(140%);
+  background: rgba(255, 255, 255, 0.055);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+/* Overlays (sheets, rest timer, dialogs): heavier frost and a darker tint so
+   whatever scrolls underneath never competes with the text. */
+.glass-sheet {
+  --glass-filter: blur(36px) saturate(170%);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03) 55%),
+    rgba(18, 19, 22, 0.8);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 24px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 -10px 50px rgba(0, 0, 0, 0.5);
+}
+/* Liquid glass for floating chrome: nav, rest bar, pills, sheets */
+.glass {
+  --glass-filter: blur(24px) saturate(180%);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)),
+    rgba(24, 25, 29, 0.86);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.04),
+    0 14px 40px rgba(0, 0, 0, 0.5);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass, .glass-sheet { background: #1d1e22; }
+  .card { background: #17181b; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .card, .glass, .glass-sheet { background: #1b1c20; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* Big light numerals with small units, e.g. 26 yr 2 mo */
+.num-display {
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+/* Micro status label: ● OPTIMAL. In a layer so utilities (e.g. normal-case) can override it. */
+@layer components {
+  .status-label {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+}
+
+/* RP input: sharp corners, deepest bg */
+.rp-input {
+  border-radius: var(--rounded-btn);
+  background: var(--color-background);
+  border: 1px solid rgba(244, 246, 248, 0.1);
+}
+.rp-input:focus {
+  background: var(--color-surface);
+  border-color: rgba(244, 246, 248, 0.3);
+  box-shadow: none;
+}
+
+/* RP button: sharp corners, no uppercase */
+.rp-btn {
+  border-radius: var(--rounded-btn);
+  text-transform: none;
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+/* RP text helpers */
+.text-light {
+  color: rgba(244, 246, 248, 0.55);
+}
+.text-disabled {
+  color: rgba(244, 246, 248, 0.2);
+}
+
+/* ── Desktop Layout (RP pattern: centered card on dark bg) ────────────── */
+.desktop-background {
+  background-color: #161616;
+  min-height: fit-content;
+}
+.desktop-content {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 16px;
+  color: var(--color-foreground);
+  width: 640px;
+}
+
+/* ── Scrollbar ────────────────────────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* ── Number Input Spinners ────────────────────────────────────────────── */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* ── Dialog Typography (RP pattern) ───────────────────────────────────── */
+.dialog-heading {
+  font-size: var(--text-xl);
+  font-weight: 500;
+  line-height: 1.5rem;
+  text-transform: uppercase;
+  color: var(--color-foreground);
+}
+.dialog-subheading {
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: 2rem;
+  color: var(--color-foreground);
+}
+
+/* ── View Transitions (RP slide patterns) ─────────────────────────────── */
+@keyframes slide-in-new {
+  0% { transform: translate(100%); }
+  100% { transform: translate(0); }
+}
+@keyframes slide-out-old {
+  0% { transform: translate(0); }
+  100% { transform: translate(-25%); }
+}
+@keyframes slide-in-old {
+  0% { transform: translate(-25%); }
+  100% { transform: translate(0); }
+}
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+@keyframes slide-out-new {
+  0% { transform: translate(0); }
+  100% { transform: translate(100%); }
+}
+::view-transition-new(nav-in-slide) {
+  animation: slide-in-new 0.3s ease both;
+}
+::view-transition-old(nav-in-slide) {
+  animation: slide-out-old 0.3s ease both;
+}
+::view-transition-new(nav-out-slide) {
+  animation: slide-in-old 0.3s ease both;
+}
+::view-transition-old(nav-out-slide) {
+  animation: slide-out-new 0.3s ease both;
+  z-index: var(--z-splash);
+}
+
+/* ── Keyboard focus ring (focus-visible only — never shows on mouse click) ── */
+:focus-visible {
+  outline: 2px solid var(--color-accent-hover);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ── Reduced motion ───────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

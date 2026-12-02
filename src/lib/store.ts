@@ -1,0 +1,656 @@
+"use client";
+
+import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
+import { idbStorage } from "./idb-storage";
+import { VOLUME_DEFAULTS } from "./volume-defaults";
+import type { SplitTemplate } from "./splits";
+import { currentTrainingWeek } from "./training/weeks";
+import { buildSession } from "./training/engine/session";
+import { completeSession, owningMesocycle, prepareSession } from "./training/lifecycle";
+import { getExerciseById } from "./exercises";
+import { shouldCheckNote } from "./notes/flags";
+import { checkWorkoutNote } from "./notes/client";
+import { getCloudOwner } from "./cloud-version";
+import { queueWrites, setOutboxRowResolver } from "./outbox";
+import { activeWorkoutUpsert, historyUpsert, mesocycleDelete, mesocycleRow, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert } from "./cloud-rows";
+import type { Backup } from "./backup";
+import { requestPersistentStorage } from "./idb-storage";
+
+export * from "./training/types";
+import type { VolumeLandmarks, MuscleGroup, WeightUnit, UserProfile, Exercise, StimulusCheck, ExerciseFeedback, WorkoutFeedback, WorkoutSet, WorkoutExercise, Workout, CompletedWorkoutRecord, Mesocycle, RecoveryCheckIn, NoteFlag } from "./training/types";
+
+// Every cloud write goes through the outbox (src/lib/outbox.ts): queued durably,
+// tried at once, and retried until the server accepts it. Row shapes live in
+// cloud-rows.ts.
+
+// A finished workout opened for review is not in-progress work.
+const liveWorkout = (w: Workout | null) => (w && !w.completed && !w.isReview ? w : null);
+
+interface AppState {
+  // Profile
+  profile: UserProfile | null;
+  setProfile: (profile: UserProfile) => void;
+  updateProfile: (updates: Partial<UserProfile>) => void;
+  updateDietPhase: (phase: UserProfile["dietPhase"]) => void;
+  updateWeightUnit: (unit: WeightUnit) => void;
+  updateVolumeLandmarks: (muscle: MuscleGroup, landmarks: VolumeLandmarks) => void;
+  resetToDefaults: () => void;
+
+  // Mesocycles
+  mesocycles: Mesocycle[];
+  createMesocycle: (mesocycle: Mesocycle) => void;
+  addMesocycle: (mesocycle: Mesocycle) => void;
+  updateMesocycle: (id: string, updates: Partial<Mesocycle>) => void;
+  deleteMesocycle: (id: string) => void;
+  /** Replace local data with a validated backup and queue every row for the cloud (see backup.ts). */
+  restoreBackup: (backup: Backup) => void;
+  getActiveMesocycle: () => Mesocycle | undefined;
+
+  // Workouts
+  activeWorkout: Workout | null;
+  startWorkout: (workout: Workout, checkIn?: RecoveryCheckIn) => void;
+  pendingStart: Workout | null;
+  requestStart: (workout: Workout) => void;
+  clearPendingStart: () => void;
+  viewCompletedWorkout: (workout: Workout, weekNum: number) => void;
+  completeWorkout: (weekOverride?: number) => void;
+  /** Attaches pain flags from a note check to the saved record identified by workoutId, week and completedAt. */
+  setRecordNoteFlags: (workoutId: string, week: number, completedAt: number, flags: NoteFlag[]) => void;
+  updateWorkoutExercise: (
+    exerciseIdx: number,
+    updates: Partial<WorkoutExercise>
+  ) => void;
+  updateWorkoutSet: (
+    exerciseIdx: number,
+    setIdx: number,
+    data: Partial<WorkoutSet>
+  ) => void;
+  /** Reps the lifter had left after an exercise's last set. Saved with the workout and history. */
+  setRepsInReserve: (exerciseIdx: number, reps: number) => void;
+  /** Week 1 stimulus check (how hard, pump) for an exercise's primary muscle. */
+  setStimulus: (exerciseIdx: number, check: StimulusCheck) => void;
+  cancelWorkout: () => void;
+  addSetToActiveExercise: (exerciseIdx: number) => void;
+  removeSetFromActiveExercise: (exerciseIdx: number) => void;
+  skipActiveExercise: (exerciseIdx: number) => void;
+  removeActiveExercise: (exerciseIdx: number) => void;
+  reorderActiveExercise: (exerciseIdx: number, direction: "up" | "down") => void;
+
+  // Feedback
+  updateExerciseFeedback: (exerciseIdx: number, feedback: ExerciseFeedback) => void;
+  updateWorkoutFeedback: (feedback: WorkoutFeedback) => void;
+
+  // Exercises
+  exercises: Exercise[];
+  setExercises: (exercises: Exercise[]) => void;
+  customExercises: Exercise[];
+  addCustomExercise: (exercise: Exercise) => void;
+
+  // Custom splits
+  customSplits: SplitTemplate[];
+  deleteCustomSplit: (name: string) => void;
+
+  // Favorite exercises
+  favoriteExercises: string[];
+  toggleFavoriteExercise: (exerciseId: string) => void;
+
+  // UI state
+  hydrated: boolean;
+  onboardingComplete: boolean;
+  setOnboardingComplete: (val: boolean) => void;
+
+  // Local-cache ownership — which auth user the persisted (IndexedDB) data belongs to.
+  // null = anonymous (e.g. onboarding before sign-up).
+  ownerId: string | null;
+  cloudEpoch: number;
+  setOwner: (id: string | null) => void;
+  clearUserData: () => void;
+}
+
+// Debounce timer for active workout sync
+let activeWorkoutSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function cancelPendingWorkoutSync() {
+  if (activeWorkoutSyncTimer) clearTimeout(activeWorkoutSyncTimer);
+  activeWorkoutSyncTimer = null;
+}
+
+// The in-progress workout is saved often, so a save waits 500ms for the next
+// set before it is queued. Queued saves collapse to the latest one in the
+// outbox (kind "activeWorkout.upsert"), and the replay sends the live workout.
+const ACTIVE_WORKOUT_DEBOUNCE_MS = 500;
+
+const debouncedSyncActiveWorkout = (activeWorkout: Workout | null) => {
+  cancelPendingWorkoutSync();
+  const expectedOwner = getCloudOwner();
+  activeWorkoutSyncTimer = setTimeout(() => {
+    activeWorkoutSyncTimer = null;
+    // A sign-out or account switch since the save must not carry it to another account.
+    void queueWrites((userId) => expectedOwner !== getCloudOwner() || (expectedOwner && userId !== expectedOwner)
+      ? [] : [activeWorkoutUpsert(userId, activeWorkout)]);
+  }, ACTIVE_WORKOUT_DEBOUNCE_MS);
+};
+
+// Clear used when a workout ends. Cancels any pending debounced write so a stale
+// in-progress snapshot can't land after the clear. Queued in the outbox (not
+// best effort) so a workout finished offline does not come back as "active" on
+// the next launch; the replay sends whatever is in progress at send time.
+const clearActiveWorkoutInCloud = () => {
+  cancelPendingWorkoutSync();
+  void queueWrites((userId) => [activeWorkoutUpsert(userId, null)]);
+};
+
+export const useAppStore = create<AppState>()(
+  persist(
+    (set, get) => ({
+      // Profile
+      profile: null,
+      setProfile: (profile) => {
+        set({ profile });
+        void queueWrites((userId) => [profileUpsert(userId, profileFields(profile))]);
+      },
+      updateProfile: (updates) => {
+        set((state) => ({
+          profile: state.profile ? { ...state.profile, ...updates } : null,
+        }));
+        const profile = get().profile;
+        if (profile) void queueWrites((userId) => [profileUpsert(userId, profileFields(profile))]);
+      },
+      updateDietPhase: (phase) => {
+        set((state) => ({
+          profile: state.profile
+            ? { ...state.profile, dietPhase: phase }
+            : null,
+        }));
+        void queueWrites((userId) => [profileUpsert(userId, { diet_phase: phase })]);
+      },
+      updateWeightUnit: (unit) => {
+        set((state) => ({
+          profile: state.profile
+            ? { ...state.profile, weightUnit: unit }
+            : null,
+        }));
+        void queueWrites((userId) => [profileUpsert(userId, { weight_unit: unit })]);
+      },
+      updateVolumeLandmarks: (muscle, landmarks) => {
+        set((state) => ({
+          profile: state.profile
+            ? {
+                ...state.profile,
+                volumeLandmarks: {
+                  ...state.profile.volumeLandmarks,
+                  [muscle]: landmarks,
+                },
+              }
+            : null,
+        }));
+        const profile = get().profile;
+        if (profile) void queueWrites((userId) => [profileUpsert(userId, { volume_landmarks: profile.volumeLandmarks })]);
+      },
+      resetToDefaults: () =>
+        set((state) => {
+          const trainingAge = state.profile?.trainingAge ?? "intermediate";
+          return {
+            profile: state.profile
+              ? {
+                  ...state.profile,
+                  volumeLandmarks: VOLUME_DEFAULTS[trainingAge],
+                }
+              : null,
+          };
+        }),
+
+      // Mesocycles
+      mesocycles: [],
+      createMesocycle: (mesocycle) => {
+        const before = get().mesocycles;
+        set((state) => ({
+          mesocycles: [
+            ...state.mesocycles.map((m) => ({ ...m, active: false })),
+            { ...mesocycle, active: true },
+          ],
+        }));
+        // The new plan plus every plan this one deactivated, as full rows.
+        const created = get().mesocycles;
+        void queueWrites((userId) => created
+          .filter((m) => m.id === mesocycle.id || before.find((b) => b.id === m.id)?.active)
+          .map((m) => mesocycleUpsert(userId, m)));
+      },
+      addMesocycle: (mesocycle) =>
+        set((state) => ({ mesocycles: [...state.mesocycles, mesocycle] })),
+      updateMesocycle: (id, updates) => {
+        set((state) => ({
+          mesocycles: state.mesocycles.map((m) =>
+            m.id === id ? { ...m, ...updates } : m
+          ),
+        }));
+        const updated = get().mesocycles.find((m) => m.id === id);
+        if (updated) void queueWrites((userId) => [mesocycleUpsert(userId, updated)]);
+      },
+      deleteMesocycle: (id) => {
+        set((state) => ({
+          mesocycles: state.mesocycles.filter((m) => m.id !== id),
+        }));
+        void queueWrites(() => [mesocycleDelete(id)]);
+      },
+      restoreBackup: (backup) => {
+        const before = get();
+        const staleIds = backup.mesocycles ? before.mesocycles.filter((m) => !backup.mesocycles!.some((b) => b.id === m.id)).map((m) => m.id) : [];
+        // One state change, one ordered batch. Deletes are queued before the
+        // upserts so a late delete can never wipe a restored row.
+        set({
+          ...(backup.profile ? { profile: backup.profile } : {}),
+          ...(backup.mesocycles ? { mesocycles: backup.mesocycles } : {}),
+          ...(backup.customExercises ? { customExercises: backup.customExercises } : {}),
+          ...(backup.customSplits ? { customSplits: backup.customSplits } : {}),
+          ...(backup.favoriteExercises ? { favoriteExercises: backup.favoriteExercises } : {}),
+          ...(backup.onboardingComplete !== undefined ? { onboardingComplete: backup.onboardingComplete } : {}),
+          ...(backup.activeWorkout ? { activeWorkout: backup.activeWorkout } : {}),
+        });
+        const prefs = preferencesFields({
+          favoriteExercises: backup.favoriteExercises, customSplits: backup.customSplits,
+          customExercises: backup.customExercises, onboardingComplete: backup.onboardingComplete,
+        });
+        void queueWrites((userId) => [
+          ...staleIds.map(mesocycleDelete),
+          ...(backup.mesocycles ?? []).map((m) => mesocycleUpsert(userId, m)),
+          ...(backup.profile ? [profileUpsert(userId, profileFields(backup.profile))] : []),
+          ...(Object.keys(prefs).length > 0 ? [preferencesUpsert(userId, prefs)] : []),
+          ...(backup.activeWorkout ? [activeWorkoutUpsert(userId, backup.activeWorkout)] : []),
+        ]);
+      },
+      getActiveMesocycle: () => get().mesocycles.find((m) => m.active),
+
+      // Workouts
+      activeWorkout: null,
+      pendingStart: null,
+      requestStart: (workout) => set({ pendingStart: workout }),
+      clearPendingStart: () => set({ pendingStart: null }),
+      startWorkout: (workout, checkIn) => {
+        const state = get();
+        // The block that owns the workout (normally the active one) decides the week and builds the session.
+        const meso = owningMesocycle(state.mesocycles.filter((m) => m.active || m.id === workout.mesocycleId), workout);
+        const weightUnit = state.profile?.weightUnit ?? "kg";
+        const unbuilt = () => ({ ...workout, completed: false, completedAt: undefined, feedback: undefined,
+          exercises: workout.exercises.map((ex) => ({ ...ex, feedback: undefined,
+            sets: Array.from({ length: ex.targetSets }, () => ({ weight: ex.suggestedWeight ?? 0, reps: ex.targetReps, completed: false })) })) });
+        let fresh: Workout;
+        if (meso) {
+          const session = { workoutId: workout.id, week: workout.targetWeek ?? currentTrainingWeek(meso), checkIn,
+            profile: state.profile, lookup: getExerciseById, weightUnit };
+          try {
+            const prepared = prepareSession({ ...session, meso });
+            if (prepared.meso !== meso) {
+              // Saved through the normal path so the outbox syncs it; this week's sets then use it.
+              get().updateMesocycle(meso.id, { adaptiveSets: prepared.meso.adaptiveSets, decidedWeeks: prepared.meso.decidedWeeks });
+            }
+            fresh = prepared.workout;
+          } catch (err) {
+            console.error("Starting from the engine failed; using the planned sets", err);
+            try {
+              fresh = buildSession({ ...session, meso, profile: state.profile ?? undefined });
+            } catch (buildErr) {
+              console.error("buildSession failed; starting the stored workout instead", buildErr);
+              fresh = unbuilt();
+            }
+          }
+        } else {
+          fresh = unbuilt();
+        }
+        set({ pendingStart: null, activeWorkout: { ...fresh, startedAt: Date.now() } });
+        // Make the freshly-started workout cloud-visible right away.
+        debouncedSyncActiveWorkout(get().activeWorkout);
+      },
+      viewCompletedWorkout: (workout, weekNum) => {
+        const state = get();
+        const activeMeso = state.mesocycles.find((m) => m.active);
+        const record = (activeMeso?.completedWorkouts ?? []).find(
+          (cw) => cw.workoutId === workout.id && cw.week === weekNum
+        );
+        if (!record) {
+          // Fallback: start as normal if no record found
+          get().startWorkout(workout);
+          return;
+        }
+        set({
+          activeWorkout: {
+            ...workout,
+            completed: true,
+            completedAt: record.completedAt,
+            feedback: record.feedback,
+            exercises: record.exercises,
+            isReview: true,
+          },
+        });
+      },
+      completeWorkout: (weekOverride) => {
+        const aw = get().activeWorkout;
+        if (!aw) return;
+        const completedAt = Date.now();
+        // Same lifecycle as the MCP: the week is the workout's own target week (the override only covers
+        // sessions saved before weeks were stamped), and history belongs to the block that owns the workout.
+        const owner = owningMesocycle(get().mesocycles, aw);
+        const done = owner ? completeSession({ meso: owner, workout: aw, now: completedAt, fallbackWeek: weekOverride }) : null;
+        set((state) => ({
+          activeWorkout: null,
+          mesocycles: done ? state.mesocycles.map((m) => (m.id === done.meso.id ? done.meso : m)) : state.mesocycles,
+        }));
+
+        // One ordered, durable batch: the plan row that gained the record, then
+        // the history row that references the plan, then the in-progress clear
+        // (otherwise the finished workout resurrects as "active" on the next
+        // launch or device and can be saved twice). Each replays as an upsert on
+        // its primary key, so a retry never duplicates the session.
+        cancelPendingWorkoutSync();
+        const savedMeso = done ? get().mesocycles.find((m) => m.id === done.meso.id) : undefined;
+        void queueWrites((userId) => [
+          ...(savedMeso ? [mesocycleUpsert(userId, savedMeso)] : []),
+          historyUpsert(userId, { id: `${aw.id}-${completedAt}`, mesocycleId: done?.meso.id ?? null, workout: aw, completedAt }),
+          activeWorkoutUpsert(userId, null),
+        ]);
+        void requestPersistentStorage();
+
+        // Fire and forget: a pain note can only make the next session more conservative, and a failure here changes nothing.
+        const note = aw.feedback?.notes;
+        if (shouldCheckNote(note)) {
+          const muscles = [...new Set(aw.exercises.flatMap((ex) => {
+            const muscle = getExerciseById(ex.exerciseId)?.primaryMuscle;
+            return muscle ? [muscle] : [];
+          }))];
+          const saved = get().mesocycles.flatMap((m) => m.completedWorkouts ?? [])
+            .find((r) => r.workoutId === aw.id && r.completedAt === completedAt);
+          if (muscles.length > 0 && saved) {
+            void checkWorkoutNote(note as string, muscles).then((flags) => {
+              if (flags.length > 0) get().setRecordNoteFlags(saved.workoutId, saved.week, saved.completedAt, flags);
+            }).catch(() => {});
+          }
+        }
+      },
+      setRecordNoteFlags: (workoutId, week, completedAt, flags) => {
+        const matches = (r: CompletedWorkoutRecord) => r.workoutId === workoutId && r.week === week && r.completedAt === completedAt;
+        const owner = get().mesocycles.find((m) => (m.completedWorkouts ?? []).some(matches));
+        if (!owner || flags.length === 0) return;
+        set((state) => ({
+          mesocycles: state.mesocycles.map((m) => m.id !== owner.id ? m : {
+            ...m,
+            completedWorkouts: (m.completedWorkouts ?? []).map((r) => matches(r) ? { ...r, noteFlags: flags } : r),
+          }),
+        }));
+        // Queued behind the completion write for the same plan, and collapsed into
+        // it when that write has not been sent yet, so neither overwrites the other.
+        const updated = get().mesocycles.find((m) => m.id === owner.id);
+        if (updated) void queueWrites((userId) => [mesocycleUpsert(userId, updated)]);
+      },
+      updateWorkoutExercise: (exerciseIdx, updates) =>
+        set((state) => {
+          if (!state.activeWorkout) return state;
+          const exercises = [...state.activeWorkout.exercises];
+          exercises[exerciseIdx] = { ...exercises[exerciseIdx], ...updates };
+          return {
+            activeWorkout: { ...state.activeWorkout, exercises },
+          };
+        }),
+      updateWorkoutSet: (exerciseIdx, setIdx, data) => {
+        set((state) => {
+          if (!state.activeWorkout) return state;
+          const exercises = [...state.activeWorkout.exercises];
+          const sets = [...exercises[exerciseIdx].sets];
+          sets[setIdx] = { ...sets[setIdx], ...data };
+          exercises[exerciseIdx] = { ...exercises[exerciseIdx], sets };
+          return {
+            activeWorkout: { ...state.activeWorkout, exercises },
+          };
+        });
+        const updated = get().activeWorkout;
+        debouncedSyncActiveWorkout(updated);
+      },
+      setRepsInReserve: (exerciseIdx, reps) => {
+        set((state) => {
+          if (!state.activeWorkout || !state.activeWorkout.exercises[exerciseIdx]) return state;
+          const exercises = [...state.activeWorkout.exercises];
+          exercises[exerciseIdx] = { ...exercises[exerciseIdx], repsInReserve: Math.min(4, Math.max(0, Math.round(reps))) };
+          return { activeWorkout: { ...state.activeWorkout, exercises } };
+        });
+        debouncedSyncActiveWorkout(get().activeWorkout);
+      },
+      setStimulus: (exerciseIdx, check) => {
+        set((state) => {
+          if (!state.activeWorkout || !state.activeWorkout.exercises[exerciseIdx]) return state;
+          const exercises = [...state.activeWorkout.exercises];
+          exercises[exerciseIdx] = { ...exercises[exerciseIdx], stimulus: { challenge: check.challenge, pump: check.pump } };
+          return { activeWorkout: { ...state.activeWorkout, exercises } };
+        });
+        debouncedSyncActiveWorkout(get().activeWorkout);
+      },
+      cancelWorkout: () => {
+        set({ activeWorkout: null });
+        clearActiveWorkoutInCloud();
+      },
+
+      addSetToActiveExercise: (exerciseIdx) =>
+        set((state) => {
+          if (!state.activeWorkout) return state;
+          const exercises = [...state.activeWorkout.exercises];
+          const ex = exercises[exerciseIdx];
+          const last = ex.sets[ex.sets.length - 1];
+          const newSet: WorkoutSet = {
+            weight: last?.weight ?? 0,
+            reps: ex.targetReps,
+            completed: false,
+            ...(last?.bodyweight ? { bodyweight: true } : {}),
+          };
+          exercises[exerciseIdx] = {
+            ...ex,
+            sets: [...ex.sets, newSet],
+            targetSets: ex.targetSets + 1,
+          };
+          return { activeWorkout: { ...state.activeWorkout, exercises } };
+        }),
+
+      removeSetFromActiveExercise: (exerciseIdx) =>
+        set((state) => {
+          if (!state.activeWorkout) return state;
+          const exercises = [...state.activeWorkout.exercises];
+          const ex = exercises[exerciseIdx];
+          if (ex.sets.length <= 1) return state;
+          exercises[exerciseIdx] = {
+            ...ex,
+            sets: ex.sets.slice(0, -1),
+            targetSets: Math.max(1, ex.targetSets - 1),
+          };
+          return { activeWorkout: { ...state.activeWorkout, exercises } };
+        }),
+
+      skipActiveExercise: (exerciseIdx) =>
+        set((state) => {
+          if (!state.activeWorkout) return state;
+          const exercises = [...state.activeWorkout.exercises];
+          const ex = exercises[exerciseIdx];
+          exercises[exerciseIdx] = {
+            ...ex,
+            sets: ex.sets.map((s) => ({ ...s, completed: true, reps: 0, weight: 0 })),
+          };
+          return { activeWorkout: { ...state.activeWorkout, exercises } };
+        }),
+
+      removeActiveExercise: (exerciseIdx) =>
+        set((state) => {
+          if (!state.activeWorkout) return state;
+          const exercises = state.activeWorkout.exercises.filter((_, i) => i !== exerciseIdx);
+          // Also remove from the mesocycle template
+          const activeMeso = state.mesocycles.find((m) => m.active);
+          let mesocycles = state.mesocycles;
+          if (activeMeso) {
+            mesocycles = state.mesocycles.map((m) =>
+              m.id === activeMeso.id
+                ? {
+                    ...m,
+                    workouts: m.workouts.map((w) =>
+                      w.id === state.activeWorkout!.id
+                        ? { ...w, exercises: w.exercises.filter((_, i) => i !== exerciseIdx) }
+                        : w
+                    ),
+                  }
+                : m
+            );
+          }
+          return {
+            activeWorkout: { ...state.activeWorkout, exercises },
+            mesocycles,
+          };
+        }),
+
+      reorderActiveExercise: (exerciseIdx, direction) =>
+        set((state) => {
+          if (!state.activeWorkout) return state;
+          const exercises = [...state.activeWorkout.exercises];
+          const targetIdx = direction === "up" ? exerciseIdx - 1 : exerciseIdx + 1;
+          if (targetIdx < 0 || targetIdx >= exercises.length) return state;
+
+          // Swap
+          [exercises[exerciseIdx], exercises[targetIdx]] = [exercises[targetIdx], exercises[exerciseIdx]];
+
+          // Also reorder in the mesocycle template for all future workouts
+          const activeMeso = state.mesocycles.find((m) => m.active);
+          let mesocycles = state.mesocycles;
+          if (activeMeso) {
+            mesocycles = state.mesocycles.map((m) =>
+              m.id === activeMeso.id
+                ? {
+                    ...m,
+                    workouts: m.workouts.map((w) => {
+                      if (w.id !== state.activeWorkout!.id) return w;
+                      const mesoExercises = [...w.exercises];
+                      if (targetIdx < 0 || targetIdx >= mesoExercises.length) return w;
+                      [mesoExercises[exerciseIdx], mesoExercises[targetIdx]] = [mesoExercises[targetIdx], mesoExercises[exerciseIdx]];
+                      return { ...w, exercises: mesoExercises };
+                    }),
+                  }
+                : m
+            );
+          }
+          return {
+            activeWorkout: { ...state.activeWorkout, exercises },
+            mesocycles,
+          };
+        }),
+
+      // Feedback
+      updateExerciseFeedback: (exerciseIdx, feedback) =>
+        set((state) => {
+          if (!state.activeWorkout) return state;
+          const exercises = [...state.activeWorkout.exercises];
+          exercises[exerciseIdx] = { ...exercises[exerciseIdx], feedback };
+          return { activeWorkout: { ...state.activeWorkout, exercises } };
+        }),
+      updateWorkoutFeedback: (feedback) =>
+        set((state) => {
+          if (!state.activeWorkout) return state;
+          return { activeWorkout: { ...state.activeWorkout, feedback } };
+        }),
+
+      // Custom splits
+      customSplits: [],
+      deleteCustomSplit: (name) => {
+        set((state) => ({
+          customSplits: state.customSplits.filter((s) => s.name !== name),
+        }));
+        const customSplits = get().customSplits;
+        void queueWrites((userId) => [preferencesUpsert(userId, { custom_splits: customSplits })]);
+      },
+
+      // Exercises
+      exercises: [],
+      setExercises: (exercises) => set({ exercises }),
+      customExercises: [],
+      addCustomExercise: (exercise) => {
+        set((state) => ({
+          customExercises: [...state.customExercises.filter((e) => e.id !== exercise.id), exercise],
+        }));
+        const customExercises = get().customExercises;
+        void queueWrites((userId) => [preferencesUpsert(userId, { custom_exercises: customExercises })]);
+      },
+      // Favorite exercises
+      favoriteExercises: [],
+      toggleFavoriteExercise: (exerciseId) => {
+        set((state) => ({
+          favoriteExercises: state.favoriteExercises.includes(exerciseId)
+            ? state.favoriteExercises.filter((id) => id !== exerciseId)
+            : [...state.favoriteExercises, exerciseId],
+        }));
+        const favorites = get().favoriteExercises;
+        void queueWrites((userId) => [preferencesUpsert(userId, { favorite_exercises: favorites })]);
+      },
+
+      // UI
+      hydrated: false,
+      onboardingComplete: false,
+      setOnboardingComplete: (val) => {
+        set({ onboardingComplete: val });
+        void queueWrites((userId) => [preferencesUpsert(userId, { onboarding_complete: val })]);
+      },
+
+      // Local-cache ownership
+      cloudEpoch: 0,
+      ownerId: null,
+      setOwner: (id) => set({ ownerId: id }),
+      clearUserData: () => {
+        // Cancel any armed active-workout sync so a debounced write from the
+        // previous session can't fire ~500ms later (and, on a shared device,
+        // land against a newly signed-in user).
+        if (activeWorkoutSyncTimer) {
+          clearTimeout(activeWorkoutSyncTimer);
+          activeWorkoutSyncTimer = null;
+        }
+        set({
+          profile: null,
+          mesocycles: [],
+          activeWorkout: null,
+          favoriteExercises: [],
+          customSplits: [],
+          customExercises: [],
+          onboardingComplete: false,
+          cloudEpoch: 0,
+          ownerId: null,
+        });
+      },
+    }),
+    {
+      name: "myoquant-store",
+      version: 1,
+      // No shape change since version 1. Keeps a future version bump from
+      // discarding saved workouts ("couldn't be migrated") before a real migration exists.
+      migrate: (persisted) => persisted as AppState,
+      storage: createJSONStorage(() => idbStorage),
+      // Only persist user data — never functions, the static exercise catalog, or the
+      // transient `hydrated` flag.
+      partialize: (s) => ({
+        profile: s.profile,
+        mesocycles: s.mesocycles,
+        activeWorkout: s.activeWorkout,
+        favoriteExercises: s.favoriteExercises,
+        customSplits: s.customSplits,
+        customExercises: s.customExercises,
+        onboardingComplete: s.onboardingComplete,
+        ownerId: s.ownerId,
+        cloudEpoch: s.cloudEpoch,
+      }),
+    }
+  )
+);
+
+// Mesocycles and the in-progress workout replay their latest local value, so a
+// send after a conflict refresh carries the merged data, not a stale snapshot.
+setOutboxRowResolver((op) => {
+  const state = useAppStore.getState();
+  // Fail closed: replay live local state only when it provably belongs to the
+  // op's user. Otherwise the queued payload is sent as captured.
+  if (!state.ownerId || state.ownerId !== op.userId) return undefined;
+  if (op.kind === "mesocycle.upsert") {
+    const m = state.mesocycles.find((x) => x.id === op.key);
+    return m ? mesocycleRow(op.userId, m) : undefined;
+  }
+  if (op.kind === "activeWorkout.upsert") return { user_id: op.userId, active_workout: liveWorkout(state.activeWorkout) };
+  return undefined;
+});
