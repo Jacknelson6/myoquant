@@ -7,7 +7,7 @@ import { EXERCISE_DATABASE } from "@/lib/exercises";
 import { useAppStore } from "@/lib/store";
 import type { Exercise, MuscleGroup } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { spring, scaleFade } from "@/lib/motion";
+import { spring } from "@/lib/motion";
 
 const EQUIPMENT_TYPES = ["barbell", "dumbbell", "cable", "machine", "bodyweight"] as const;
 
@@ -22,26 +22,19 @@ const TIER_CONFIG: Record<number, { label: string; bg: string; text: string }> =
   // Tiers 3 and 4 show no badge.
 };
 
-const EQUIPMENT_ICONS: Record<string, string> = {
-  barbell: "BB",
-  dumbbell: "DB",
-  cable: "CB",
-  machine: "MC",
-  bodyweight: "BW",
-};
-
-const DIFFICULTY_COLORS: Record<string, string> = {
-  beginner: "bg-success/20 text-success",
-  intermediate: "bg-warning/20 text-warning",
-  advanced: "bg-danger/20 text-danger",
-};
-
 interface ExercisePickerProps {
   open: boolean;
   onClose: () => void;
   onSelect: (exercise: Exercise) => void;
+  /** Muscle chip selected when the picker opens (the lifter can still change it). */
   filterMuscle?: MuscleGroup;
+  /** Exercises to leave out, e.g. the ones already in the day. */
+  excludeIds?: string[];
+  /** Sets the title: "Add exercise" or "Swap exercise". Leave out for the plain "Exercises". */
+  mode?: "add" | "swap";
 }
+
+const TITLES = { add: "Add exercise", swap: "Swap exercise" } as const;
 
 function CreateCustomExerciseForm({
   onCreated,
@@ -176,6 +169,8 @@ export function ExercisePicker({
   onClose,
   onSelect,
   filterMuscle,
+  excludeIds,
+  mode,
 }: ExercisePickerProps) {
   const [search, setSearch] = useState("");
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup | null>(
@@ -194,6 +189,11 @@ export function ExercisePicker({
 
   const filteredExercises = useMemo(() => {
     let exercises = allExercises;
+
+    if (excludeIds && excludeIds.length > 0) {
+      const excluded = new Set(excludeIds);
+      exercises = exercises.filter((e) => !excluded.has(e.id));
+    }
 
     if (selectedMuscle) {
       exercises = exercises.filter((e) => e.primaryMuscle === selectedMuscle);
@@ -217,7 +217,7 @@ export function ExercisePicker({
     exercises = [...exercises].sort((a, b) => a.tier - b.tier);
 
     return exercises;
-  }, [search, selectedMuscle, selectedEquipment, allExercises]);
+  }, [search, selectedMuscle, selectedEquipment, allExercises, excludeIds]);
 
   function handleSelect(exercise: Exercise) {
     onSelect(exercise);
@@ -241,7 +241,7 @@ export function ExercisePicker({
       >
         {/* Header */}
         <div className="flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),24px)] pb-3">
-          <h2 className="text-xl font-semibold">Exercises</h2>
+          <h2 className="text-xl font-semibold">{mode ? TITLES[mode] : "Exercises"}</h2>
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowCreateForm(!showCreateForm)}

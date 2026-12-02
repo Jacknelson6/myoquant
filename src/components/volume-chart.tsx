@@ -75,7 +75,7 @@ export function VolumeChart({
                 <StatusDot tone={isDeload ? "neutral" : ZONE_TONE[zone] ?? "neutral"}>{isDeload ? "Deload" : zone}</StatusDot>
               </span>
               <span aria-hidden="true" className="w-12 shrink-0 text-right text-xs tabular-nums text-text-muted">
-                {rir} RIR
+                {rir >= 8 ? "easy" : `${rir} left`}
               </span>
             </li>
           );
@@ -102,7 +102,7 @@ export function VolumeChart({
           <span>Sweet spot {landmarks.mav}</span>
           <span>Limit {landmarks.mrv}</span>
         </div>
-        <p className="mt-1 text-xs text-text-muted">The lighter band is the growth range (MEV to MAV).</p>
+        <p className="mt-1 text-xs text-text-muted">The lighter band is the growth range (Grow to Sweet spot).</p>
       </div>
 
       <div className="mt-3 pt-3 border-t border-border">
@@ -118,7 +118,7 @@ export function VolumeChart({
  */
 export function VolumeZoneLegend({ compact = false }: { compact?: boolean }) {
   const full: { tone: Tone; label: string }[] = [
-    { tone: "neutral", label: "Too little (below MV)" },
+    { tone: "neutral", label: "Too little" },
     { tone: "ok", label: "Maintain" },
     { tone: "good", label: "Growing" },
     { tone: "warn", label: "Pushing it" },

@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, Loader2 } from "lucide-react";
+import { deleteMyData } from "@/lib/delete-data";
 import { useAppStore } from "@/lib/store";
 import { importBackup } from "@/lib/backup";
 import { useToast } from "@/components/toast";
@@ -15,6 +17,11 @@ export function DataSection() {
   const [pendingImport, setPendingImport] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const router = useRouter();
   const { showToast } = useToast();
 
   const handleExport = useCallback(() => {
@@ -87,10 +94,33 @@ export function DataSection() {
     close();
   };
 
+  const closeDelete = () => {
+    if (deleting) return;
+    setDeleteOpen(false);
+    setTyped("");
+    setDeleteError(null);
+  };
+
+  const handleDelete = async () => {
+    if (deleting || typed.trim() !== "DELETE") return;
+    setDeleting(true);
+    setDeleteError(null);
+    const result = await deleteMyData();
+    setDeleting(false);
+    if ("error" in result) {
+      setDeleteError(result.error);
+      return;
+    }
+    setDeleteOpen(false);
+    setTyped("");
+    showToast("Your data is deleted.", "success");
+    router.push("/dashboard");
+  };
+
   return (
     <SettingsGroup
       title="Data"
-      intro="Save a copy of everything, or restore one you saved earlier."
+      intro="Save a copy of everything, restore one you saved earlier, or start over."
       overlays={
         <>
           <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleFileSelect} className="hidden" />
@@ -118,6 +148,54 @@ export function DataSection() {
               </p>
             </div>
           </Sheet>
+
+          <Sheet
+            open={deleteOpen}
+            onClose={closeDelete}
+            title="Delete all your training data?"
+            footer={
+              <div className="grid grid-cols-2 gap-3">
+                <Button variant="secondary" onClick={closeDelete} disabled={deleting}>
+                  Cancel
+                </Button>
+                <Button variant="danger" onClick={handleDelete} disabled={deleting || typed.trim() !== "DELETE"}>
+                  {deleting ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+                  {deleting ? "Deleting…" : "Delete everything"}
+                </Button>
+              </div>
+            }
+          >
+            <div className="space-y-4">
+              <div className="flex items-start gap-3">
+                <AlertTriangle size={20} className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
+                <p className="text-sm text-text-muted">
+                  This permanently deletes your mesocycles, workouts, progress and settings from this phone and the cloud. It can&rsquo;t be undone. Export a backup first if you might want it later.
+                </p>
+              </div>
+              <Button variant="secondary" size="sm" block onClick={handleExport} disabled={deleting}>
+                Export backup first
+              </Button>
+              <label className="block text-sm text-text-muted">
+                Type DELETE to confirm
+                <input
+                  type="text"
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  disabled={deleting}
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 text-base text-foreground outline-none focus:border-danger/60"
+                />
+              </label>
+              {deleteError && (
+                <p role="alert" className="text-sm text-danger">
+                  {deleteError}
+                </p>
+              )}
+            </div>
+          </Sheet>
         </>
       }
     >
@@ -128,6 +206,7 @@ export function DataSection() {
         onClick={() => fileInputRef.current?.click()}
         disabled={importing}
       />
+      <SettingsRow label="Delete my data" tone="danger" onClick={() => setDeleteOpen(true)} />
     </SettingsGroup>
   );
 }

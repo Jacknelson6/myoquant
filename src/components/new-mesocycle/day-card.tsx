@@ -1,0 +1,214 @@
+"use client";
+
+import { useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { ChevronDown, Ellipsis, GripVertical, Plus, X } from "lucide-react";
+import { ALL_MUSCLE_GROUPS } from "@/lib/store";
+import { getExerciseById } from "@/lib/exercises";
+import type { DayDraft, ExerciseDraft } from "@/lib/training/draft";
+import { spring } from "@/lib/motion";
+import { plural } from "./labels";
+import type { MesocycleDraftState } from "./use-mesocycle-draft";
+
+const exerciseName = (id: string) => getExerciseById(id)?.name ?? "Unknown exercise";
+
+function ExerciseRow({ ex, onOpen }: { ex: ExerciseDraft; onOpen: () => void }) {
+  const reduce = useReducedMotion();
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: ex.key });
+  const name = exerciseName(ex.exerciseId);
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition: reduce ? undefined : transition }}
+      className={`card-flat flex items-center gap-1 pr-1 ${isDragging ? "relative z-10 opacity-80 shadow-lg" : ""}`}
+    >
+      <button
+        ref={setActivatorNodeRef}
+        type="button"
+        {...attributes}
+        {...listeners}
+        aria-label={`Reorder ${name}`}
+        className="flex h-11 w-11 shrink-0 cursor-grab touch-none items-center justify-center text-text-disabled active:cursor-grabbing"
+      >
+        <GripVertical size={16} aria-hidden="true" />
+      </button>
+      <button type="button" onClick={onOpen} className="flex min-h-[52px] min-w-0 flex-1 items-center gap-2 py-2 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{name}</span>
+          <span className="block text-xs text-text-muted">{ex.muscle} · {plural(ex.sets, "set")}</span>
+        </span>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center text-text-muted" aria-hidden="true">
+          <Ellipsis size={18} />
+        </span>
+      </button>
+    </li>
+  );
+}
+
+interface DayCardProps {
+  h: MesocycleDraftState;
+  day: DayDraft;
+  index: number;
+  canRemove: boolean;
+}
+
+/** One Workout in the draft: name, muscles and exercises. The same card for every way of starting. */
+export function DayCard({ h, day, index, canRemove }: DayCardProps) {
+  const reduce = useReducedMotion();
+  const expanded = h.expandedDayId === day.id;
+  const [addingMuscle, setAddingMuscle] = useState(false);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const sets = day.exercises.reduce((sum, e) => sum + e.sets, 0);
+  const label = day.name.trim() || `Day ${index + 1}`;
+  const otherMuscles = ALL_MUSCLE_GROUPS.filter((m) => !day.muscles.includes(m));
+  const bodyId = `day-body-${day.id}`;
+
+  function onDragEnd(e: DragEndEvent) {
+    if (!e.over || e.active.id === e.over.id) return;
+    const to = day.exercises.findIndex((x) => x.key === e.over!.id);
+    if (to >= 0) h.moveExercise(day.id, String(e.active.id), to);
+  }
+
+  return (
+    <div className="card overflow-hidden">
+      <button
+        type="button"
+        onClick={() => h.setExpandedDayId(expanded ? null : day.id)}
+        aria-expanded={expanded}
+        aria-controls={bodyId}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left"
+      >
+        <span className="num-display flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-base" aria-hidden="true">
+          {index + 1}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-medium">{label}</span>
+          <span className="block truncate text-xs text-text-muted">
+            {day.exercises.length === 0 ? (
+              <>
+                {day.muscles.length > 0 && `${day.muscles.join(", ")} · `}
+                <span className="text-warning">No exercises yet</span>
+              </>
+            ) : (
+              `${plural(day.exercises.length, "exercise")} · ${plural(sets, "set")}`
+            )}
+          </span>
+        </span>
+        <ChevronDown size={18} className={`shrink-0 text-text-muted transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
+      </button>
+
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            id={bodyId}
+            initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+            exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            transition={reduce ? { duration: 0.12 } : spring.smooth}
+            className="overflow-hidden"
+          >
+            <div className="space-y-5 px-4 pb-4 pt-1">
+              <label className="block">
+                <span className="mb-1.5 block text-xs text-text-muted">Day name</span>
+                <input
+                  type="text"
+                  value={day.name}
+                  onChange={(e) => h.renameDay(day.id, e.target.value)}
+                  placeholder={`Day ${index + 1}`}
+                  className="h-11 w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 text-[15px] text-foreground placeholder:text-text-muted focus:border-white/30"
+                />
+              </label>
+
+              <div>
+                <p className="mb-2 text-xs text-text-muted">Muscles</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {day.muscles.map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => h.toggleMuscle(day.id, m)}
+                      aria-label={`Remove ${m} and its exercises from ${label}`}
+                      className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/[0.16] bg-white/[0.08] px-3.5 text-sm font-medium active:scale-[0.96]"
+                    >
+                      {m}
+                      <X size={12} className="text-text-muted" aria-hidden="true" />
+                    </button>
+                  ))}
+                  {otherMuscles.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAddingMuscle((o) => !o)}
+                      aria-expanded={addingMuscle}
+                      className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-dashed border-white/[0.18] px-3.5 text-sm text-text-muted active:scale-[0.96]"
+                    >
+                      <Plus size={13} aria-hidden="true" />
+                      {day.muscles.length === 0 ? "Add a muscle" : "Add"}
+                    </button>
+                  )}
+                </div>
+                {addingMuscle && otherMuscles.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5 rounded-2xl border border-white/[0.08] bg-black/20 p-2">
+                    {otherMuscles.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => { h.toggleMuscle(day.id, m); setAddingMuscle(false); }}
+                        className="min-h-[44px] rounded-full bg-white/[0.05] px-3.5 text-sm text-foreground/85 active:scale-[0.96]"
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <p className="mb-2 text-xs text-text-muted">Exercises</p>
+                {day.exercises.length === 0 ? (
+                  <p className="rounded-2xl border border-dashed border-white/[0.1] px-3 py-4 text-center text-xs text-text-muted">
+                    Add a muscle or an exercise. Every day needs at least one exercise.
+                  </p>
+                ) : (
+                  <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+                    <SortableContext items={day.exercises.map((e) => e.key)} strategy={verticalListSortingStrategy}>
+                      <ul className="space-y-1.5" aria-label={`${label} exercises`}>
+                        {day.exercises.map((ex) => (
+                          <ExerciseRow key={ex.key} ex={ex} onOpen={() => h.setExerciseMenu({ dayId: day.id, exerciseKey: ex.key })} />
+                        ))}
+                      </ul>
+                    </SortableContext>
+                  </DndContext>
+                )}
+                <button
+                  type="button"
+                  onClick={() => h.setPicker({ mode: "add", dayId: day.id })}
+                  className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-dashed border-white/[0.18] text-sm text-text-muted active:scale-[0.98] pointer-fine:hover:text-foreground"
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  Add exercise
+                </button>
+              </div>
+
+              {canRemove && (
+                <button
+                  type="button"
+                  onClick={() => h.removeDay(day.id)}
+                  className="flex min-h-[44px] w-full items-center justify-center text-sm text-text-muted pointer-fine:hover:text-danger"
+                >
+                  Remove {label}
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

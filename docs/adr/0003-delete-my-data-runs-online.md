@@ -1,0 +1,3 @@
+# Delete my data runs online, not through the outbox
+
+This is the one deliberate exception to ADR 0001. "Delete my data" calls the `delete_my_data` RPC directly and only while online, because a queued delete is dangerous: it could replay hours later, after the lifter has started again, and erase data they saved since. An irreversible action must happen when the person confirms it, or visibly fail so they can retry. On success the client discards queued saves for that user (so none can recreate what was deleted), clears the local store, and re-reads the empty cloud to pick up the new epoch. The RPC advances the epoch, so any other device holding old data conflicts and refreshes instead of writing it back. Every other write still goes through the outbox.

@@ -7,8 +7,7 @@ import { useAppStore, type Mesocycle } from "@/lib/store";
 import { isBlockComplete } from "@/lib/training/weeks";
 import { copyMesocycle } from "@/lib/training/plan";
 import { ProfileSetup } from "@/components/profile-setup";
-import { MesocycleWizard } from "@/components/mesocycle-wizard";
-import { MesoBuilder } from "@/components/meso-builder";
+import { NewMesocycleFlow } from "@/components/new-mesocycle/new-mesocycle-flow";
 import { MesocycleDetail } from "@/components/mesocycle-detail";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page-transition";
 import { AuthGuard } from "@/components/auth-guard";
@@ -22,13 +21,13 @@ const CREATE_OPTIONS = [
     id: "builder" as const,
     icon: Wrench,
     title: "Build your own mesocycle",
-    desc: "Set priorities, pick days, then auto-generate or build manually.",
+    desc: "Let the coach build it from your priorities, or pick every exercise yourself.",
   },
   {
     id: "template" as const,
     icon: LayoutGrid,
     title: "Use a mesocycle template",
-    desc: "Ready-made splits with pre-programmed exercises.",
+    desc: "Ready-made splits you can still edit.",
   },
   {
     id: "copy" as const,
@@ -58,8 +57,8 @@ function MesocycleContent() {
   const createMesocycle = useAppStore((s) => s.createMesocycle);
 
   const [showSetup, setShowSetup] = useState(false);
-  const [showWizard, setShowWizard] = useState(false);
-  const [showBuilder, setShowBuilder] = useState(false);
+  // Which entry card opened the creation flow, if any
+  const [creating, setCreating] = useState<"start" | "templates" | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   // Copy source pending confirmation (creating a copy deactivates the active meso)
   const [copyConfirmSource, setCopyConfirmSource] = useState<Mesocycle | null>(null);
@@ -86,26 +85,14 @@ function MesocycleContent() {
     return <ProfileSetup onComplete={() => setShowSetup(false)} />;
   }
 
-  // Show smart meso builder
-  if (showBuilder) {
+  // The one creation flow (build your own or a template)
+  if (creating) {
     return (
-      <MesoBuilder
-        onClose={() => setShowBuilder(false)}
+      <NewMesocycleFlow
+        initial={creating}
+        onClose={() => setCreating(null)}
         onCreated={(id) => {
-          setShowBuilder(false);
-          setDetailId(id);
-        }}
-      />
-    );
-  }
-
-  // Show classic wizard
-  if (showWizard) {
-    return (
-      <MesocycleWizard
-        onClose={() => setShowWizard(false)}
-        onCreated={(id) => {
-          setShowWizard(false);
+          setCreating(null);
           setDetailId(id);
         }}
       />
@@ -133,8 +120,8 @@ function MesocycleContent() {
   }
 
   function handleOptionClick(id: "builder" | "template" | "copy") {
-    if (id === "builder") setShowBuilder(true);
-    else if (id === "template") setShowWizard(true);
+    if (id === "builder") setCreating("start");
+    else if (id === "template") setCreating("templates");
     else if (id === "copy") {
       // Clone the most recent completed mesocycle into a fresh block with
       // overload applied; fall back to the most recent non-active meso, then

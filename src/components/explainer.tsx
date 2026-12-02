@@ -73,16 +73,16 @@ export function VolumeLandmarksGlossary() {
         More sets grow more muscle, up to the point you can no longer recover.
       </p>
       <ul className="space-y-1">
-        <li><strong className="text-foreground">MV, maintenance:</strong> enough to keep the muscle you have.</li>
-        <li><strong className="text-foreground">MEV, minimum to grow:</strong> the least work that still builds muscle. Blocks start here.</li>
-        <li><strong className="text-foreground">MAV, sweet spot:</strong> where most people grow best.</li>
-        <li><strong className="text-foreground">MRV, recovery limit:</strong> the most you can recover from. Going past it makes you weaker, not bigger.</li>
+        <li><strong className="text-foreground">Keep:</strong> enough to keep the muscle you have.</li>
+        <li><strong className="text-foreground">Grow:</strong> the least work that still builds muscle. Blocks start here.</li>
+        <li><strong className="text-foreground">Sweet spot:</strong> where most people grow best.</li>
+        <li><strong className="text-foreground">Limit:</strong> the most you can recover from. Going past it makes you weaker, not bigger.</li>
       </ul>
       <p>
-        Each week adds a few sets, climbing from MEV toward MRV. The last week is a <strong className="text-foreground">deload</strong>: fewer, easier sets so your body recovers before the next block.
+        Each week adds a few sets, climbing from Grow toward your Limit. The last week is a <strong className="text-foreground">deload</strong>: fewer, easier sets so your body recovers before the next block.
       </p>
       <p>
-        <strong className="text-foreground">RIR</strong> means reps in reserve: how many more reps you could have done when you stopped. 3 RIR is comfortable; 0 RIR is all-out.
+        <strong className="text-foreground">Reps left</strong> is how many more reps you could have done when you stopped. 3 left is comfortable; 0 left is all-out.
         Effort climbs week by week alongside the sets.
       </p>
     </>
