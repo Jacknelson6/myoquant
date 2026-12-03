@@ -1,89 +1,122 @@
-# Myoquant
+<div align="center">
 
-**The open-source hypertrophy coach.** Myoquant plans each training block, gives every set its own weight and reps target with a one-line reason, and adjusts your weekly sets to how you actually recover. The rules follow Renaissance Periodization's published research, cited rule by rule.
+<a href="https://myoquant.com">
+  <img src=".github/readme-hero.jpg" alt="Myoquant: the open-source hypertrophy coach. Plans every block, coaches every set, and adjusts to how you recover." width="100%" />
+</a>
 
-It's an installable web app (PWA) that works offline in the gym, syncs through Supabase, and can be connected to Claude or ChatGPT over MCP.
+<h1>Myoquant</h1>
 
-- **Every set has a target.** Reps climb until you pass the top of the rep range, then the weight goes up by the smallest real step for your equipment. Sets that would fall out of range go lighter.
-- **The plan adapts weekly.** Soreness and performance decide whether a muscle gets more sets, holds, or gets a lighter day. Deloads and lighter days are suggestions you accept.
-- **Offline first.** Every save goes into a durable queue and syncs when you're back online.
-- **Your AI, your data.** Connect Claude or ChatGPT; every change is previewed before it's applied and can be undone.
+<p>
+  <a href="https://myoquant.com"><img alt="Website" src="https://img.shields.io/badge/website-myoquant.com-22252b?style=flat-square&labelColor=131417" /></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-22252b?style=flat-square&labelColor=131417" /></a>
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-22252b?style=flat-square&logo=nextdotjs&logoColor=white&labelColor=131417" />
+  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-backend-22252b?style=flat-square&logo=supabase&logoColor=white&labelColor=131417" />
+  <img alt="Installable PWA" src="https://img.shields.io/badge/PWA-offline_first-22252b?style=flat-square&logo=pwa&logoColor=white&labelColor=131417" />
+  <img alt="MCP" src="https://img.shields.io/badge/MCP-Claude_%7C_ChatGPT-22252b?style=flat-square&labelColor=131417" />
+</p>
 
-Read `GLOSSARY.md` for the vocabulary and `docs/adr/` for the main architecture decisions.
+<p>
+  <a href="https://myoquant.com"><strong>Start training free</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#run-it-yourself">Run it yourself</a>
+  &nbsp;·&nbsp;
+  <a href="#bring-your-own-ai">Bring your own AI</a>
+  &nbsp;·&nbsp;
+  <a href="docs/adr">Architecture</a>
+</p>
 
-## Setup
+</div>
 
-```bash
-# 1. Install dependencies
-npm install
+<br />
 
-# 2. Configure environment
-cp .env.example .env.local
-#    then fill in your Supabase URL + anon key
+## Why Myoquant
 
-# 3. Run the dev server
-npm run dev          # http://localhost:3000
+Most lifting apps are a notebook. Myoquant is a coach: it builds the whole training block, tells you what to lift on every set and why, and changes next week based on how you actually recovered. The rules follow Renaissance Periodization's published hypertrophy research.
+
+- **Every set has a target.** Each set gets its own weight and reps, with a one-line reason in plain English. Reps climb until you pass the top of the range, then the weight goes up by the smallest real step for your equipment.
+- **The plan adapts weekly.** Soreness and performance decide whether a muscle gets more sets, holds, or gets a lighter day. Deloads and lighter days are suggestions you accept, never silent changes.
+- **Offline first.** Install it from your phone's browser. Every save goes into a durable queue and syncs when you're back online.
+- **Bring your own AI.** Connect Claude or ChatGPT over MCP. It can build your next block or log a workout, and you preview every change before it's applied.
+
+## How it works
+
+1. **Build your mesocycle.** Sort muscles into Emphasize, Grow, Train or Maintain and pick your training days. Myoquant builds the block, or you build it by hand.
+2. **Check in before you train.** Tell it when each muscle stopped feeling sore. That one tap decides whether you add sets this week.
+3. **Log your sets.** Every set shows a target and a coach line. Tap to log it and the rest timer starts on its own.
+4. **Watch it adapt.** See sets per muscle and your new bests. Next week's sets move up or hold based on how you recovered.
+
+## Bring your own AI
+
+Myoquant ships an MCP server, so Claude, ChatGPT or any MCP client can read your training data and make real changes for you. No API keys: you sign in with OAuth and choose what each app can do.
+
+```text
+https://myoquant.com/mcp
 ```
 
-### Environment variables
+- **Your data stays yours.** `data:read` is always included; write and export permissions are off until you tick them. Revoke an app any time in **Settings > Connected apps**.
+- **Every change is previewed.** Agents propose a change, you see the exact diff, then it's applied.
+- **Undo what it changed.** Reverse an applied change, as long as nothing newer has been saved.
 
-| Variable | Required | Notes |
+Setup, capabilities and the OAuth deploy procedure are in [`docs/MCP.md`](docs/MCP.md).
+
+## Run it yourself
+
+You need Node 20+ and a [Supabase](https://supabase.com) project.
+
+```bash
+git clone https://github.com/Jacknelson6/myoquant.git
+cd myoquant
+npm install
+cp .env.example .env.local   # add your Supabase URL and anon key
+npm run dev                  # http://localhost:3000
+```
+
+| Variable | Required | Where to find it |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | yes | Supabase project URL (Settings → API) |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | Supabase anon/public key (Settings → API) |
+| `NEXT_PUBLIC_SUPABASE_URL` | yes | Supabase project URL (Settings > API) |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | Supabase anon/public key (Settings > API) |
 
-> ⚠️ This is a **static-export** app, so these values are **inlined at build time**.
-> They must be set in the environment that runs `npm run build`, including your deploy
-> host, or the app ships with a non-functional placeholder backend (you'll see a
-> "Backend not configured" banner).
+> [!IMPORTANT]
+> Myoquant is a **static export**, so these values are inlined at build time. Set them wherever `npm run build` runs, including your deploy host, or the app ships with a placeholder backend and shows a "Backend not configured" banner.
 
-## Scripts
+### Database
 
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Dev server (Turbopack) |
-| `npm run build` | Production build (**webpack**, required so the PWA service worker is generated) |
-| `npm run start` | Serve the built app |
-| `npm run lint` | ESLint |
-
-The static site is emitted to `out/`.
-
-## AI agent connections (MCP)
-
-The Supabase-backed MCP lets users read training data and analytics, build mesocycles,
-adjust unfinished weeks, log workouts, edit settings, and manage their exercise
-library. Changes use preview/apply, revision checks, audit history and safe undo.
-
-Connect with OAuth, no API keys: in Claude or ChatGPT, add a custom connector with the URL
-`https://myoquant.com/mcp`, sign in on the consent screen, and choose what it can do
-(`data:read` is always included; write and export permissions are off until you tick them). Revoke an app any time in **Settings > Connected apps**.
-
-See [MCP setup, capabilities and the OAuth deploy procedure](docs/MCP.md). The endpoint is a
-Supabase Edge Function; the app stays a static PWA. Before connections work, the
-owner must enable the Supabase OAuth server (after switching to asymmetric JWT signing
-keys), add `https://myoquant.com/auth**` to Auth Redirect URLs, apply the migrations and
-deploy the function. Do not run `supabase config push`; it would reset auth settings
-such as `site_url`.
-
-## Database
-
-The Supabase schema lives in `supabase/migrations/` as committed SQL (CREATE TABLE + RLS).
-Apply it to a project with the Supabase CLI:
+The schema lives in [`supabase/migrations/`](supabase/migrations) as committed SQL with Row Level Security. Apply it with the Supabase CLI:
 
 ```bash
 supabase link --project-ref <your-project-ref>
 supabase db push
 ```
 
-Row Level Security must be **on** for every table before pointing a deployed build at
-the database: the anon key ships in the client bundle, so client-side filters are not a
-security boundary.
+> [!WARNING]
+> Keep RLS **on** for every table. The anon key ships in the client bundle, so client-side filters are not a security boundary.
 
-## Deploy
+### Deploy
 
-Static output in `out/`. Host-agnostic (a `netlify.toml` is included as one option).
-Set the Supabase env vars on the host **before** the first build.
+`npm run build` writes a static site to `out/`. Host it anywhere; a [`netlify.toml`](netlify.toml) is included as one option. Set the Supabase variables on the host before the first build. The MCP endpoint is a Supabase Edge Function in [`supabase/functions/`](supabase/functions); see [`docs/MCP.md`](docs/MCP.md) to deploy it.
 
-## Overhaul plan
+### Scripts
 
-See [`docs/OVERHAUL-PLAN.md`](docs/OVERHAUL-PLAN.md) for the phased roadmap and current status.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Dev server (Turbopack) |
+| `npm run build` | Production build (webpack, needed for the PWA service worker) |
+| `npm run start` | Serve the built app |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript, no emit |
+| `npm run test:mcp` | Engine, sync and MCP test suite |
+
+## Make it yours
+
+Fork it, change the UI, adjust the training rules, self-host it. Good places to start:
+
+- [`src/lib/training/engine/`](src/lib/training/engine) holds the coaching rules: per-set progression, weekly volume and session building.
+- [`GLOSSARY.md`](GLOSSARY.md) defines the vocabulary (mesocycle, MEV, MRV, reps in reserve and the rest).
+- [`docs/adr/`](docs/adr) records the main architecture decisions.
+- [`DESIGN.md`](DESIGN.md) documents the visual system.
+
+Issues and pull requests are welcome. Run `npm run lint`, `npm run typecheck` and `npm run test:mcp` before opening one.
+
+## License
+
+[MIT](LICENSE) © 2026 Jack Nelson. Myoquant is an independent project and is not affiliated with Renaissance Periodization.
