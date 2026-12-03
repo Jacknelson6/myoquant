@@ -24,6 +24,7 @@ const profile = z.object({
   volumeLandmarks: z.record(muscle, landmark),
   dietPhase: z.enum(["hypercaloric", "hypocaloric", "maintenance"]),
   weightUnit: z.enum(["kg", "lbs"]),
+  autoProgression: z.boolean().optional(),
 }).passthrough();
 
 const workoutSet = z.object({ weight: z.number(), reps: z.number(), completed: z.boolean() }).passthrough();

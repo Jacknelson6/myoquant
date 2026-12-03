@@ -9,8 +9,10 @@ import { useAppStore } from "@/lib/store";
 import { workoutsForWeek } from "@/lib/training/weeks";
 import { getExerciseById } from "@/lib/exercises";
 import { buildSession } from "@/lib/training/engine/session";
+import { autoProgressionOn } from "@/lib/training/types";
 import { coachMessage, effortInWords, plural, weekProgress, weekState, weekStrip } from "@/lib/home-summary";
 import { ProfileSetup } from "@/components/profile-setup";
+import { FirstRunInstallGuide } from "@/components/install-guide";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page-transition";
 import { AuthGuard } from "@/components/auth-guard";
 import { WeeklyReviewCard } from "@/components/weekly-review-card";
@@ -94,8 +96,10 @@ function DashboardContent() {
   }, [state, progress, nextWorkout, review.verdict, review.week]);
 
   // Plain-English set changes for this week: adaptive sets versus the original plan. Empty when nothing moved.
+  const autoProgression = autoProgressionOn(profile);
   const setChanges = useMemo(() => {
-    if (!activeMesocycle || !state || state.status === "blockComplete") return [];
+    // With automatic progression off, sessions follow the plan, so earlier set changes no longer apply.
+    if (!activeMesocycle || !state || state.status === "blockComplete" || !autoProgression) return [];
     const rows: { muscle: string; delta: number }[] = [];
     for (const [muscle, weeks] of Object.entries(activeMesocycle.adaptiveSets ?? {})) {
       const adapted = weeks?.[state.currentWeek - 1];
@@ -110,7 +114,7 @@ function DashboardContent() {
     const lines = shown.map(line);
     if (rows.length > shown.length) lines.push(`and ${rows.length - shown.length} more`);
     return lines;
-  }, [activeMesocycle, state]);
+  }, [activeMesocycle, state, autoProgression]);
 
   // Most recent workout notes, newest first.
   const recentNotes = useMemo(() => {
@@ -148,6 +152,8 @@ function DashboardContent() {
   const now = new Date();
 
   return (
+    <>
+    <FirstRunInstallGuide />
     <PageTransition>
       <div className="px-4 pb-4 pt-6">
         {/* Greeting */}
@@ -326,5 +332,6 @@ function DashboardContent() {
         )}
       </div>
     </PageTransition>
+    </>
   );
 }

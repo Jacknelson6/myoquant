@@ -39,6 +39,7 @@ export const profileFields = (profile: UserProfile) => ({
   volume_landmarks: profile.volumeLandmarks,
   diet_phase: profile.dietPhase,
   weight_unit: profile.weightUnit,
+  auto_progression: profile.autoProgression !== false,
 });
 
 /** Everything in the preferences row except the in-progress workout. */

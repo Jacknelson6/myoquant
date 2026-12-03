@@ -8,6 +8,7 @@ import { useAppStore } from "@/lib/store";
 import { registerCustomExerciseLookup } from "@/lib/exercises";
 import { CloudChanges } from "@/components/cloud-changes";
 import { startOutboxLoop } from "@/lib/outbox";
+import { captureInstallPrompt } from "@/lib/install";
 
 function CustomExerciseBridge() {
   const customExercises = useAppStore((s) => s.customExercises);
@@ -25,6 +26,12 @@ function CustomExerciseBridge() {
 // the app becomes visible again.
 function OutboxLoop() {
   useEffect(() => startOutboxLoop(), []);
+  return null;
+}
+
+// Holds Chrome's install prompt for the home-screen walkthrough.
+function InstallPromptCapture() {
+  useEffect(() => captureInstallPrompt(), []);
   return null;
 }
 
@@ -47,6 +54,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <ToastProvider>
           <CustomExerciseBridge />
           <OutboxLoop />
+          <InstallPromptCapture />
           <CloudChanges />
           {children}
         </ToastProvider>

@@ -18,6 +18,7 @@ import type { Backup } from "./backup";
 import { requestPersistentStorage } from "./idb-storage";
 
 export * from "./training/types";
+import { autoProgressionOn } from "./training/types";
 import type { VolumeLandmarks, MuscleGroup, WeightUnit, UserProfile, Exercise, StimulusCheck, ExerciseFeedback, WorkoutFeedback, WorkoutSet, WorkoutExercise, Workout, CompletedWorkoutRecord, Mesocycle, RecoveryCheckIn, NoteFlag } from "./training/types";
 
 // Every cloud write goes through the outbox (src/lib/outbox.ts): queued durably,
@@ -34,6 +35,7 @@ interface AppState {
   updateProfile: (updates: Partial<UserProfile>) => void;
   updateDietPhase: (phase: UserProfile["dietPhase"]) => void;
   updateWeightUnit: (unit: WeightUnit) => void;
+  updateAutoProgression: (on: boolean) => void;
   updateVolumeLandmarks: (muscle: MuscleGroup, landmarks: VolumeLandmarks) => void;
   resetToDefaults: () => void;
 
@@ -173,6 +175,11 @@ export const useAppStore = create<AppState>()(
         }));
         void queueWrites((userId) => [profileUpsert(userId, { weight_unit: unit })]);
       },
+      updateAutoProgression: (on) => {
+        if (!get().profile) return;
+        set((state) => ({ profile: state.profile ? { ...state.profile, autoProgression: on } : null }));
+        void queueWrites((userId) => [profileUpsert(userId, { auto_progression: on })]);
+      },
       updateVolumeLandmarks: (muscle, landmarks) => {
         set((state) => ({
           profile: state.profile
@@ -265,7 +272,11 @@ export const useAppStore = create<AppState>()(
       // Workouts
       activeWorkout: null,
       pendingStart: null,
-      requestStart: (workout) => set({ pendingStart: workout }),
+      // With automatic progression off there is no soreness check-in to ask, so the workout starts straight away.
+      requestStart: (workout) => {
+        if (autoProgressionOn(get().profile)) set({ pendingStart: workout });
+        else get().startWorkout(workout);
+      },
       clearPendingStart: () => set({ pendingStart: null }),
       startWorkout: (workout, checkIn) => {
         const state = get();

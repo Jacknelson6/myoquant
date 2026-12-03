@@ -50,6 +50,7 @@ export function ProposalCard({ proposal, meso }: { proposal: TrainingProposal; m
 export function ProposalCards({ className }: { className?: string }) {
   const meso = useAppStore((s) => s.mesocycles.find((m) => m.active));
   const customExercises = useAppStore((s) => s.customExercises);
+  const autoProgression = useAppStore((s) => s.profile?.autoProgression);
   const proposals = useMemo(() => {
     if (!meso) return [];
     try {
@@ -57,11 +58,12 @@ export function ProposalCards({ className }: { className?: string }) {
         meso,
         week: currentTrainingWeek(meso),
         lookup: (id) => getExerciseById(id) ?? customExercises.find((e) => e.id === id),
+        profile: { autoProgression },
       });
     } catch {
       return [];
     }
-  }, [meso, customExercises]);
+  }, [meso, customExercises, autoProgression]);
 
   if (!meso || proposals.length === 0) return null;
   return (

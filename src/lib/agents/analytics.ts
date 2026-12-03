@@ -27,7 +27,7 @@ export function engineSummary(state: Snapshot, meso: Mesocycle) {
       const history = exerciseHistory(meso, exerciseId);
       return { exerciseId, name: lookup(exerciseId)?.name ?? exerciseId, sessions: history.length, trend: performanceTrend(history) };
     }),
-    proposals: proposalsFor({ meso, week: currentWeek, lookup }),
+    proposals: proposalsFor({ meso, week: currentWeek, lookup, profile: state.profile }),
   };
 }
 

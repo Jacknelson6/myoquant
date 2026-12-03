@@ -27,6 +27,7 @@ export const nextUnlogged = (sets: WorkoutSet[], setIdx: number) =>
  * - First exposure, set 1 logged: later sets take set 1's weight, with the normal rep drop-off.
  * - Otherwise: the sets still to do are re-projected from what was just lifted (same drop-off, lighter set if a
  *   set would fall below the range), and if the set looked clearly easy the next set offers a heavier weight.
+ * - Automatic progression off: only blank later sets take the weight just lifted; targets and reps stay.
  * Fields the lifter typed are never touched. Logged sets are never touched.
  */
 export function afterSetLogged(input: {
@@ -36,6 +37,8 @@ export function afterSetLogged(input: {
   step: number;
   /** Reps left the week asks for, used when the lifter has not said how many they had left. */
   weekRIR?: number;
+  /** False when the lifter turned automatic progression off: no re-projection, no heavier nudge. */
+  autoProgression?: boolean;
   isTyped: IsTyped;
 }): AfterLogged {
   const { exercise, setIdx, range, step, isTyped } = input;
@@ -43,6 +46,15 @@ export function afterSetLogged(input: {
   const logged = sets[setIdx];
   if (!logged || logged.reps <= 0) return { patches: [] };
   const patches: SetPatch[] = [];
+
+  if (input.autoProgression === false) {
+    // Fixed numbers: the only help is carrying the weight just lifted into later sets that have none yet.
+    sets.forEach((s, i) => {
+      if (i <= setIdx || s.completed || !blank(s) || isTyped(i, "w") || logged.weight <= 0) return;
+      patches.push({ setIdx: i, patch: { weight: logged.weight, bodyweight: logged.bodyweight } });
+    });
+    return { patches };
+  }
 
   if (exercise.firstExposure && setIdx === 0) {
     const drops = dropOffTargets({ weight: logged.weight, reps: logged.reps }, sets.length, range, step);

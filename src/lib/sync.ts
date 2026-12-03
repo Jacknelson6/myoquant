@@ -216,7 +216,7 @@ export async function hydrateFromCloud(userId: string, options: { acceptRemote?:
       failureReason = "storage";
       // Data and its epoch persist together in IndexedDB, including crash/reload.
       useAppStore.setState({
-        profile: profile ? { name: profile.name ?? "", trainingAge: profile.training_age ?? "intermediate", goal: profile.goal ?? "hypertrophy", availableDays: profile.available_days ?? 4, volumeLandmarks: profile.volume_landmarks ?? {}, dietPhase: profile.diet_phase ?? "maintenance", weightUnit: profile.weight_unit ?? "kg" } : null,
+        profile: profile ? { name: profile.name ?? "", trainingAge: profile.training_age ?? "intermediate", goal: profile.goal ?? "hypertrophy", availableDays: profile.available_days ?? 4, volumeLandmarks: profile.volume_landmarks ?? {}, dietPhase: profile.diet_phase ?? "maintenance", weightUnit: profile.weight_unit ?? "kg", autoProgression: profile.auto_progression !== false } : null,
         mesocycles: merged,
         favoriteExercises: prefs?.favorite_exercises ?? [], customExercises: prefs?.custom_exercises ?? [], customSplits: prefs?.custom_splits ?? [],
         onboardingComplete: prefs?.onboarding_complete ?? false,

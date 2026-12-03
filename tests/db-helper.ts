@@ -15,7 +15,7 @@ export const owner = (userId = USER_A, epoch?: string): Actor => ({ role: "authe
 /** An owner session authenticated by a third-party OAuth client token (JWT carries client_id). */
 export const oauthClient = (clientId = "client-1", userId = USER_A): Actor => ({ role: "authenticated", userId, clientId });
 
-export const MIGRATIONS = ["20260316000000_baseline_schema.sql", "20260401_add_active_workout.sql", "20260909000000_agent_mcp.sql", "20260910000000_app_cloud_snapshot.sql", "20261116200000_agent_oauth.sql", "20261116210000_oauth_token_guards.sql", "20261116300000_weekly_reviews.sql", "20261116310000_weekly_review_attempts.sql", "20261116320000_note_check_attempts.sql", "20261201000000_active_workout_no_revision.sql", "20261201000100_prune_agent_history.sql", "20261202000000_mesocycle_training_state.sql", "20261202100000_delete_my_data.sql"];
+export const MIGRATIONS = ["20260316000000_baseline_schema.sql", "20260401_add_active_workout.sql", "20260909000000_agent_mcp.sql", "20260910000000_app_cloud_snapshot.sql", "20261116200000_agent_oauth.sql", "20261116210000_oauth_token_guards.sql", "20261116300000_weekly_reviews.sql", "20261116310000_weekly_review_attempts.sql", "20261116320000_note_check_attempts.sql", "20261201000000_active_workout_no_revision.sql", "20261201000100_prune_agent_history.sql", "20261202000000_mesocycle_training_state.sql", "20261202100000_delete_my_data.sql", "20261203000000_profile_auto_progression.sql"];
 
 /** Applies every migration, or only those before `stopBefore` (used to seed legacy rows ahead of a migration). */
 export async function openDatabase(stopBefore?: string): Promise<PGlite> {

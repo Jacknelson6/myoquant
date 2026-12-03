@@ -1,8 +1,9 @@
 // Weekly set algorithm and training proposals: sets per muscle, per week, plus recovery and deloads.
 // Pure functions: no store, no clock, no random.
-import type {
-  CompletedWorkoutRecord, Exercise, Mesocycle, MuscleGroup, MuscleWeekDecision, RecoveryCheckIn, Soreness,
-  StimulusCheck, TrainingProposal, UserProfile, VolumeLandmarks, WorkoutExercise,
+import {
+  autoProgressionOn, type CompletedWorkoutRecord, type Exercise, type Mesocycle, type MuscleGroup, type MuscleWeekDecision,
+  type RecoveryCheckIn, type Soreness, type StimulusCheck, type TrainingProposal, type UserProfile, type VolumeLandmarks,
+  type WorkoutExercise,
 } from "../types.ts";
 import { getRIRForWeek, isDeloadWeek } from "../../rir.ts";
 import { canDeloadAt } from "../weeks.ts";
@@ -273,10 +274,11 @@ function needsRecovery(meso: Mesocycle, muscle: MuscleGroup, sorted: CompletedWo
  * Recovery-session and early-deload proposals for the given week. A recovery session needs 2 bad sessions in
  * a row for the same muscle; an early deload needs 2 or more muscles, and more than half of those trained in
  * the last 2 weeks, to have needed one (accepted ones count). One bad day never proposes anything.
+ * Nothing is proposed while the lifter has automatic progression off.
  */
-export function proposalsFor(input: { meso: Mesocycle; week: number; lookup: Lookup }): TrainingProposal[] {
+export function proposalsFor(input: { meso: Mesocycle; week: number; lookup: Lookup; profile?: Pick<UserProfile, "autoProgression"> | null }): TrainingProposal[] {
   const { meso, week, lookup } = input;
-  if (isDeloadWeek(week, meso.durationWeeks)) return [];
+  if (!autoProgressionOn(input.profile) || isDeloadWeek(week, meso.durationWeeks)) return [];
   const dismissed = new Set(meso.dismissedProposals ?? []);
   const sorted = [...(meso.completedWorkouts ?? [])].sort((a, b) => a.completedAt - b.completedAt);
 

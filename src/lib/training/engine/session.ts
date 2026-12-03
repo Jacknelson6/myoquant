@@ -1,4 +1,4 @@
-import type { Exercise, Mesocycle, MuscleGroup, RecoveryCheckIn, UserProfile, WeightUnit, Workout, WorkoutExercise } from "../types.ts";
+import { autoProgressionOn, type Exercise, type Mesocycle, type MuscleGroup, type RecoveryCheckIn, type SetTarget, type UserProfile, type WeightUnit, type Workout, type WorkoutExercise } from "../types.ts";
 import { plannedWorkout, workoutsForWeek } from "../weeks.ts";
 import { getRIRForWeek, isDeloadWeek } from "../../rir.ts";
 import { exerciseHistory, lastSessionForMuscle } from "./history.ts";
@@ -11,8 +11,11 @@ export interface BuildSessionInput {
   checkIn?: RecoveryCheckIn;
   lookup: (id: string) => Exercise | undefined;
   weightUnit: WeightUnit;
-  /** Training age sets the reps-left floor; diet phase sets the load step. Defaults: intermediate, maintenance. */
-  profile?: Pick<UserProfile, "trainingAge" | "dietPhase">;
+  /**
+   * Training age sets the reps-left floor; diet phase sets the load step. Defaults: intermediate, maintenance.
+   * `autoProgression: false` builds fixed numbers instead (see `fixedSession`).
+   */
+  profile?: Pick<UserProfile, "trainingAge" | "dietPhase"> & Partial<Pick<UserProfile, "autoProgression">>;
 }
 
 const clampSets = (n: number) => Math.min(10, Math.max(1, Math.round(n)));
@@ -24,6 +27,7 @@ const clampSets = (n: number) => Math.min(10, Math.max(1, Math.round(n)));
  */
 export function buildSession(input: BuildSessionInput): Workout {
   const { meso, workoutId, week, checkIn, lookup, weightUnit } = input;
+  if (!autoProgressionOn(input.profile)) return fixedSession(input);
   if (isDeloadWeek(week, meso.durationWeeks)) {
     return { ...plannedWorkout(meso, workoutId, week), checkIn };
   }
@@ -98,6 +102,59 @@ export function buildSession(input: BuildSessionInput): Workout {
       painHold: pain || undefined, swapSuggested: pain || undefined,
       sets: prog.targets.map(target => ({ target, weight: target.weight, reps: target.reps, completed: false,
         ...(bodyweight && target.weight === 0 ? { bodyweight: true } : {}) })),
+    };
+  });
+
+  return {
+    ...template, completed: false, completedAt: undefined, feedback: undefined, isReview: undefined,
+    targetWeek: week, mesocycleId: meso.id, checkIn, exercises,
+  };
+}
+
+/**
+ * Automatic progression off: fixed numbers. Each exercise gets the plan's set count for the week, and each set
+ * repeats what was last logged for it (extra sets repeat the last one). With no history the plan's starting
+ * weight and reps are used. Nothing reads adaptive sets, recovery sessions, check-ins or the deload halving.
+ */
+export function fixedSession(input: BuildSessionInput): Workout {
+  const { meso, workoutId, week, checkIn, lookup } = input;
+  const template = workoutsForWeek(meso, week).find(w => w.id === workoutId);
+  if (!template) throw new Error("Workout does not belong to this mesocycle.");
+  const recoveryIn = (muscle: MuscleGroup | undefined, w: number) => !!muscle && !!meso.recoveryWeeks?.some(r => r.muscle === muscle && r.week === w);
+
+  const exercises = template.exercises.map((ex): WorkoutExercise => {
+    const info = lookup(ex.exerciseId);
+    const muscle = info?.primaryMuscle;
+    const count = clampSets(ex.targetSets);
+    // Halved recovery sessions never set the numbers.
+    const entries = exerciseHistory(meso, ex.exerciseId).filter(h => !recoveryIn(muscle, h.week));
+    const lastEntry = entries.at(-1);
+    const lastSets = (lastEntry?.exercise.sets ?? []).filter(s => s.completed && s.reps > 0);
+    const bodyweight = (info?.equipment ?? "").toLowerCase() === "bodyweight";
+    const pain = lastEntry?.exercise.feedback?.jointFeel === "pain";
+    let targets: SetTarget[];
+    let reason: string;
+    if (lastSets.length > 0) {
+      targets = Array.from({ length: count }, (_, i) => {
+        const s = lastSets[Math.min(i, lastSets.length - 1)];
+        return { weight: s.weight, reps: s.reps };
+      });
+      reason = "Same weight and reps as last time.";
+    } else {
+      const weight = bodyweight ? 0 : ex.suggestedWeight ?? 0;
+      targets = Array.from({ length: count }, () => ({ weight, reps: Math.max(1, ex.targetReps) }));
+      reason = weight > 0 || bodyweight ? "Starting numbers from your plan." : "Pick a weight that suits you and log what you do.";
+    }
+    const first = lastSets.length === 0 && !bodyweight && targets[0].weight <= 0;
+    const noLoad = bodyweight || (lastSets.length > 0 && targets.every(t => t.weight === 0));
+    return {
+      ...ex, feedback: undefined, repsInReserve: undefined, stimulus: undefined,
+      targetSets: targets.length, targetReps: targets[0].reps, targetRIR: undefined,
+      targetReason: reason, engineNote: reason,
+      firstExposure: first || undefined,
+      painHold: pain || undefined, swapSuggested: pain || undefined,
+      sets: targets.map(target => ({ target, weight: target.weight, reps: target.reps, completed: false,
+        ...(noLoad && target.weight === 0 ? { bodyweight: true } : {}) })),
     };
   });
 

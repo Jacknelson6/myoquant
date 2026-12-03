@@ -5,12 +5,13 @@ import { AuthGuard } from "@/components/auth-guard";
 import { AgentConnections } from "@/components/agent-connections";
 import { ProfileSection } from "@/components/settings/profile-section";
 import { UnitsSection } from "@/components/settings/units-section";
+import { ProgressionSection } from "@/components/settings/progression-section";
 import { LandmarksSection } from "@/components/settings/landmarks-section";
 import { DataSection } from "@/components/settings/data-section";
 import { AboutSection } from "@/components/settings/about-section";
 import { SignOutSection } from "@/components/settings/sign-out-section";
 
-const SECTIONS = [ProfileSection, UnitsSection, LandmarksSection, DataSection, AgentConnections, AboutSection, SignOutSection];
+const SECTIONS = [ProfileSection, UnitsSection, ProgressionSection, LandmarksSection, DataSection, AgentConnections, AboutSection, SignOutSection];
 
 export default function SettingsPage() {
   return (

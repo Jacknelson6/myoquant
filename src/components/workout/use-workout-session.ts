@@ -15,6 +15,7 @@ import { getExerciseById } from "@/lib/exercises";
 import { currentTrainingWeek, workoutsForWeek } from "@/lib/training/weeks";
 import { loadStepFor, repRangeFor } from "@/lib/training/engine/progression";
 import { getRIRForWeek } from "@/lib/rir";
+import { autoProgressionOn } from "@/lib/training/types";
 import { useToast } from "@/components/toast";
 import { defaultRestSeconds, type RestState } from "./rest-timer";
 import { afterSetLogged, nextSetLabel, sessionJoint, skipped, stimulusHosts } from "./flow";
@@ -57,6 +58,7 @@ export function useWorkoutSession() {
   const setRepsInReserve = useAppStore((s) => s.setRepsInReserve);
   const setStimulus = useAppStore((s) => s.setStimulus);
   const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? "kg");
+  const autoProgression = useAppStore((s) => autoProgressionOn(s.profile));
   const updateMesocycle = useAppStore((s) => s.updateMesocycle);
   // Subscribe to the data, not the getter, otherwise week add/remove (and any
   // other mesocycle edit) never re-renders this component or the calendar grid.
@@ -220,6 +222,7 @@ export function useWorkoutSession() {
       range: repRangeFor(ex, examData),
       step: loadStepFor(examData, weightUnit, undefined, ex.loadStep),
       weekRIR,
+      autoProgression,
       isTyped: (i, field) => touched.has(`${ex.exerciseId}-${i}-${field}`),
     });
     after.patches.forEach((p) => updateWorkoutSet(exerciseIdx, p.setIdx, p.patch));
@@ -472,7 +475,8 @@ export function useWorkoutSession() {
     currentWeek, weekRIR, dayNumber, sessionKey,
     allCompletedSets, allTotalSets, allLoggedSets, remainingSets,
     // derived
-    stimulusHostMap: stimulusHosts(exercises, getExerciseById),
+    // The week 1 stimulus check only feeds the weekly set decision, so it is skipped with progression off.
+    stimulusHostMap: autoProgression ? stimulusHosts(exercises, getExerciseById) : new Map(),
     firstIncompleteExIdx: exercises.findIndex((ex) => ex.sets.some((s) => !s.completed)),
     derivedJoint: sessionJoint(exercises),
     restActive: !!rest && rest.session === sessionKey && remainingSets > 0 && !isReview,

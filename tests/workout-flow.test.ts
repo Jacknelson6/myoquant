@@ -105,6 +105,22 @@ suite("weekly decision on the first workout of a week", () => {
     useAppStore.getState().startWorkout({ ...fixtureWorkout("workout-a"), targetWeek: 1 }, { Chest: 0 });
     assert.equal(meso().decidedWeeks, undefined);
   });
+  test("automatic progression off: Start skips the check-in, decides nothing, and repeats last time", async () => {
+    useAppStore.getState().updateAutoProgression(false);
+    assert.equal(useAppStore.getState().profile?.autoProgression, false);
+    useAppStore.getState().requestStart({ ...fixtureWorkout("workout-a"), targetWeek: 2 });
+    assert.equal(useAppStore.getState().pendingStart, null, "no soreness check-in sheet");
+    const started = useAppStore.getState().activeWorkout;
+    assert.ok(started, "the workout starts straight away");
+    assert.equal(meso().decidedWeeks, undefined, "weekly sets are not decided");
+    assert.deepEqual(started.exercises[0].sets.map(s => [s.weight, s.reps]), [[60, 10], [60, 9], [60, 8], [60, 8]]);
+    await (await import("../src/lib/outbox.ts")).settleOutbox();
+    useAppStore.getState().cancelWorkout();
+    useAppStore.getState().updateAutoProgression(true);
+    useAppStore.getState().requestStart({ ...fixtureWorkout("workout-a"), targetWeek: 2 });
+    assert.ok(useAppStore.getState().pendingStart, "back on, Start asks for the check-in again");
+    useAppStore.getState().clearPendingStart();
+  });
 });
 
 test("repsInReserve and stimulus persist into completedWorkouts", async () => {

@@ -1,7 +1,7 @@
 import { EXERCISE_DATABASE } from "../exercises.ts";
 import { VOLUME_DEFAULTS } from "../volume-defaults.ts";
 import { calculateAllVolumeProgressions } from "../volume-calc.ts";
-import { ALL_MUSCLE_GROUPS, type Mesocycle, type WorkoutExercise } from "../training/types.ts";
+import { ALL_MUSCLE_GROUPS, autoProgressionOn, type Mesocycle, type WorkoutExercise } from "../training/types.ts";
 import { completeSession, owningMesocycle, prepareSession, sessionWeek } from "../training/lifecycle.ts";
 import { currentTrainingWeek, isBlockComplete, workoutsForWeek } from "../training/weeks.ts";
 import { newMesocycle } from "../training/plan.ts";
@@ -106,7 +106,9 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
       }
       meso.weekWorkouts = { ...meso.weekWorkouts, [String(op.week)]: updated };
       summary = `Update week ${op.week} of ${meso.name}. Other weeks, volume landmarks, block duration, and completed history stay intact.`;
-      warnings.push("Weekly workout targets become that week's baseline. The app still adapts each session from them using the lifter's check-in. The volume progression chart remains the block's reference ramp.");
+      warnings.push(autoProgressionOn(state.profile)
+        ? "Weekly workout targets become that week's baseline. The app still adapts each session from them using the lifter's check-in. The volume progression chart remains the block's reference ramp."
+        : "Weekly workout targets become that week's sets. Automatic progression is off, so sessions repeat the last logged weight and reps.");
       break;
     }
     case "rename_routine": requireMeso(op.mesocycleId).name = op.name; summary = `Rename routine to ${op.name}.`; break;
@@ -125,7 +127,7 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
     }
     case "update_settings": {
       requireThat(Object.keys(op.settings).length, "Provide at least one setting.");
-      const defaults = { name: "Lifter", trainingAge: "intermediate" as const, goal: "hypertrophy" as const, availableDays: 4, dietPhase: "maintenance" as const, weightUnit: "kg" as const, volumeLandmarks: VOLUME_DEFAULTS.intermediate };
+      const defaults = { name: "Lifter", trainingAge: "intermediate" as const, goal: "hypertrophy" as const, availableDays: 4, dietPhase: "maintenance" as const, weightUnit: "kg" as const, autoProgression: true, volumeLandmarks: VOLUME_DEFAULTS.intermediate };
       const before = state.profile ?? defaults;
       if (op.settings.weightUnit && op.settings.weightUnit !== before.weightUnit) {
         requireThat(!state.preferences.activeWorkout && !state.history.length && !state.mesocycles.some(m => m.completedWorkouts?.length || [...m.workouts, ...Object.values(m.weekWorkouts ?? {}).flat()].some(w => w.completed || w.exercises.some(e => e.suggestedWeight || e.sets.some(s => s.weight)))), "Units cannot change through an agent after loads are stored. Existing records do not reliably record their original unit.");

@@ -1,10 +1,10 @@
 // One session lifecycle for the app (store.ts) and the MCP (agents/domain.ts), so both follow the same RP
 // engine (src/lib/training/engine). Pure functions: no store, no clock, no network. Callers own side effects.
-import type {
-  CompletedWorkoutRecord, Exercise, Mesocycle, MuscleGroup, MuscleWeekDecision, RecoveryCheckIn, UserProfile,
-  WeightUnit, Workout,
+import {
+  autoProgressionOn, type CompletedWorkoutRecord, type Exercise, type Mesocycle, type MuscleGroup, type MuscleWeekDecision,
+  type RecoveryCheckIn, type UserProfile, type WeightUnit, type Workout,
 } from "./types.ts";
-import { currentTrainingWeek } from "./weeks.ts";
+import { currentTrainingWeek, workoutsForWeek } from "./weeks.ts";
 import { buildSession } from "./engine/session.ts";
 import { applyWeekDecisions, decideNextWeek, plannedSetsFor } from "./engine/volume.ts";
 import { isDeloadWeek } from "../rir.ts";
@@ -18,9 +18,12 @@ const allHealed = (meso: Mesocycle): RecoveryCheckIn =>
 const answeredCheckIn = (meso: Mesocycle, checkIn?: RecoveryCheckIn): RecoveryCheckIn =>
   checkIn && Object.keys(checkIn).length > 0 ? checkIn : allHealed(meso);
 
-/** True when this week's sets are still to be decided: weeks 2 on, the current week, not the deload, not yet decided. */
+/**
+ * True when this week's sets are still to be decided: automatic progression on, weeks 2 on, the current week,
+ * not the deload, not yet decided.
+ */
 export function weekDecisionDue(meso: Mesocycle, week: number, profile: UserProfile | null | undefined): boolean {
-  return !!profile && week >= 2 && week <= meso.durationWeeks && week === currentTrainingWeek(meso)
+  return !!profile && autoProgressionOn(profile) && week >= 2 && week <= meso.durationWeeks && week === currentTrainingWeek(meso)
     && !isDeloadWeek(week, meso.durationWeeks) && !meso.decidedWeeks?.includes(week);
 }
 
@@ -141,6 +144,16 @@ export function explainWeek(input: { meso: Mesocycle; week: number; profile: Use
   const muscles = (Object.keys(meso.volumeProgression) as MuscleGroup[]).filter(m => plannedSetsFor(meso, m, week) > 0 || (meso.volumeProgression[m]?.[week - 1] ?? 0) > 0);
   const decided = !!meso.decidedWeeks?.includes(week);
   const planned = (m: MuscleGroup) => meso.volumeProgression[m]?.[week - 1] ?? 0;
+  if (!autoProgressionOn(profile)) {
+    // Fixed numbers: sessions use the week's workouts as written, so the ramp and any earlier decisions are not in play.
+    const fixed = new Map<MuscleGroup, number>();
+    for (const w of workoutsForWeek(meso, week)) for (const e of w.exercises) {
+      const m = lookup(e.exerciseId)?.primaryMuscle;
+      if (m) fixed.set(m, (fixed.get(m) ?? 0) + e.targetSets);
+    }
+    return { week, decided: false, muscles: [...fixed].map(([muscle, sets]) => ({ muscle, plannedSets: sets, sets, setDelta: 0,
+      reason: `Automatic progression is off, so ${muscle} keeps the ${sets} sets in your plan.` })) };
+  }
   if (!decided || !profile) {
     return { week, decided, muscles: muscles.map(muscle => {
       const sets = plannedSetsFor(meso, muscle, week);

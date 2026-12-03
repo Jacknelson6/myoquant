@@ -27,7 +27,7 @@ function engineState(state: Snapshot, meso: Mesocycle, week: number) {
   const lookup = lookupFor(state);
   return { adaptiveSets: meso.adaptiveSets ?? {}, decidedWeeks: meso.decidedWeeks ?? [], recoveryWeeks: meso.recoveryWeeks ?? [],
     weekSets: explainWeek({ meso, week, profile: state.profile, lookup, activeWorkout: state.preferences.activeWorkout }),
-    proposals: proposalsFor({ meso, week, lookup }) };
+    proposals: proposalsFor({ meso, week, lookup, profile: state.profile }) };
 }
 
 /** What starting an open slot now would give (the week's sets as decided so far, or the plan). Read-only. */
@@ -65,7 +65,7 @@ export function createAgentServer(repo: AgentRepository, identity: Identity) {
     });
   }
 
-  tool("get_profile", "Read training profile, weight unit, volume landmarks and granted agent permissions.", {}, async () => {
+  tool("get_profile", "Read training profile, weight unit, volume landmarks, whether automatic progression is on (autoProgression; false means fixed numbers) and granted agent permissions.", {}, async () => {
     const state = await repo.snapshot(); return { profile: state.profile, defaultVolumeLandmarks: VOLUME_DEFAULTS[state.profile?.trainingAge ?? "intermediate"], permissions: identity.scopes, revision: state.revision, syncedDataOnly: true };
   });
   const listMesocycles = async (args: { offset: number; limit: number; activeOnly: boolean }) => {

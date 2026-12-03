@@ -47,7 +47,17 @@ export interface UserProfile {
   volumeLandmarks: Record<MuscleGroup, VolumeLandmarks>;
   dietPhase: "hypercaloric" | "hypocaloric" | "maintenance";
   weightUnit: WeightUnit;
+  /**
+   * Automatic progression. Off (false) means fixed numbers: each set repeats what was last logged (or the plan's
+   * starting numbers), weekly sets follow the plan's template, and no soreness check-in, set changes, lighter days
+   * or early deloads. Absent means on.
+   */
+  autoProgression?: boolean;
 }
+
+/** True unless the lifter turned automatic progression off. */
+export const autoProgressionOn = (profile?: Pick<UserProfile, "autoProgression"> | null): boolean =>
+  profile?.autoProgression !== false;
 
 export interface Exercise {
   id: string;
