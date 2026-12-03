@@ -1,5 +1,5 @@
-// Weekly set algorithm and training proposals (docs/RP-PROGRESSION.md, "Sets per muscle, per week"
-// and "Recovery and deloads"). Pure functions: no store, no clock, no random.
+// Weekly set algorithm and training proposals: sets per muscle, per week, plus recovery and deloads.
+// Pure functions: no store, no clock, no random.
 import type {
   CompletedWorkoutRecord, Exercise, Mesocycle, MuscleGroup, MuscleWeekDecision, RecoveryCheckIn, Soreness,
   StimulusCheck, TrainingProposal, UserProfile, VolumeLandmarks, WorkoutExercise,

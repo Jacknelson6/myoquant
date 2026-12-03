@@ -1,5 +1,5 @@
 /**
- * Per-set progression (docs/RP-PROGRESSION.md, "Per session, per exercise, per set").
+ * Per-set progression: per session, per exercise, per set.
  * Pure functions: no store, no clock. buildSession (session.ts) wires them to a mesocycle.
  *
  * Heuristics, kept deliberately light:

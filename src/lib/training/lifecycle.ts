@@ -1,5 +1,5 @@
 // One session lifecycle for the app (store.ts) and the MCP (agents/domain.ts), so both follow the same RP
-// engine (docs/RP-PROGRESSION.md). Pure functions: no store, no clock, no network. Callers own side effects.
+// engine (src/lib/training/engine). Pure functions: no store, no clock, no network. Callers own side effects.
 import type {
   CompletedWorkoutRecord, Exercise, Mesocycle, MuscleGroup, MuscleWeekDecision, RecoveryCheckIn, UserProfile,
   WeightUnit, Workout,

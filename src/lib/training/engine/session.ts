@@ -18,7 +18,7 @@ export interface BuildSessionInput {
 const clampSets = (n: number) => Math.min(10, Math.max(1, Math.round(n)));
 
 /**
- * Builds the next session with RP per-set targets (docs/RP-PROGRESSION.md).
+ * Builds the next session with RP per-set targets (rules in progression.ts).
  * Weekly sets per muscle come from the set algorithm (`adaptiveSets`), else the plan; this function only
  * splits them and sets each set's weight and reps.
  */

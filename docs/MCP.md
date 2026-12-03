@@ -58,7 +58,7 @@ A mesocycle is a training block. The routine names are kept so existing agents k
 
 ## One session lifecycle (app and MCP)
 
-The app and the MCP share one pure lifecycle (`src/lib/training/lifecycle.ts`), so an agent-run session follows the same RP engine as the app (docs/RP-PROGRESSION.md):
+The app and the MCP share one pure lifecycle (`src/lib/training/lifecycle.ts`), so an agent-run session follows the same RP engine as the app (`src/lib/training/engine/`):
 
 - **Start** (`start_workout`): the first start of week 2 or later decides that week's sets per muscle once (`adaptiveSets`, `decidedWeeks`), from the soreness check-in (a skipped check-in counts as healed a while ago) and last week's performance or week 1 stimulus check. Then it builds the session: each set gets a weight and reps `target`, each exercise a `targetRIR` (reps left in the tank) and a plain-English `targetReason`.
 - **Log** (`log_set`, `set_exercise_feedback`): `log_set` takes an optional `repsInReserve` (0-4), the reps left after the exercise's last set. `set_exercise_feedback` takes any of joint `feedback`, `repsInReserve`, and, in week 1, `stimulus` (`challenge` and `pump`, each 0-3). The engine reads these to decide next week.

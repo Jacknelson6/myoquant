@@ -1,5 +1,5 @@
 /**
- * Reps left in the tank, per week (docs/RP-PROGRESSION.md; SoHT pp. 92-93, 122, 341, 345).
+ * Reps left in the tank, per week (Scientific Principles of Hypertrophy Training, pp. 92-93, 122, 341, 345).
  *
  * Accumulation weeks count down from 4 left (3 in blocks of 3 or fewer hard weeks) to 0 in the
  * last hard week, spread evenly and rounded half down; the last week of the block is the deload.

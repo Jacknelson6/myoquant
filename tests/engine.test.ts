@@ -60,7 +60,7 @@ test("worst joint feel wins", () => {
   assert.equal(worstJointFeel([{ exerciseId: "a", targetSets: 1, targetReps: 1, sets: [] }]), undefined);
 });
 
-// --- buildSession: RP per-set progression (docs/RP-PROGRESSION.md) ---
+// --- buildSession: RP per-set progression ---
 
 function legsMeso(durationWeeks = 5): Mesocycle {
   const legs = (id: string, dayOfWeek: number): Workout => ({ id, name: id, dayOfWeek, completed: false,
