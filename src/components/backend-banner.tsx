@@ -5,16 +5,16 @@ import { isSupabaseConfigured } from "@/lib/supabase";
 import { SyncStatusChip } from "@/components/sync-status-chip";
 
 /**
- * Renders a persistent warning when the Supabase backend env vars were not present
- * at build time. Without them the app ships a placeholder client and auth/persistence
- * silently fail — this makes the most common deploy mistake obvious instead of invisible.
+ * With a backend, the sync chip (hidden while synced). A build without Supabase
+ * settings is a local-only app (free static self-host), so nothing shows by
+ * default; `?backend-warning` brings the old setup warning back for debugging.
  *
  * Rendered in normal document flow (sticky, not fixed) so it pushes the shell down
  * instead of overlapping content and the toast stack.
  */
 export function BackendBanner() {
-  // With a backend, this slot shows the sync chip instead (hidden while synced).
   if (isSupabaseConfigured) return <SyncStatusChip />;
+  if (typeof window === "undefined" || !new URLSearchParams(window.location.search).has("backend-warning")) return null;
 
   return (
     <div
@@ -25,8 +25,8 @@ export function BackendBanner() {
       <span>
         Backend not configured. Set{" "}
         <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-        <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> at build time. Sign-in and
-        data sync are disabled.
+        <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> at build time for accounts and
+        sync. Without them the app runs local-only.
       </span>
     </div>
   );

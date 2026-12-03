@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { safeRedirectPath } from "@/lib/safe-redirect";
 import { MyoquantMark } from "@/components/brand";
 import { Button } from "@/components/ui";
+import { enterLocalMode, isLocalMode } from "@/lib/local-mode";
 
 type AuthView = "welcome" | "signup" | "signin" | "magic-link-sent" | "confirm-email";
 
@@ -61,6 +62,22 @@ export default function AuthPage() {
     return () => clearTimeout(t);
   }, [user, loading, showSplash, reduceMotion, router]);
   const [sentEmail, setSentEmail] = useState("");
+
+  // Already using the app without an account: go straight in, unless they came here to add one.
+  useEffect(() => {
+    if (loading || user) return;
+    if (isLocalMode() && !new URLSearchParams(window.location.search).has("account")) router.replace("/dashboard");
+  }, [user, loading, router]);
+
+  // Came from Settings in local mode to add an account (the welcome view then explains what happens to the data).
+  const [addingAccount] = useState(
+    () => typeof window !== "undefined" && isLocalMode() && new URLSearchParams(window.location.search).has("account")
+  );
+
+  function continueWithoutAccount() {
+    enterLocalMode();
+    router.replace("/dashboard");
+  }
 
   // Show loading state while checking auth. Prevents user from trying to sign in when already authenticated
   if (loading) {
@@ -226,6 +243,21 @@ export default function AuthPage() {
                 <Button size="lg" block variant="secondary" onClick={() => { resetError(); setView("signin"); }}>
                   I already have an account
                 </Button>
+                {addingAccount ? (
+                  <p className="text-center text-xs leading-relaxed text-text-muted">
+                    A new account takes the training on this phone with it. Signing in to an account that already has
+                    training replaces what&apos;s on this phone, so export a backup first.
+                  </p>
+                ) : (
+                  <>
+                    <Button size="lg" block variant="ghost" onClick={continueWithoutAccount}>
+                      Use without an account
+                    </Button>
+                    <p className="-mt-1 text-center text-xs leading-relaxed text-text-muted">
+                      Your training stays on this phone. Add an account any time to back it up and sync.
+                    </p>
+                  </>
+                )}
               </motion.div>
             </motion.div>
           )}

@@ -12,9 +12,6 @@ export type DeleteDataResult = { ok: true } | { error: string };
  * could replay later over data the user has saved since.
  */
 export async function deleteMyData(): Promise<DeleteDataResult> {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return { error: "You're offline. Connect to delete your data." };
-  }
   let userId: string | undefined;
   if (isSupabaseConfigured) {
     try {
@@ -22,6 +19,10 @@ export async function deleteMyData(): Promise<DeleteDataResult> {
     } catch {
       return { error: "Couldn't confirm your account. Check your connection and try again." };
     }
+  }
+  // Only cloud data needs a connection; without an account this just clears the phone.
+  if (userId && typeof navigator !== "undefined" && navigator.onLine === false) {
+    return { error: "You're offline. Connect to delete your data." };
   }
   // A pending in-progress workout save must not fire mid-delete and recreate a row.
   cancelPendingWorkoutSync();

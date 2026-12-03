@@ -122,7 +122,7 @@ export function Hero() {
             </a>
           </motion.div>
           <motion.p {...rise(0.62)} className="mt-5 text-[13px] text-text-muted">
-            Works offline. Install it from your phone’s browser.
+            No account needed. Works offline and installs from your phone’s browser.
           </motion.p>
         </div>
       </div>

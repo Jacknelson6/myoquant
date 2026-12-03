@@ -18,6 +18,8 @@
 <p>
   <a href="https://myoquant.com"><strong>Start training free</strong></a>
   &nbsp;·&nbsp;
+  <a href="docs/SELF-HOSTING.md">Use it free, no account</a>
+  &nbsp;·&nbsp;
   <a href="#run-it-yourself">Run it yourself</a>
   &nbsp;·&nbsp;
   <a href="#bring-your-own-ai">Bring your own AI</a>
@@ -35,7 +37,7 @@ Most lifting apps are a notebook. Myoquant is a coach: it builds the whole train
 
 - **Every set has a target.** Each set gets its own weight and reps, with a one-line reason in plain English. Reps climb until you pass the top of the range, then the weight goes up by the smallest real step for your equipment.
 - **The plan adapts weekly.** Soreness and performance decide whether a muscle gets more sets, holds, or gets a lighter day. Deloads and lighter days are suggestions you accept, never silent changes.
-- **Offline first.** Install it from your phone's browser. Every save goes into a durable queue and syncs when you're back online.
+- **No account needed.** Use it without signing up and your training stays on your phone. Install it from your phone's browser and it works offline; with an account, every save queues and syncs when you're back online.
 - **Bring your own AI.** Connect Claude or ChatGPT over MCP. It can build your next block or log a workout, and you preview every change before it's applied.
 
 ## How it works
@@ -61,23 +63,25 @@ Setup, capabilities and the OAuth deploy procedure are in [`docs/MCP.md`](docs/M
 
 ## Run it yourself
 
-You need Node 20+ and a [Supabase](https://supabase.com) project.
+The quickest free options, including hosting your own copy with no backend at all, are in [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md).
+
+To develop, you need Node 20+. A [Supabase](https://supabase.com) project is optional: without one the app runs local-only, with data kept in the browser.
 
 ```bash
 git clone https://github.com/Jacknelson6/myoquant.git
 cd myoquant
 npm install
-cp .env.example .env.local   # add your Supabase URL and anon key
+cp .env.example .env.local   # optional: your Supabase URL and anon key
 npm run dev                  # http://localhost:3000
 ```
 
 | Variable | Required | Where to find it |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | yes | Supabase project URL (Settings > API) |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | Supabase anon/public key (Settings > API) |
+| `NEXT_PUBLIC_SUPABASE_URL` | for accounts and sync | Supabase project URL (Settings > API) |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | for accounts and sync | Supabase anon/public key (Settings > API) |
 
 > [!IMPORTANT]
-> Myoquant is a **static export**, so these values are inlined at build time. Set them wherever `npm run build` runs, including your deploy host, or the app ships with a placeholder backend and shows a "Backend not configured" banner.
+> Myoquant is a **static export**, so these values are inlined at build time. Set them wherever `npm run build` runs, including your deploy host. A build without them is a local-only app: no sign-in, data stays in each browser.
 
 ### Database
 

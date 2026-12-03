@@ -15,6 +15,7 @@ import { hydrateFromCloud, pushLocalDataToCloud } from "./sync";
 import { useAppStore } from "./store";
 import { getCloudOwner, setCloudOwner } from "./cloud-version";
 import { discardOutbox, flushOutboxWithin } from "./outbox";
+import { leaveLocalMode } from "./local-mode";
 
 interface AuthContextValue {
   user: User | null;
@@ -148,6 +149,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (_event === "SIGNED_IN" && s?.user) {
         const uid = s.user.id;
+        // An account now exists; local-only data is claimed by reconcileOnSignIn below.
+        leaveLocalMode();
         // Token refresh / refocus re-emission for the same user: nothing to do.
         if (reconciledUidRef.current === uid) return;
         reconciledUidRef.current = uid;
