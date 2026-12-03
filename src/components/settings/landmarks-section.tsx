@@ -55,7 +55,7 @@ export function LandmarksSection() {
   return (
     <SettingsGroup
       title="Volume landmarks"
-      intro="How many sets a week each muscle needs to hold steady, start growing, grow best, and when it becomes too much. Change these if you recover faster or slower than most people."
+      intro="Weekly sets per muscle. Adjust if you recover faster or slower than most."
       overlays={
         <>
           <Sheet

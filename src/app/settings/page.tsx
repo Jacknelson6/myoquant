@@ -5,14 +5,14 @@ import { AuthGuard } from "@/components/auth-guard";
 import { AgentConnections } from "@/components/agent-connections";
 import { AccountSection } from "@/components/settings/account-section";
 import { ProfileSection } from "@/components/settings/profile-section";
-import { UnitsSection } from "@/components/settings/units-section";
-import { ProgressionSection } from "@/components/settings/progression-section";
+import { TrainingSection } from "@/components/settings/training-section";
 import { LandmarksSection } from "@/components/settings/landmarks-section";
 import { DataSection } from "@/components/settings/data-section";
 import { AboutSection } from "@/components/settings/about-section";
 import { SignOutSection } from "@/components/settings/sign-out-section";
 
-const SECTIONS = [AccountSection, ProfileSection, UnitsSection, ProgressionSection, LandmarksSection, DataSection, AgentConnections, AboutSection, SignOutSection];
+// Most-used first: where your data lives, your AI, then training, then the rarely touched.
+const SECTIONS = [AccountSection, AgentConnections, TrainingSection, ProfileSection, LandmarksSection, DataSection, AboutSection, SignOutSection];
 
 export default function SettingsPage() {
   return (

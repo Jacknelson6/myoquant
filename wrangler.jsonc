@@ -1,0 +1,20 @@
+// Cloudflare Workers deploy (Workers & Pages > Create > Import a repository).
+// Build command: npm run build. Deploy command: npx wrangler deploy.
+// Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY as build variables; for /mcp,
+// also set NEXT_PUBLIC_SUPABASE_URL as a runtime variable (keep_vars keeps it across deploys).
+// Cloudflare Pages uses functions/ instead and ignores this file.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "myoquant",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "keep_vars": true,
+  "assets": {
+    "directory": "./out",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/mcp", "/mcp/*", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/*"]
+  },
+  "observability": { "enabled": true }
+}

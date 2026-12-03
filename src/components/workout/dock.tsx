@@ -8,7 +8,7 @@ import type { WorkoutSession } from "./use-workout-session";
 
 /**
  * Bottom dock: rest timer while resting, finish actions once every set is done.
- * The tab bar hides during a live workout, so this sits at the true bottom.
+ * On phones it sits just above the tab bar (4rem bar + its bottom inset); on desktop the bar is a sidebar.
  */
 export function WorkoutDock({ session }: { session: WorkoutSession }) {
   const { activeWorkout, isReview, isAlreadyCompleted, rest, restActive, nextLabel, overlay } = session;
@@ -16,7 +16,7 @@ export function WorkoutDock({ session }: { session: WorkoutSession }) {
   const showFinishBar = (session.remainingSets === 0 || isReview) && overlay?.kind !== "exerciseFeedback";
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[var(--z-nav)] px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-6">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4rem+max(env(safe-area-inset-bottom),12px))] z-[var(--z-nav)] px-4 pb-2 pt-6 desktop:bottom-0 desktop:pb-[max(env(safe-area-inset-bottom),16px)]">
       <div className="pointer-events-auto mx-auto w-full max-w-md">
         <AnimatePresence mode="wait">
           {restActive && rest && !showFinishBar ? (

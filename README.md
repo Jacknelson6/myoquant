@@ -63,7 +63,7 @@ Setup, capabilities and the OAuth deploy procedure are in [`docs/MCP.md`](docs/M
 
 ## Run it yourself
 
-The quickest free options are in [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md): your own copy on Netlify or Cloudflare Pages with no backend at all, then optionally your own Supabase for sync, an AI key from OpenRouter, Anthropic, OpenAI or Gemini for the weekly review, and your own MCP connection.
+The quickest free options are in [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md): your own copy on Cloudflare Pages (or Netlify) with no backend at all, then optionally your own Supabase for sync, an AI key from OpenRouter, Anthropic, OpenAI or Gemini for the weekly review, and your own MCP connection.
 
 To develop, you need Node 20+. A [Supabase](https://supabase.com) project is optional: without one the app runs local-only, with data kept in the browser.
 
@@ -97,7 +97,7 @@ supabase db push
 
 ### Deploy
 
-`npm run build` writes a static site to `out/`. Host it anywhere; a [`netlify.toml`](netlify.toml) is included as one option. Set the Supabase variables on the host before the first build. The MCP endpoint is a Supabase Edge Function in [`supabase/functions/`](supabase/functions); see [`docs/MCP.md`](docs/MCP.md) to deploy it.
+`npm run build` writes a static site to `out/`. myoquant.com runs on **Cloudflare** (free, no per-deploy cost): build command `npm run build`, deploy command `npx wrangler deploy`; [`wrangler.jsonc`](wrangler.jsonc) serves `out/` and [`cloudflare/worker.ts`](cloudflare/worker.ts) forwards `/mcp` to your Supabase project (a Pages project uses [`functions/`](functions) instead). A [`netlify.toml`](netlify.toml) is kept for Netlify. Set the Supabase variables on the host before the first build. The MCP endpoint is a Supabase Edge Function in [`supabase/functions/`](supabase/functions); see [`docs/MCP.md`](docs/MCP.md) to deploy it.
 
 ### Scripts
 

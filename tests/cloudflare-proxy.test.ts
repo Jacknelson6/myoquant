@@ -24,6 +24,17 @@ test("forwards method, body, auth and query to the function and returns its resp
   assert.equal(h.get("host"), null);
 });
 
+test("strips content-encoding only for clients that did not ask for compression", async () => {
+  const fetchImpl = (async () => new Response("{}", { status: 401, headers: { "content-encoding": "gzip", "www-authenticate": "Bearer x" } })) as typeof fetch;
+  const env = { NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co" };
+  const plain = await proxyToMcp({ request: new Request("https://me.pages.dev/mcp", { method: "POST", body: "{}" }), env }, "", fetchImpl);
+  assert.equal(plain.headers.get("content-encoding"), null);
+  assert.equal(plain.status, 401);
+  assert.equal(plain.headers.get("www-authenticate"), "Bearer x");
+  const gz = await proxyToMcp({ request: new Request("https://me.pages.dev/mcp", { method: "POST", body: "{}", headers: { "accept-encoding": "gzip, br" } }), env }, "", fetchImpl);
+  assert.equal(gz.headers.get("content-encoding"), "gzip");
+});
+
 test("discovery maps to the function's well-known path; GET sends no body; missing config is a 404", async () => {
   let url = "", body: unknown = "unset";
   const fetchImpl = (async (u: string | URL | Request, init?: RequestInit) => { url = String(u); body = init?.body; return new Response("{}"); }) as typeof fetch;

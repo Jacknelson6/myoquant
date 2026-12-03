@@ -19,10 +19,19 @@ import { WeeklyReviewCard } from "@/components/weekly-review-card";
 import { ProposalCards } from "@/components/proposal-card";
 import { WeekStrip } from "@/components/home/week-strip";
 import { useWeeklyReview } from "@/components/home/use-weekly-review";
-import { Button, Card, InsightCard, SectionTitle, Stat, StatusDot } from "@/components/ui";
+import { Button, Card, InsightCard, SectionTitle, StatusDot } from "@/components/ui";
+import { cn } from "@/lib/utils";
+import { getRIRForWeek } from "@/lib/rir";
 import { fadeSlide } from "@/lib/motion";
 
 const emptySubscribe = () => () => {};
+
+/** The week's effort in a few words, for the pill on the hero card. */
+function effortShort(week: number, total: number) {
+  if (week === total) return "Deload";
+  const rir = getRIRForWeek(week, total);
+  return rir === 0 ? "Close to failure" : `~${rir} rep${rir === 1 ? "" : "s"} left`;
+}
 
 export default function DashboardPage() {
   return (
@@ -109,10 +118,10 @@ function DashboardContent() {
     }
     rows.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
     const line = ({ muscle, delta }: { muscle: string; delta: number }) =>
-      `${muscle}: ${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} ${Math.abs(delta) === 1 ? "set" : "sets"} this week`;
+      `${muscle} ${delta > 0 ? "+" : "−"}${Math.abs(delta)} ${Math.abs(delta) === 1 ? "set" : "sets"}`;
     const shown = rows.length > 3 ? rows.slice(0, 2) : rows;
     const lines = shown.map(line);
-    if (rows.length > shown.length) lines.push(`and ${rows.length - shown.length} more`);
+    if (rows.length > shown.length) lines.push(`${rows.length - shown.length} more`);
     return lines;
   }, [activeMesocycle, state, autoProgression]);
 
@@ -210,26 +219,41 @@ function DashboardContent() {
                   </>
                 ) : (
                   <>
-                    <p className="text-sm text-text-muted">
-                      Week {state.currentWeek} of {state.totalWeeks}
-                      {state.isDeload && " · Deload"}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm text-text-muted">
+                        Week {state.currentWeek} of {state.totalWeeks}
+                        {state.isDeload && " · Deload"}
+                      </p>
+                      <span className="truncate rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs text-text-muted" title={effortInWords(state.currentWeek, state.totalWeeks)}>
+                        {effortShort(state.currentWeek, state.totalWeeks)}
+                      </span>
+                    </div>
                     <h2
-                      className="mt-1 line-clamp-1 text-[28px] font-normal leading-tight tracking-[-0.02em]"
+                      className="mt-2 line-clamp-1 text-[28px] font-normal leading-tight tracking-[-0.02em]"
                       title={nextWorkout?.name}
                     >
                       {nextWorkout?.name ?? "Next workout"}
                     </h2>
                     {heroContext && (
-                      <p className="mt-1 text-sm text-text-muted">
-                        {plural(heroContext.exerciseCount, "exercise")} · {plural(heroContext.totalSets, "set")}
+                      <p className="mt-1 line-clamp-1 text-sm text-text-muted">
+                        {plural(heroContext.exerciseCount, "exercise")}
                         {heroContext.totalSets > 0 && ` · about ${heroContext.estMin} min`}
+                        {heroContext.muscles.length > 0 && ` · ${heroContext.muscles.slice(0, 3).join(", ")}`}
                       </p>
                     )}
-                    {heroContext && heroContext.muscles.length > 0 && (
-                      <p className="mt-0.5 line-clamp-1 text-sm text-text-muted">{heroContext.muscles.join(", ")}</p>
+                    {progress && progress.plannedSets > 0 && (
+                      <div className="mt-4" aria-label={`${progress.doneSets} of ${progress.plannedSets} sets done this week`}>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden="true">
+                          <div
+                            className="h-full rounded-full bg-accent-text/80 transition-[width] duration-500 ease-out"
+                            style={{ width: `${Math.min(100, (progress.doneSets / progress.plannedSets) * 100)}%` }}
+                          />
+                        </div>
+                        <p className="mt-1.5 text-xs tabular-nums text-text-muted" aria-hidden="true">
+                          {progress.doneSets} of {progress.plannedSets} sets this week
+                        </p>
+                      </div>
                     )}
-                    <p className="mt-3 text-sm text-foreground/85">{effortInWords(state.currentWeek, state.totalWeeks)}.</p>
                     <Button block size="lg" pill className="mt-5" onClick={() => router.push("/workout?start=1")}>
                       Start workout
                     </Button>
@@ -247,36 +271,23 @@ function DashboardContent() {
             {/* Suggestions that wait for a yes: nothing changes until the lifter accepts */}
             {state.status !== "blockComplete" && <ProposalCards />}
 
-            {/* The assistant's read on the week */}
-            {coach.length > 0 && (
+            {/* The coach's read on the week, with this week's set changes folded in */}
+            {(coach.length > 0 || setChanges.length > 0) && (
               <StaggerItem>
                 <InsightCard title="Your coach" meta={review.verdict ? "Updated" : undefined}>
-                  <div className="space-y-1.5">
-                    {coach.map((line, i) => <p key={i}>{line}</p>)}
-                  </div>
+                  {coach.length > 0 && (
+                    <div className="space-y-1.5">
+                      {coach.slice(0, 2).map((line, i) => <p key={i}>{line}</p>)}
+                    </div>
+                  )}
+                  {setChanges.length > 0 && (
+                    <ul className={cn("flex flex-wrap gap-1.5", coach.length > 0 && "mt-3")} aria-label="Set changes this week">
+                      {setChanges.map((l) => (
+                        <li key={l} className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs text-foreground/85">{l}</li>
+                      ))}
+                    </ul>
+                  )}
                 </InsightCard>
-              </StaggerItem>
-            )}
-
-            {setChanges.length > 0 && (
-              <StaggerItem>
-                <Card flat className="px-4 py-3">
-                  <p className="status-label text-text-muted">This week</p>
-                  <ul className="mt-1.5 space-y-1 text-sm text-foreground/85">
-                    {setChanges.map((l) => <li key={l}>{l}</li>)}
-                  </ul>
-                </Card>
-              </StaggerItem>
-            )}
-
-            {/* This training week at a glance */}
-            {progress && state.status !== "blockComplete" && (
-              <StaggerItem>
-                <div className="grid grid-cols-3 gap-2" aria-label={`Week ${state.currentWeek} at a glance`}>
-                  <Stat value={progress.doneSets} unit={`/${progress.plannedSets}`} label={`Sets, week ${state.currentWeek}`} />
-                  <Stat value={progress.doneWorkouts} unit={`/${progress.plannedWorkouts}`} label="Workouts done" />
-                  <Stat value={state.weeksToGo} label={state.weeksToGo === 1 ? "Week to go" : "Weeks to go"} />
-                </div>
               </StaggerItem>
             )}
 
@@ -292,7 +303,7 @@ function DashboardContent() {
                 <section className="pt-2">
                   <SectionTitle>Recent notes</SectionTitle>
                   <Card flat className="divide-y divide-border px-4">
-                    {recentNotes.map((note) => (
+                    {recentNotes.slice(0, 2).map((note) => (
                       <div key={note.at} className="py-3">
                         <div className="mb-1 flex items-baseline justify-between gap-2">
                           <span className="line-clamp-1 text-sm" title={note.dayName}>{note.dayName}</span>
@@ -300,7 +311,7 @@ function DashboardContent() {
                             {new Date(note.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                           </span>
                         </div>
-                        <p className="line-clamp-3 max-w-[65ch] text-sm text-text-muted">
+                        <p className="line-clamp-2 max-w-[65ch] text-sm text-text-muted">
                           &ldquo;{note.notes}&rdquo;
                         </p>
                       </div>

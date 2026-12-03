@@ -27,10 +27,16 @@ export async function proxyToMcp({ request, env }: ProxyContext, suffix: string,
   const headers = new Headers(request.headers);
   for (const h of HOP_BY_HOP) headers.delete(h);
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
-  return fetchImpl(target.toString(), {
+  const res = await fetchImpl(target.toString(), {
     method: request.method,
     headers,
     body: hasBody ? await request.arrayBuffer() : undefined,
     redirect: "manual",
   });
+  // The Workers runtime asks the function for gzip on its own; a client that never asked for it gets plain bytes.
+  if (/\b(gzip|br|deflate|zstd)\b/.test(request.headers.get("accept-encoding") ?? "") || !res.headers.has("content-encoding")) return res;
+  const plain = new Headers(res.headers);
+  plain.delete("content-encoding");
+  plain.delete("content-length");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: plain });
 }

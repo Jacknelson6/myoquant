@@ -1,34 +1,78 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Copy, RefreshCw } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { Check, Copy, ExternalLink, Sparkles } from "lucide-react";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/toast";
-import { Button, IconButton, Sheet } from "@/components/ui";
-import { SettingsGroup } from "@/components/settings/settings-row";
+import { Button, Segmented, Sheet } from "@/components/ui";
+import { SettingsGroup, SettingsRow } from "@/components/settings/settings-row";
 
 type Grant = { id: string; name: string; scopes: string[]; createdAt: string; expiresAt: string; revokedAt: string | null; lastUsedAt: string | null; oauthClientId: string | null; oauthClientName: string | null };
 const scopeLabels: Record<string, string> = {
-  "plans:write": "Build and edit mesocycles",
-  "workouts:write": "Log workouts",
-  "settings:write": "Edit training settings",
-  "library:write": "Manage exercise library",
-  "data:export": "Export training data",
+  "plans:write": "plans",
+  "workouts:write": "workouts",
+  "settings:write": "settings",
+  "library:write": "exercises",
+  "data:export": "export",
 };
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const isInactive = (g: Grant) => !!g.revokedAt || Date.parse(g.expiresAt) <= Date.now();
-const NOTE = "px-4 py-3 text-sm text-text-muted";
 
+type App = "claude" | "chatgpt" | "other";
+const APPS: { value: App; label: string }[] = [
+  { value: "claude", label: "Claude" },
+  { value: "chatgpt", label: "ChatGPT" },
+  { value: "other", label: "Other" },
+];
+const GUIDES: Record<App, { steps: string[]; open?: { label: string; href: string } }> = {
+  claude: {
+    steps: [
+      "Copy the link below.",
+      "In Claude, open Settings > Connectors and tap Add custom connector.",
+      "Paste the link, tap Add, then Connect and approve in Myoquant.",
+    ],
+    open: { label: "Open Claude connectors", href: "https://claude.ai/settings/connectors" },
+  },
+  chatgpt: {
+    steps: [
+      "Copy the link below.",
+      "In ChatGPT, open Settings > Apps & Connectors. Under Advanced, turn on Developer mode, then tap Create.",
+      "Name it Myoquant, paste the link, choose OAuth, and approve in Myoquant.",
+    ],
+    open: { label: "Open ChatGPT", href: "https://chatgpt.com" },
+  },
+  other: {
+    steps: [
+      "Copy the link below.",
+      "In your AI app, add a remote MCP server (sometimes called a custom connector) with this link.",
+      "Sign in when it asks, and approve in Myoquant.",
+    ],
+  },
+};
+
+const noopSubscribe = () => () => {};
+/** This copy's own address, so self-hosted copies hand out their own link. */
+const useEndpoint = () => useSyncExternalStore(noopSubscribe, () => `${window.location.origin}/mcp`, () => "");
+
+/**
+ * Connect Claude, ChatGPT or any MCP app. One button opens a short guide for the
+ * app you use; connected apps are listed below with a revoke button each.
+ */
 export function AgentConnections() {
   const { user } = useAuth();
+  const router = useRouter();
   const { showToast } = useToast();
+  const endpoint = useEndpoint();
   const [grants, setGrants] = useState<Grant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [app, setApp] = useState<App>("claude");
+  const [copied, setCopied] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState<Grant | null>(null);
-  const endpoint = process.env.NEXT_PUBLIC_SUPABASE_URL ? "https://myoquant.com/mcp" : "";
 
   const refresh = useCallback(async () => {
     if (!user) { setLoading(false); return; }
@@ -36,19 +80,22 @@ export function AgentConnections() {
     try {
       const { data, error } = await supabase.rpc("agent_list_keys");
       if (error) throw error;
-      const rows = ((data ?? []) as Grant[]).filter(g => !!g.oauthClientId);
-      setGrants(rows.sort((a, b) => Number(isInactive(a)) - Number(isInactive(b))));
+      const rows = ((data ?? []) as Grant[]).filter(g => !!g.oauthClientId && !isInactive(g));
+      setGrants(rows);
     } catch (error) {
       const missingBackend = !!error && typeof error === "object" && "code" in error && error.code === "PGRST202";
-      setError(missingBackend ? "Connected apps need a backend update before they can be used." : "Couldn't load connected apps. Check your connection and try again.");
+      setError(missingBackend ? "Connecting AI apps needs a backend update first." : "Couldn't load connected apps. Check your connection.");
     }
     finally { setLoading(false); }
   }, [user]);
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const copy = async (text: string) => {
-    try { await navigator.clipboard.writeText(text); showToast("Copied", "success"); }
-    catch { showToast("Couldn't copy. Select the text and copy it manually.", "error"); }
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(endpoint);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch { showToast("Couldn't copy. Press and hold the link to copy it.", "error"); }
   };
   const revoke = async (grant: Grant) => {
     setBusy(true); setError("");
@@ -68,13 +115,54 @@ export function AgentConnections() {
   };
 
   const appName = (g: Grant) => g.oauthClientName || g.name;
+  const guide = GUIDES[app];
 
   return (
     <SettingsGroup
       id="agent-connections-title"
-      title="Connected apps"
-      intro="In Claude or ChatGPT, add a custom connector with the URL below. Connected AI can read your training and make changes you approve. Completed sessions and your deload stay protected."
-      overlays={
+      title="AI assistants"
+      intro="Let Claude or ChatGPT read your training and make changes you approve."
+      overlays={<>
+        <Sheet
+          open={guideOpen}
+          onClose={() => setGuideOpen(false)}
+          title="Connect your AI"
+          footer={guide.open ? (
+            <a
+              href={guide.open.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white/[0.08] text-sm font-medium text-foreground transition-transform duration-150 ease-out active:scale-[0.97]"
+            >
+              {guide.open.label} <ExternalLink size={15} aria-hidden="true" />
+            </a>
+          ) : undefined}
+        >
+          <Segmented id="ai-app" label="Your AI app" value={app} onChange={setApp} options={APPS} className="mb-5" />
+          <ol className="space-y-3">
+            {guide.steps.map((step, i) => (
+              <li key={step} className="flex gap-3 text-sm leading-relaxed">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-xs tabular-nums text-text-muted">{i + 1}</span>
+                <span className="pt-0.5 text-foreground/90">{step}</span>
+              </li>
+            ))}
+          </ol>
+          <button
+            type="button"
+            onClick={() => void copy()}
+            aria-label={`Copy ${endpoint}`}
+            className="mt-5 flex min-h-12 w-full items-center gap-3 rounded-2xl bg-white/[0.06] px-4 py-3 text-left transition-transform duration-150 ease-out active:scale-[0.98]"
+          >
+            <span className="min-w-0 flex-1 truncate font-mono text-sm">{endpoint}</span>
+            <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-accent-text">
+              {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+              {copied ? "Copied" : "Copy"}
+            </span>
+          </button>
+          <p className="mt-4 text-xs leading-relaxed text-text-muted">
+            You choose what it may do when you approve. Finished workouts and your deload stay protected, and you can revoke it here any time.
+          </p>
+        </Sheet>
         <Sheet
           open={!!confirmRevoke}
           onClose={() => setConfirmRevoke(null)}
@@ -87,44 +175,40 @@ export function AgentConnections() {
             </div>
           }
         >
-          <p className="text-sm text-text-muted">Myoquant will reject its next request, and it will need your approval to connect again.</p>
+          <p className="text-sm text-text-muted">Its next request will be rejected, and it will need your approval to connect again.</p>
         </Sheet>
-      }
+      </>}
     >
-      {!user ? <p className={NOTE}>Sign in to manage connected apps.</p> : <>
-        <div className="px-4 py-3">
-          <label htmlFor="agent-endpoint" className="mb-2 block text-xs text-text-muted">Connector URL</label>
-          <div className="flex gap-2">
-            <input id="agent-endpoint" readOnly value={endpoint} className="rp-input min-h-11 min-w-0 flex-1 rounded-xl px-3 py-2 text-xs" />
-            <IconButton label="Copy connector URL" onClick={() => void copy(endpoint)}><Copy size={16} /></IconButton>
-          </div>
+      {!isSupabaseConfigured ? (
+        <SettingsRow label="Needs a backend" hint="Connecting an AI needs accounts. See the self-hosting guide to add your own." />
+      ) : !user ? (
+        <SettingsRow
+          label="Create an account to connect"
+          hint="AI apps sign in to your account, so this needs one."
+          onClick={() => router.push("/auth?account=1")}
+        />
+      ) : <>
+        <div className="p-3">
+          <Button block size="lg" onClick={() => setGuideOpen(true)}>
+            <Sparkles size={18} aria-hidden="true" /> Connect Claude or ChatGPT
+          </Button>
         </div>
-
         {error && (
           <div role="alert" className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-warning">
             <span>{error}</span>
             <Button variant="secondary" size="sm" onClick={() => void refresh()}>Try again</Button>
           </div>
         )}
-        <div className="flex min-h-[52px] items-center justify-between gap-3 px-4">
-          <h3 className="text-[15px]">Your connected apps</h3>
-          <IconButton tone="subtle" label="Refresh connected apps" onClick={() => void refresh()} disabled={loading || busy}><RefreshCw size={16} /></IconButton>
-        </div>
-        {loading ? <p role="status" className={NOTE}>Loading apps...</p> : grants.length === 0 ? (error ? null : <p className={NOTE}>No apps connected yet.</p>) : grants.map(grant => {
-          const expired = !grant.revokedAt && Date.parse(grant.expiresAt) <= Date.now();
-          const inactive = isInactive(grant);
-          const status = grant.revokedAt ? "Revoked" : expired ? "Expired" : `Connected ${fmtDate(grant.createdAt)}`;
-          const scopes = grant.scopes.filter(s => s !== "data:read").map(s => scopeLabels[s] ?? s).join(" · ") || "Read data only";
+        {!loading && grants.map(grant => {
+          const scopes = grant.scopes.filter(s => s !== "data:read").map(s => scopeLabels[s] ?? s);
           return (
-            <div key={grant.id} className={`flex items-start justify-between gap-3 px-4 py-3 ${inactive ? "opacity-60" : ""}`}>
-              <div className="min-w-0 space-y-1">
-                <p className="break-words text-[15px]">{appName(grant)}</p>
-                <p className="text-xs text-text-muted">{status}</p>
-                <p className="text-xs text-text-muted">{scopes}</p>
-                {grant.lastUsedAt && <p className="text-xs text-text-muted">Last used {fmtDate(grant.lastUsedAt)}</p>}
-              </div>
-              {!inactive && <Button variant="secondary" size="sm" disabled={busy} onClick={() => setConfirmRevoke(grant)}>Revoke</Button>}
-            </div>
+            <SettingsRow
+              key={grant.id}
+              label={appName(grant)}
+              hint={`Connected ${fmtDate(grant.createdAt)} · ${scopes.length ? `can edit ${scopes.join(", ")}` : "read only"}`}
+            >
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => setConfirmRevoke(grant)}>Revoke</Button>
+            </SettingsRow>
           );
         })}
       </>}

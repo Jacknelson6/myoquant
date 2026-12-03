@@ -248,6 +248,12 @@ export function useWorkoutSession() {
     }
   }
 
+  /** Tapping a logged set's tick undoes it: the set goes back to editable, and its rest timer stops. */
+  function handleUncompleteSet(exerciseIdx: number, setIdx: number) {
+    updateWorkoutSet(exerciseIdx, setIdx, { completed: false, timestamp: undefined });
+    setRest((r) => (r && r.exerciseIdx === exerciseIdx ? null : r));
+  }
+
   function handleWeightInput(exerciseIdx: number, setIdx: number, value: string) {
     markTouched(`${exercises[exerciseIdx].exerciseId}-${setIdx}-w`);
     clearNudge(exerciseIdx, setIdx);
@@ -261,7 +267,9 @@ export function useWorkoutSession() {
     const patch = { weight: num, bodyweight: num === 0 };
     updateWorkoutSet(exerciseIdx, setIdx, patch);
     // Carry the weight to the sets still to do. Lighter sets keep their own lighter weight.
+    // Correcting a set that is already logged changes only that set.
     const edited = exercises[exerciseIdx].sets[setIdx];
+    if (edited?.completed) return;
     exercises[exerciseIdx].sets.forEach((s, i) => {
       if (i === setIdx || s.completed) return;
       if (s.target?.downSet && !edited?.target?.downSet) return;
@@ -489,7 +497,7 @@ export function useWorkoutSession() {
     // overlay
     overlay, setOverlay,
     // handlers
-    handleCompleteSet, handleWeightInput, handleRepInput,
+    handleCompleteSet, handleUncompleteSet, handleWeightInput, handleRepInput,
     pickRepsLeft, reopenRepsLeft, dismissRepsLeft, changeStimulus,
     handleEndWorkout, confirmEndWorkout, finishNow, discardWorkout,
     handleExerciseFeedbackSubmit, handleExerciseFeedbackDismiss, handleWorkoutFeedbackSubmit,

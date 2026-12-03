@@ -7,14 +7,14 @@ import { cn } from "@/lib/utils";
 import { spring } from "@/lib/motion";
 
 // --- Log button: a quiet ring that fills with a success tick once the set is logged ---
-export function LogButton({ checked, onCheck, disabled }: { checked: boolean; onCheck: () => void; disabled?: boolean }) {
+export function LogButton({ checked, onCheck, disabled, setNumber }: { checked: boolean; onCheck: () => void; disabled?: boolean; setNumber?: number }) {
   const reduce = useReducedMotion();
   return (
     <motion.button
       type="button"
       onClick={onCheck}
       disabled={disabled}
-      aria-label={checked ? "Set logged" : "Log set"}
+      aria-label={checked ? `Undo set${setNumber ? ` ${setNumber}` : ""}` : "Log set"}
       aria-pressed={checked}
       className={cn(
         "flex h-11 w-11 min-w-[44px] items-center justify-center rounded-full border transition-colors disabled:opacity-100",
@@ -52,7 +52,7 @@ export interface SetRowProps {
   unit: string;
   /** The set to do next: gets a ring. */
   current: boolean;
-  /** Logged, or the workout is a read-only review. */
+  /** The workout is a read-only review. Logged sets stay editable, and tapping the tick undoes them. */
   locked: boolean;
   /** Weight and reps still show the coach's target (the lifter has not typed). */
   weightIsTarget: boolean;
@@ -108,7 +108,7 @@ export function SetRow(p: SetRowProps) {
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => p.onWeight(e.target.value)}
           disabled={p.locked}
-          className={cn(PILL, pillTone({ shake: p.shakeWeight, locked: p.locked, isTarget: p.weightIsTarget }))}
+          className={cn(PILL, pillTone({ shake: p.shakeWeight, locked: p.locked || set.completed, isTarget: p.weightIsTarget }))}
         />
         <input
           type="number"
@@ -119,10 +119,10 @@ export function SetRow(p: SetRowProps) {
           onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => p.onReps(e.target.value)}
           disabled={p.locked}
-          className={cn(PILL, pillTone({ shake: p.shakeReps, locked: p.locked, isTarget: p.repsIsTarget }))}
+          className={cn(PILL, pillTone({ shake: p.shakeReps, locked: p.locked || set.completed, isTarget: p.repsIsTarget }))}
         />
         <div className="flex justify-center">
-          <LogButton checked={set.completed} onCheck={p.onLog} disabled={p.locked} />
+          <LogButton checked={set.completed} onCheck={p.onLog} disabled={p.locked} setNumber={p.index + 1} />
         </div>
       </div>
       {p.hint && !set.completed && (

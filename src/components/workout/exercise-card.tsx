@@ -130,7 +130,7 @@ export function WorkoutExerciseCard({ session, exerciseIdx }: { session: Workout
               set={set}
               unit={weightUnit}
               current={setIdx === currentSetIdx}
-              locked={set.completed || isReview}
+              locked={isReview}
               weightIsTarget={weightIsTarget}
               repsIsTarget={repsIsTarget}
               weightPlaceholder={exercise.firstExposure && setIdx === 0 ? "Pick" : weightUnit}
@@ -140,7 +140,7 @@ export function WorkoutExerciseCard({ session, exerciseIdx }: { session: Workout
               hint={nudgeWeight !== undefined ? `That looked easy. Try ${formatWeight(nudgeWeight, weightUnit)} on this set.` : undefined}
               onWeight={(v) => session.handleWeightInput(exerciseIdx, setIdx, v)}
               onReps={(v) => session.handleRepInput(exerciseIdx, setIdx, v)}
-              onLog={() => session.handleCompleteSet(exerciseIdx, setIdx)}
+              onLog={() => (set.completed ? session.handleUncompleteSet(exerciseIdx, setIdx) : session.handleCompleteSet(exerciseIdx, setIdx))}
             />
           );
         })}

@@ -10,7 +10,7 @@ Pick how far you want to go. Every option is free; you only pay an AI provider i
 | [4. Add an AI key](#4-add-an-ai-key-weekly-review) | The weekly AI review | About 5 minutes |
 | [5. Connect Claude or ChatGPT](#5-connect-claude-or-chatgpt-mcp) | Your AI can read your training and make changes | About 20 minutes |
 
-Your own copy runs on **Netlify** or **Cloudflare Pages**, both free. Steps 3 to 5 build on each other; step 2 is all you need to start.
+Your own copy runs on **Cloudflare Pages**, free with no per-deploy charge (500 builds a month on the free plan; it is what myoquant.com uses). Netlify works too. Steps 3 to 5 build on each other; step 2 is all you need to start.
 
 **Install it on your phone** once it's running. It then opens full screen, works offline in the gym, and the browser keeps its data for good.
 
@@ -32,17 +32,21 @@ Your training stays in the browser on that phone and is never sent anywhere. To 
 
 With no backend settings, Myoquant builds as a local-only app: no accounts, no server, nothing to pay for. You need a free GitHub account. [Fork this repo](https://github.com/Jacknelson6/myoquant/fork), then pick a host.
 
-**Netlify**
+**Cloudflare (recommended)**
+
+1. On [Cloudflare](https://dash.cloudflare.com): **Workers & Pages > Create > Import a repository**, choose your fork.
+2. Keep the project name `myoquant` (it must match `name` in [`wrangler.jsonc`](../wrangler.jsonc)), build command `npm run build`, deploy command `npx wrangler deploy`. Node 22 comes from the repo's `.nvmrc`. Deploy.
+
+The repo's `wrangler.jsonc` serves the built site and forwards `/mcp` (step 5). Prefer a classic Pages project (**Create > Pages > Connect to Git**, output directory `out`)? That works too, using the `functions/` folder instead.
+
+**Netlify (alternative)**
 
 1. In your fork, delete the four `/mcp` and `/.well-known/oauth-protected-resource` blocks at the top of [`netlify.toml`](../netlify.toml) (step 5 brings them back, pointed at your own backend). Keep everything else.
 2. On [Netlify](https://app.netlify.com): **Add new site > Import an existing project**, choose your fork, and deploy. The build settings come from `netlify.toml`.
 
-**Cloudflare Pages**
+Netlify's current plans charge credits for every production deploy, so a busy fork can run through the free allowance; Cloudflare Pages has no such charge.
 
-1. On [Cloudflare](https://dash.cloudflare.com): **Workers & Pages > Create > Pages > Connect to Git**, choose your fork.
-2. Build command `npm run build`, output directory `out`. Under **Environment variables**, add `NODE_VERSION` = `22`. Deploy.
-
-Open your new `*.netlify.app` or `*.pages.dev` address on your phone and install it. Each person who opens it gets their own private, phone-only data.
+Open your new `*.pages.dev` (or `*.netlify.app`) address on your phone and install it. Each person who opens it gets their own private, phone-only data.
 
 ## 3. Add your own Supabase (accounts and sync)
 
@@ -63,7 +67,7 @@ A free [Supabase](https://supabase.com) project adds sign-in, backup and sync be
    - `NEXT_PUBLIC_SUPABASE_URL` = your Project URL
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = your anon public key
 
-   Netlify: **Site configuration > Environment variables**. Cloudflare: **Settings > Environment variables** (add them for Production).
+   Cloudflare: **Settings > Variables and Secrets** (add them for Production). Netlify: **Site configuration > Environment variables**.
 
 Sign-up now works on your copy, and "Use without an account" is still there for anyone who wants it.
 
@@ -119,8 +123,8 @@ MCP lets Claude, ChatGPT or another AI app read your training and make changes y
    ```
 
 3. **Point your site's `/mcp` at it.**
+   - **Cloudflare:** add `NEXT_PUBLIC_SUPABASE_URL` once more under **Settings > Variables and Secrets** as a runtime variable (step 3 set it for the build). The Worker in [`cloudflare/worker.ts`](../cloudflare/worker.ts) (or `functions/` on a Pages project) then forwards `/mcp` to your project.
    - **Netlify:** put back the four `/mcp` and `/.well-known/oauth-protected-resource` blocks in `netlify.toml` (from this repo), replacing `psawxpjwkokscqgeqbgo` with your project ref in all four. Commit and push.
-   - **Cloudflare Pages:** nothing to do. The files in [`functions/`](../functions) forward `/mcp` to your project automatically, using `NEXT_PUBLIC_SUPABASE_URL` from step 3.
 
 4. **Check it**, from any computer:
 
@@ -138,6 +142,10 @@ What the AI can do, and how previews and undo work: [`MCP.md`](MCP.md).
 
 - **Phone to account:** create an account from **Settings > Account** while using the app without one. Signing in to an account that already has training replaces what's on the phone, so export a backup first.
 - **Between copies:** export a backup from **Settings > Data** on one copy and import it on the other.
+
+## Custom domain on Cloudflare
+
+To use your own domain (like `myoquant.com`), the domain's DNS must be on Cloudflare: add the site on Cloudflare's free plan, switch the nameservers at your registrar to the two Cloudflare gives you, delete any existing A or CNAME records for the domain (they block the next step), then in your project open **Settings > Domains & Routes** and add the domain. If you use accounts, update the Site URL and Redirect URLs in Supabase (step 3) and `MYOQUANT_ALLOWED_ORIGINS` / `MYOQUANT_PUBLIC_MCP_URL` (step 4) to the new address.
 
 ## Run it on your computer
 
