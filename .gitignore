@@ -63,3 +63,6 @@ next-env.d.ts
 .playwright-mcp/
 .claude/worktrees/
 .claude/settings.local.json
+
+# Cloudflare local dev state (wrangler pages dev)
+.wrangler/

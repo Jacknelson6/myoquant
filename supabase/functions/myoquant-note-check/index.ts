@@ -1,11 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { handleRequest } from "./handler.ts";
-import { postSystemOne } from "../myoquant-weekly-review/openrouter.ts";
+import { OpenRouterError, postSystemOne } from "../myoquant-weekly-review/openrouter.ts";
 
 const url = Deno.env.get("SUPABASE_URL");
 const anon = Deno.env.get("SUPABASE_ANON_KEY");
-const openrouterKey = Deno.env.get("OPENROUTER_API_KEY");
-if (!url || !anon || !openrouterKey) throw new Error("Note check runtime configuration is missing.");
+// The pain check runs on OpenRouter's classifier only. Without OPENROUTER_API_KEY it reports no flags.
+const openrouterKey = Deno.env.get("OPENROUTER_API_KEY")?.trim();
+if (!url || !anon) throw new Error("Note check runtime configuration is missing.");
 const model = Deno.env.get("JEV_MODEL")?.trim() || "jev-latest";
 const allowedOrigins = (Deno.env.get("MYOQUANT_ALLOWED_ORIGINS") ?? "").split(",").map(s => s.trim()).filter(Boolean);
 
@@ -21,6 +22,8 @@ Deno.serve((req) => {
       const { error } = await db.rpc("claim_note_check");
       if (error) throw error;
     },
-    classify: (body) => postSystemOne(body, { apiKey: openrouterKey }),
+    classify: (body) => openrouterKey
+      ? postSystemOne(body, { apiKey: openrouterKey })
+      : Promise.reject(new OpenRouterError("note_check_unavailable", 0)),
   });
 });

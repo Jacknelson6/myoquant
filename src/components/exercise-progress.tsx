@@ -9,6 +9,7 @@ import { estimate1RM, isLoggedSet } from "@/lib/workout-stats";
 import { StatusDot } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { spring } from "@/lib/motion";
+import { LiftTrendChart } from "./exercise-progress-chart";
 
 interface ExerciseRecord {
   id: string;
@@ -113,8 +114,7 @@ export function ExerciseProgress() {
     return (
       <div className="card p-6 text-center">
         <Dumbbell size={28} className="mx-auto mb-3 text-text-muted opacity-50" aria-hidden="true" />
-        <p className="text-sm text-text-muted">No exercise data yet</p>
-        <p className="text-xs text-text-muted mt-1">Complete workouts to track progression</p>
+        <p className="text-sm text-text-muted">Your lifts show up after your first workout</p>
       </div>
     );
   }
@@ -147,7 +147,7 @@ export function ExerciseProgress() {
               onClick={() => setExpandedId(isExpanded ? null : ex.id)}
               aria-expanded={isExpanded}
               aria-label={`${ex.name}, ${isExpanded ? "collapse" : "expand"} history`}
-              className="w-full flex items-center gap-3 px-4 py-3 min-h-[56px] active:bg-surface-hover/50 transition-colors"
+              className="flex min-h-[56px] w-full items-center gap-3 px-4 py-3 transition-colors active:bg-surface-hover/50"
             >
               {/* Exercise info */}
               <div className="flex-1 min-w-0 text-left">
@@ -158,16 +158,16 @@ export function ExerciseProgress() {
               </div>
 
               {/* Best set */}
-              <div className="text-right shrink-0">
-                <p className="num-display text-base tabular-nums">{ex.bestWeight} <span className="text-xs text-text-muted">{weightUnit}</span></p>
-                <p className="text-xs text-text-muted tabular-nums">× {ex.bestReps} reps</p>
-              </div>
+              <p className="shrink-0 whitespace-nowrap text-right tabular-nums" aria-label={`Best ${ex.bestWeight} ${weightUnit} for ${ex.bestReps} reps`}>
+                <span className="num-display text-base">{ex.bestWeight}</span>
+                <span className="text-xs text-text-muted"> {weightUnit} × {ex.bestReps}</span>
+              </p>
 
               <ChevronDown
-                size={14}
+                size={16}
                 aria-hidden="true"
                 className={cn(
-                  "text-text-muted shrink-0 transition-transform",
+                  "ml-1 shrink-0 text-text-muted transition-transform duration-200 ease-out",
                   isExpanded && "rotate-180"
                 )}
               />
@@ -183,30 +183,17 @@ export function ExerciseProgress() {
                   className="overflow-hidden"
                 >
                   <div className="px-4 pb-4 border-t border-border">
-                    {/* e1RM highlight: inline emphasis, no nested surface */}
-                    <div className="mt-3 mb-3">
-                      <p className="text-sm">
-                        {ex.e1rm > 0 ? (
-                          <>
-                            <span className="text-text-muted">Estimated max for 1 rep: </span>
-                            <span className="font-medium tabular-nums">{ex.e1rm} {weightUnit}</span>
-                          </>
-                        ) : (
-                          <>
-                            <span className="text-text-muted">Best: </span>
-                            <span className="font-medium tabular-nums">{ex.bestReps} reps, no added weight</span>
-                          </>
-                        )}
-                      </p>
+                    <div className="pt-3">
+                      <LiftTrendChart exerciseId={ex.id} />
                     </div>
                     {ex.e1rm > 0 && (
-                      <p className="mb-3 -mt-1 text-xs text-text-muted">
-                        Worked out from your best set, so you never have to test a true max. If this number climbs, you are getting stronger.
+                      <p className="mt-2 text-xs text-text-muted">
+                        Estimated 1-rep max <span className="font-medium tabular-nums text-foreground">{ex.e1rm} {weightUnit}</span>
                       </p>
                     )}
 
                     {/* Session history */}
-                    <div className="space-y-1.5 pt-2 border-t border-border">
+                    <div className="mt-3 space-y-1.5 border-t border-border pt-3">
                       {sortedHistory.map((h, i) => {
                         const isPR = prFlags[i];
                         return (
@@ -216,11 +203,10 @@ export function ExerciseProgress() {
                             </span>
                             <div className="flex items-center gap-2">
                               <span className="tabular-nums">{h.weight} {weightUnit} × {h.reps}</span>
-                              <span className="text-text-muted tabular-nums w-[72px] text-right" title="Estimated 1-rep max">{h.e1rm > 0 ? `≈1RM ${h.e1rm}` : ""}</span>
                               {isPR ? (
-                                <StatusDot tone="accent" className="w-[72px]">New best</StatusDot>
+                                <StatusDot tone="accent" className="w-[84px] whitespace-nowrap">New best</StatusDot>
                               ) : (
-                                <span className="w-[72px]" aria-hidden="true" />
+                                <span className="w-[84px]" aria-hidden="true" />
                               )}
                             </div>
                           </div>

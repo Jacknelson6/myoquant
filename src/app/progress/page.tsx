@@ -1,24 +1,15 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useMemo } from "react";
 import { useAppStore } from "@/lib/store";
 import { allCompletedSessions, getWeekRange, weeklyVolume } from "@/lib/workout-stats";
 import { liftTrend, liftTrendSentence } from "@/lib/progress-summary";
 import { VolumeBars } from "@/components/volume-bars";
 import { ExerciseProgress } from "@/components/exercise-progress";
-import { ExerciseProgressChart } from "@/components/exercise-progress-chart";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page-transition";
 import { AuthGuard } from "@/components/auth-guard";
 import { Explainer } from "@/components/explainer";
-import { InsightCard, Segmented, SectionTitle, Stat } from "@/components/ui";
-import { spring } from "@/lib/motion";
-
-type TabId = "volume" | "exercises";
-const TABS: { value: TabId; label: string }[] = [
-  { value: "volume", label: "Volume" },
-  { value: "exercises", label: "Lifts" },
-];
+import { InsightCard, SectionTitle, Stat } from "@/components/ui";
 
 export default function ProgressPage() {
   return (
@@ -28,8 +19,13 @@ export default function ProgressPage() {
   );
 }
 
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+/**
+ * One scroll, three questions: how did this week go, did each muscle get enough
+ * work, and are my lifts going up. Explanations live behind the ? in the header.
+ */
 function ProgressContent() {
-  const [activeTab, setActiveTab] = useState<TabId>("volume");
   const mesocycles = useAppStore((s) => s.mesocycles);
 
   const stats = useMemo(() => {
@@ -44,62 +40,49 @@ function ProgressContent() {
   return (
     <PageTransition>
       <div className="px-4 pb-4 pt-6">
-        <h1 className="mb-4 text-[28px] font-normal tracking-[-0.02em]">Progress</h1>
+        <header className="mb-4 flex items-center justify-between">
+          <h1 className="text-[28px] font-normal tracking-[-0.02em]">Progress</h1>
+          <Explainer id="progress-page" compact className="-mr-2">
+            <p><strong className="text-foreground">You are progressing</strong> when you lift more weight, or do more reps at the same weight, than last time.</p>
+            <p><strong className="text-foreground">New bests</strong> count the sessions where you beat your previous best on a lift.</p>
+            <p><strong className="text-foreground">Sets per muscle</strong> counts this week&apos;s hard sets. The muscle an exercise works counts a full set; helper muscles count half. The bar color shows where that lands for you: too little to grow, enough to maintain, growing, or more than you can recover from.</p>
+            <p><strong className="text-foreground">Your lifts</strong> lists everything you have logged with your best set. Tap one to see its trend: the heaviest weight each session. A line that climbs means you are getting stronger.</p>
+            <p><strong className="text-foreground">Estimated 1-rep max</strong> is worked out from your best set, so you never have to test a true max.</p>
+          </Explainer>
+        </header>
 
-        <StaggerContainer className="space-y-3 mb-6">
-          <StaggerItem>
+        <StaggerContainer className="space-y-8">
+          <StaggerItem className="space-y-3">
             <InsightCard title="This week">
               <p>{liftTrendSentence(stats.trend)}</p>
             </InsightCard>
-          </StaggerItem>
-          <StaggerItem>
             <div className="grid grid-cols-3 gap-2">
               <Stat value={stats.volume.logged} label="Sets this week" />
               <Stat value={stats.trend.newBests} label={stats.trend.newBests === 1 ? "New best" : "New bests"} />
-              <Stat value={stats.totalWorkouts} label={stats.totalWorkouts === 1 ? "Workout logged" : "Workouts logged"} />
+              <Stat value={stats.totalWorkouts} label={stats.totalWorkouts === 1 ? "Workout" : "Workouts"} />
             </div>
           </StaggerItem>
+
+          <StaggerItem>
+            <section aria-labelledby="sets-per-muscle">
+              <SectionTitle
+                action={stats.volume.logged > 0 ? <span className="text-xs tabular-nums text-text-muted">{fmt(stats.volume.muscleTotal)} counted</span> : undefined}
+              >
+                <span id="sets-per-muscle">Sets per muscle</span>
+              </SectionTitle>
+              <VolumeBars volume={stats.volume} />
+            </section>
+          </StaggerItem>
+
+          <StaggerItem>
+            <section aria-labelledby="your-lifts">
+              <SectionTitle>
+                <span id="your-lifts">Your lifts</span>
+              </SectionTitle>
+              <ExerciseProgress />
+            </section>
+          </StaggerItem>
         </StaggerContainer>
-
-        <Explainer id="progress-page" className="mb-5">
-          <p><strong className="text-foreground">You are progressing</strong> when you lift more weight, or do more reps at the same weight, than last time. That is the whole game.</p>
-          <p><strong className="text-foreground">New bests</strong> count the sessions where you beat your previous best on a lift.</p>
-          <p><strong className="text-foreground">Volume</strong> shows how many sets each muscle got this week. More sets means more growth, as long as you can recover.</p>
-          <p><strong className="text-foreground">Lifts</strong> shows your best set each session. A line going up over time means you are getting stronger.</p>
-        </Explainer>
-
-        <Segmented id="progress-tabs" label="Progress views" value={activeTab} onChange={setActiveTab} options={TABS} className="mb-5" />
-
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeTab}
-            role="tabpanel"
-            aria-label={activeTab === "volume" ? "Volume" : "Lifts"}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={spring.smooth}
-          >
-            {activeTab === "volume" && (
-              <section>
-                <SectionTitle>Sets per muscle</SectionTitle>
-                <VolumeBars volume={stats.volume} />
-              </section>
-            )}
-            {activeTab === "exercises" && (
-              <div className="space-y-6">
-                <section>
-                  <SectionTitle>Strength trend</SectionTitle>
-                  <ExerciseProgressChart />
-                </section>
-                <section>
-                  <SectionTitle>Your lifts</SectionTitle>
-                  <ExerciseProgress />
-                </section>
-              </div>
-            )}
-          </motion.div>
-        </AnimatePresence>
       </div>
     </PageTransition>
   );

@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mcpFunctionUrl, proxyToMcp } from "../cloudflare/mcp-proxy.ts";
+
+test("the MCP function URL comes from the app's Supabase URL, or an explicit override", () => {
+  assert.equal(mcpFunctionUrl({}), null);
+  assert.equal(mcpFunctionUrl({ NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co/" }), "https://abc.supabase.co/functions/v1/myoquant-mcp");
+  assert.equal(mcpFunctionUrl({ NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co", MYOQUANT_MCP_FUNCTION_URL: "https://x.test/fn/" }), "https://x.test/fn");
+});
+
+test("forwards method, body, auth and query to the function and returns its response", async () => {
+  let seen: { url: string; init: RequestInit } | undefined;
+  const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => { seen = { url: String(url), init: init! }; return new Response("ok", { status: 202, headers: { "cache-control": "no-store" } }); }) as typeof fetch;
+  const request = new Request("https://me.pages.dev/mcp?x=1", { method: "POST", body: '{"a":1}', headers: { authorization: "Bearer t", host: "me.pages.dev", "mcp-protocol-version": "2025-06-18" } });
+  const res = await proxyToMcp({ request, env: { NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co" } }, "", fetchImpl);
+  assert.equal(res.status, 202);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  assert.equal(seen!.url, "https://abc.supabase.co/functions/v1/myoquant-mcp?x=1");
+  assert.equal(seen!.init.method, "POST");
+  assert.equal(new TextDecoder().decode(seen!.init.body as ArrayBuffer), '{"a":1}');
+  const h = new Headers(seen!.init.headers);
+  assert.equal(h.get("authorization"), "Bearer t");
+  assert.equal(h.get("mcp-protocol-version"), "2025-06-18");
+  assert.equal(h.get("host"), null);
+});
+
+test("discovery maps to the function's well-known path; GET sends no body; missing config is a 404", async () => {
+  let url = "", body: unknown = "unset";
+  const fetchImpl = (async (u: string | URL | Request, init?: RequestInit) => { url = String(u); body = init?.body; return new Response("{}"); }) as typeof fetch;
+  await proxyToMcp({ request: new Request("https://me.pages.dev/.well-known/oauth-protected-resource/mcp"), env: { NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co" } }, "/.well-known/oauth-protected-resource", fetchImpl);
+  assert.equal(url, "https://abc.supabase.co/functions/v1/myoquant-mcp/.well-known/oauth-protected-resource");
+  assert.equal(body, undefined);
+  const res = await proxyToMcp({ request: new Request("https://me.pages.dev/mcp"), env: {} }, "", fetchImpl);
+  assert.equal(res.status, 404);
+});

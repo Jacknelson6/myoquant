@@ -63,7 +63,7 @@ Setup, capabilities and the OAuth deploy procedure are in [`docs/MCP.md`](docs/M
 
 ## Run it yourself
 
-The quickest free options, including hosting your own copy with no backend at all, are in [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md).
+The quickest free options are in [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md): your own copy on Netlify or Cloudflare Pages with no backend at all, then optionally your own Supabase for sync, an AI key from OpenRouter, Anthropic, OpenAI or Gemini for the weekly review, and your own MCP connection.
 
 To develop, you need Node 20+. A [Supabase](https://supabase.com) project is optional: without one the app runs local-only, with data kept in the browser.
 

@@ -11,7 +11,7 @@ const TONE_TEXT: Record<Tone, string> = {
   neutral: "text-text-muted",
   accent: "text-accent-text",
 };
-const TONE_DOT: Record<Tone, string> = {
+export const TONE_DOT: Record<Tone, string> = {
   good: "bg-success",
   ok: "bg-[#eab308]",
   warn: "bg-warning",

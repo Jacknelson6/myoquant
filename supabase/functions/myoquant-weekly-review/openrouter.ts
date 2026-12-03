@@ -24,33 +24,45 @@ export interface OpenRouterOptions {
   log?: (...args: unknown[]) => void;
 }
 
-export function createOpenRouterCaller(opts: OpenRouterOptions): (body: Record<string, unknown>) => Promise<ChatResponse> {
+/** Any OpenAI-style chat completions endpoint (OpenRouter, OpenAI, Gemini's compatible endpoint). */
+export interface ChatCompletionsOptions extends OpenRouterOptions {
+  url: string;
+  /** Used in log lines only. */
+  label: string;
+  headers?: Record<string, string>;
+}
+
+export function createChatCompletionsCaller(opts: ChatCompletionsOptions): (body: Record<string, unknown>) => Promise<ChatResponse> {
   const doFetch = opts.fetch ?? fetch, log = opts.log ?? console.error;
   return async (body) => {
     let res: Response;
     try {
-      res = await doFetch(OPENROUTER_URL, {
+      res = await doFetch(opts.url, {
         method: "POST",
-        headers: {
-          "Authorization": `Bearer ${opts.apiKey}`, "Content-Type": "application/json",
-          "HTTP-Referer": "https://myoquant.com", "X-OpenRouter-Title": "Myoquant",
-        },
+        headers: { "Authorization": `Bearer ${opts.apiKey}`, "Content-Type": "application/json", ...opts.headers },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(opts.timeoutMs ?? OPENROUTER_TIMEOUT_MS),
       });
     } catch (e) {
-      log("OpenRouter request failed", (e as Error).name);
+      log(`${opts.label} request failed`, (e as Error).name);
       throw new OpenRouterError("review_unavailable", 0);
     }
     if (!res.ok) {
       const parsed = await res.json().catch(() => null) as { error?: { code?: unknown } } | null;
-      log("OpenRouter error", res.status, safeCode(parsed?.error?.code));
-      if (res.status === 402) log("OpenRouter credits exhausted");
+      log(`${opts.label} error`, res.status, safeCode(parsed?.error?.code));
+      if (res.status === 402) log(`${opts.label} credits exhausted`);
       throw new OpenRouterError(res.status === 429 ? "review_rate_limited" : "review_unavailable", res.status);
     }
     try { return await res.json() as ChatResponse; }
-    catch { log("OpenRouter returned a non-JSON body"); throw new OpenRouterError("review_unavailable", res.status); }
+    catch { log(`${opts.label} returned a non-JSON body`); throw new OpenRouterError("review_unavailable", res.status); }
   };
+}
+
+export function createOpenRouterCaller(opts: OpenRouterOptions): (body: Record<string, unknown>) => Promise<ChatResponse> {
+  return createChatCompletionsCaller({
+    ...opts, url: OPENROUTER_URL, label: "OpenRouter",
+    headers: { "HTTP-Referer": "https://myoquant.com", "X-OpenRouter-Title": "Myoquant" },
+  });
 }
 
 /** Primary from OPENROUTER_MODEL, plus a fallback only when OPENROUTER_FALLBACK_MODEL is set. */

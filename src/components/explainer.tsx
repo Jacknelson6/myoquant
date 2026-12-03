@@ -1,66 +1,49 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
-import { HelpCircle, ChevronDown } from "lucide-react";
+import { useState } from "react";
+import { HelpCircle } from "lucide-react";
+import { Sheet } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-const noopSubscribe = () => () => {};
-function readStored(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
 /**
- * A "How to read this" panel. Open the first time someone sees it, then it
- * remembers whether they closed it, so returning users are not nagged.
+ * A small help button that opens the explanation in the standard bottom sheet,
+ * so pages stay about the numbers and the words are one tap away.
+ * `compact` shows just the icon (for page headers).
  */
 export function Explainer({
-  id,
   title = "How to read this",
   children,
   className,
+  compact = false,
 }: {
-  id: string;
+  /** Kept for call sites; the sheet no longer remembers an open state. */
+  id?: string;
   title?: string;
   children: React.ReactNode;
   className?: string;
+  compact?: boolean;
 }) {
-  const storageKey = `myoquant:explainer:${id}`;
-  const stored = useSyncExternalStore(
-    noopSubscribe,
-    () => readStored(storageKey),
-    () => "closed" // Server render: closed, so the static HTML never flashes a panel.
-  );
-  const [override, setOverride] = useState<boolean | null>(null);
-  const open = override ?? stored === "open";
-
-  function toggle() {
-    const next = !open;
-    setOverride(next);
-    try {
-      window.localStorage.setItem(storageKey, next ? "open" : "closed");
-    } catch {
-      // Private mode: the panel just won't remember.
-    }
-  }
-
+  const [open, setOpen] = useState(false);
   return (
-    <div className={cn("rounded-sm border border-border bg-surface/60", className)}>
+    <>
       <button
         type="button"
-        onClick={toggle}
-        aria-expanded={open}
-        className="flex min-h-[44px] w-full items-center gap-2 px-3 text-left text-sm font-semibold"
+        onClick={() => setOpen(true)}
+        aria-label={compact ? title : undefined}
+        className={cn(
+          "inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full text-sm text-text-muted",
+          "transition-[color,transform] duration-150 ease-out active:scale-[0.97] pointer-fine:hover:text-foreground",
+          !compact && "px-1",
+          className
+        )}
       >
-        <HelpCircle size={16} className="shrink-0 text-accent-text" aria-hidden="true" />
-        <span className="flex-1">{title}</span>
-        <ChevronDown size={16} className={cn("shrink-0 text-text-muted transition-transform", open && "rotate-180")} aria-hidden="true" />
+        <HelpCircle size={compact ? 20 : 16} aria-hidden="true" />
+        {!compact && <span>{title}</span>}
       </button>
-      {open && <div className="space-y-2 px-3 pb-3 text-xs leading-relaxed text-text-muted">{children}</div>}
-    </div>
+      <Sheet open={open} onClose={() => setOpen(false)} title={title}>
+        <div className="space-y-3 pb-2 text-sm leading-relaxed text-text-muted">{children}</div>
+      </Sheet>
+    </>
   );
 }
 

@@ -40,61 +40,57 @@ export function resolveDay(
   return { workout, dayNumber, week, exercises };
 }
 
-function formatWeight(weight: number, unit: string) {
-  return `${weight} ${unit}`;
+/** One set as a chip: "135 × 11", or "BW × 12" for bodyweight. */
+function SetChip({ weight, reps, bodyweight, count, unit, muted }: { weight: number; reps: number; bodyweight?: boolean; count: number; unit: string; muted?: boolean }) {
+  const bw = !!bodyweight && weight === 0;
+  return (
+    <span
+      className={cn("rounded-md bg-white/[0.05] px-1.5 py-0.5 text-xs tabular-nums", muted ? "text-foreground/70" : "text-foreground")}
+      aria-label={`${count > 1 ? `${count} sets of ` : ""}${bw ? "bodyweight" : `${weight} ${unit}`} for ${reps} reps`}
+    >
+      {bw ? "BW" : weight} × {reps}
+      {count > 1 && <span className="text-text-muted"> · {count} sets</span>}
+    </span>
+  );
 }
 
-/** "3 sets · 62.5 kg × 9, 8, 7": the planned reps per set, grouped by weight. */
-function plannedLine(ex: WorkoutExercise, unit: string): string {
-  const sets = ex.sets.filter((s) => s.reps > 0);
-  if (sets.length === 0) return `${ex.targetSets} ${ex.targetSets === 1 ? "set" : "sets"} · ${ex.targetReps} reps`;
-  const groups: { weight: number; bodyweight: boolean; reps: number[] }[] = [];
+/** Runs of identical sets collapse into one chip, so five 62.5 × 9 sets read as one. */
+function groupSets(sets: { weight: number; reps: number; bodyweight?: boolean }[]) {
+  const groups: { weight: number; reps: number; bodyweight?: boolean; count: number }[] = [];
   for (const s of sets) {
     const last = groups[groups.length - 1];
-    if (last && last.weight === s.weight) last.reps.push(s.reps);
-    else groups.push({ weight: s.weight, bodyweight: !!s.bodyweight || s.weight === 0, reps: [s.reps] });
+    if (last && last.weight === s.weight && last.reps === s.reps && !!last.bodyweight === !!s.bodyweight) last.count++;
+    else groups.push({ weight: s.weight, reps: s.reps, bodyweight: s.bodyweight, count: 1 });
   }
-  const parts = groups.map((g) => `${g.bodyweight && g.weight === 0 ? "bodyweight" : formatWeight(g.weight, unit)} × ${g.reps.join(", ")}`);
-  return `${sets.length} ${sets.length === 1 ? "set" : "sets"} · ${parts.join(" · ")}`;
+  return groups;
 }
 
-/** Exercise list for one day: logged sets when done, sets × reps (and starting weight) when planned. */
+/**
+ * Exercise list for one day: the name and one chip per set. Logged sets when done,
+ * the sets the session will start with when planned. Coach notes live in the workout itself.
+ */
 export function DayExercises({ day, unit }: { day: DayInfo; unit: string }) {
   const done = !!day.record;
   return (
     <ul className="divide-y divide-border">
       {day.exercises.map((ex, i) => {
         const info = getExerciseById(ex.exerciseId);
-        const logged = ex.sets.filter((s) => s.completed && s.reps > 0);
-        const skipped = done && logged.length === 0;
+        const sets = done ? ex.sets.filter((s) => s.completed && s.reps > 0) : ex.sets.filter((s) => s.reps > 0);
+        const skipped = done && sets.length === 0;
         return (
           <li key={`${ex.exerciseId}-${i}`} className="py-2.5">
-            <div className="flex items-start gap-2">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-text-muted" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className={cn("text-sm font-semibold leading-tight", skipped && "text-text-muted line-through")}>{info?.name ?? "Exercise"}</p>
-                </div>
-                {done ? (
-                  skipped ? (
-                    <p className="mt-0.5 text-xs text-text-muted">Skipped</p>
-                  ) : (
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {logged.map((s, si) => (
-                        <span key={si} className="rounded-md bg-white/[0.05] px-1.5 py-0.5 text-xs tabular-nums">
-                          {formatWeight(s.weight, unit)} × {s.reps}
-                        </span>
-                      ))}
-                    </div>
-                  )
-                ) : (
-                  <>
-                    <p className="mt-0.5 text-xs tabular-nums text-foreground/80">{plannedLine(ex, unit)}</p>
-                    {ex.targetReason && <p className="mt-0.5 text-xs text-text-muted">{ex.targetReason}</p>}
-                  </>
-                )}
+            <p className={cn("text-sm font-medium leading-tight", skipped && "text-text-muted line-through")}>{info?.name ?? "Exercise"}</p>
+            {skipped ? (
+              <p className="mt-1 text-xs text-text-muted">Skipped</p>
+            ) : sets.length > 0 ? (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {groupSets(sets).map((g, gi) => (
+                  <SetChip key={gi} weight={g.weight} reps={g.reps} bodyweight={g.bodyweight} count={g.count} unit={unit} muted={!done} />
+                ))}
               </div>
-            </div>
+            ) : (
+              <p className="mt-1 text-xs tabular-nums text-text-muted">{ex.targetSets} × {ex.targetReps}</p>
+            )}
           </li>
         );
       })}
@@ -106,11 +102,12 @@ function musclesOf(exercises: WorkoutExercise[]) {
   return [...new Set(exercises.map((e) => getExerciseById(e.exerciseId)?.primaryMuscle).filter((m): m is NonNullable<typeof m> => !!m))];
 }
 
-function effortLine(week: number, total: number) {
-  if (week === total) return "Deload week: lighter and easier so you recover.";
+/** Short effort label for the week, shown as a pill under the title. */
+function effortLabel(week: number, total: number) {
+  if (week === total) return "Deload · lighter and easier";
   const rir = getRIRForWeek(week, total);
-  if (rir === 0) return "Effort: push every set close to failure (0 reps left in the tank).";
-  return `Effort: stop each set with about ${rir} rep${rir === 1 ? "" : "s"} left in the tank.`;
+  if (rir === 0) return "Effort · close to failure";
+  return `Effort · ~${rir} rep${rir === 1 ? "" : "s"} left in the tank`;
 }
 
 /**
@@ -171,7 +168,9 @@ export function WeekOverview({ initialWeek }: { initialWeek?: number }) {
           <ChevronRight size={18} />
         </IconButton>
       </div>
-      <p className="mb-4 text-center text-xs text-text-muted">{effortLine(week, total)}</p>
+      <div className="mb-4 mt-2 flex justify-center">
+        <span className="rounded-full bg-white/[0.06] px-3 py-1 text-xs text-text-muted">{effortLabel(week, total)}</span>
+      </div>
       {week !== thisWeek && (
         <button type="button" onClick={() => goToWeek(thisWeek)} className="mx-auto mb-2 flex min-h-[44px] items-center px-3 text-sm font-semibold text-accent-text">
           Back to this week
@@ -226,11 +225,7 @@ export function WeekOverview({ initialWeek }: { initialWeek?: number }) {
                   >
                     <div className="border-t border-border px-3 pb-3">
                       <DayExercises day={day} unit={unit} />
-                      {!done && (
-                        <p className="pb-3 text-xs text-text-muted">
-                          Sets and weights may shift a little after your quick check-in when you start.
-                        </p>
-                      )}
+                      <div className="pt-1" />
                       {done ? (
                         <Button variant="secondary" block onClick={() => viewCompletedWorkout(stamped, week)}>
                           <Eye size={16} aria-hidden="true" /> Open workout

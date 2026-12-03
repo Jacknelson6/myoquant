@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useMemo } from "react";
 import {
   LineChart,
   Line,
@@ -10,9 +10,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { ChevronDown, TrendingUp } from "lucide-react";
 import { useAppStore, type Mesocycle, type WorkoutExercise } from "@/lib/store";
-import { getExerciseById } from "@/lib/exercises";
 
 interface DataPoint {
   date: string;
@@ -74,198 +72,72 @@ function ChartTooltipWithUnit({ active, payload, label, unit }: CustomTooltipPro
   );
 }
 
-export function ExerciseProgressChart() {
+/** Heaviest weight per session for one lift, as a small line chart. Shown inside an opened lift row. */
+export function LiftTrendChart({ exerciseId }: { exerciseId: string }) {
   const mesocycles = useAppStore((s) => s.mesocycles);
   const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? "lbs");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const selectorRef = useRef<HTMLDivElement>(null);
 
-  // Close the selector on Escape or outside click.
-  useEffect(() => {
-    if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    function onPointerDown(e: PointerEvent) {
-      if (selectorRef.current && !selectorRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [open]);
-
-  const exerciseOptions = useMemo(() => {
-    const map = new Map<string, { id: string; name: string; count: number }>();
-    for (const meso of mesocycles) {
-      for (const record of getCompletedRecords(meso)) {
-        for (const ex of record.exercises) {
-          const completed = ex.sets.filter((s) => s.completed && s.weight > 0);
-          if (completed.length === 0) continue;
-          const exercise = getExerciseById(ex.exerciseId);
-          if (!exercise) continue;
-          const existing = map.get(ex.exerciseId);
-          map.set(ex.exerciseId, {
-            id: ex.exerciseId,
-            name: exercise.name,
-            count: (existing?.count || 0) + 1,
-          });
-        }
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [mesocycles]);
-
-  const activeId = selectedId ?? exerciseOptions[0]?.id ?? null;
-
-  const { chartData, exerciseName } = useMemo(() => {
-    if (!activeId) return { chartData: [], exerciseName: "" };
-    const exercise = getExerciseById(activeId);
+  const chartData = useMemo(() => {
     const points: DataPoint[] = [];
-
     for (const meso of mesocycles) {
       for (const record of getCompletedRecords(meso)) {
         for (const ex of record.exercises) {
-          if (ex.exerciseId !== activeId) continue;
+          if (ex.exerciseId !== exerciseId) continue;
           const completed = ex.sets.filter((s) => s.completed && s.weight > 0);
           if (completed.length === 0) continue;
           const best = completed.reduce((b, s) => (s.weight > b.weight ? s : b));
-          points.push({
-            date: new Date(record.completedAt).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-            }),
-            timestamp: record.completedAt,
-            weight: best.weight,
-          });
+          points.push({ date: formatDay(record.completedAt), timestamp: record.completedAt, weight: best.weight });
         }
       }
     }
+    return points.sort((a, b) => a.timestamp - b.timestamp);
+  }, [exerciseId, mesocycles]);
 
-    points.sort((a, b) => a.timestamp - b.timestamp);
-    return { chartData: points, exerciseName: exercise?.name || "" };
-  }, [activeId, mesocycles]);
-
-  if (exerciseOptions.length === 0) {
-    return (
-      <div className="card p-6 text-center">
-        <TrendingUp size={28} className="mx-auto mb-3 text-text-muted opacity-50" aria-hidden="true" />
-        <p className="text-sm text-text-muted">No exercise data yet</p>
-        <p className="text-xs text-text-muted mt-1">Complete workouts to track progression</p>
-      </div>
-    );
+  if (chartData.length < 2) {
+    return <p className="py-2 text-xs text-text-muted">Log it again to see a trend.</p>;
   }
 
   return (
-    <div className="card p-4">
-      <p className="mb-3 text-sm leading-relaxed text-text-muted">
-        Heaviest weight you used each session. A line that climbs means you are getting stronger. Pick an exercise below.
-      </p>
-      {/* Exercise Selector */}
-      <div ref={selectorRef} className="relative mb-4">
-        <button
-          type="button"
-          onClick={() => setOpen(!open)}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          aria-label={`Select exercise${exerciseName ? `, ${exerciseName} selected` : ""}`}
-          className="w-full flex items-center justify-between rounded-xl bg-white/[0.05] border border-border px-3 min-h-[44px] active:scale-[0.99] transition-transform"
-        >
-          <span className="text-sm font-medium truncate">
-            {exerciseName || "Select exercise"}
-          </span>
-          <ChevronDown
-            size={16}
-            aria-hidden="true"
-            className={`text-text-muted transition-transform ${open ? "rotate-180" : ""}`}
+    <div aria-label="Heaviest weight per session" role="img">
+      <ResponsiveContainer width="100%" height={140}>
+        <LineChart data={chartData} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke="var(--color-border)" vertical={false} />
+          <XAxis
+            dataKey="timestamp"
+            type="number"
+            scale="time"
+            domain={["dataMin", "dataMax"]}
+            ticks={uniqueDayTicks(chartData, 4)}
+            tickFormatter={formatDay}
+            interval="preserveStartEnd"
+            minTickGap={24}
+            padding={{ left: 8, right: 8 }}
+            tick={{ fontSize: 11, fill: "var(--color-text-muted)" }}
+            axisLine={false}
+            tickLine={false}
           />
-        </button>
-
-        {open && (
-          <ul
-            role="listbox"
-            aria-label="Exercises"
-            className="absolute top-full mt-1 left-0 right-0 bg-surface border border-border-strong rounded-xl shadow-xl max-h-60 overflow-y-auto"
-            style={{ zIndex: "var(--z-overlay)" }}
-          >
-            {exerciseOptions.map((ex) => {
-              const isSelected = ex.id === activeId;
-              return (
-                <li key={ex.id} role="option" aria-selected={isSelected}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedId(ex.id);
-                      setOpen(false);
-                    }}
-                    className={`w-full text-left px-3 py-2.5 min-h-[44px] text-sm hover:bg-surface-hover transition-colors first:rounded-t-xl last:rounded-b-xl ${
-                      isSelected ? "text-accent-text font-medium" : ""
-                    }`}
-                  >
-                    <span className="block truncate">{ex.name}</span>
-                    <span className="text-xs text-text-muted">
-                      {ex.count} session{ex.count !== 1 ? "s" : ""}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
-      {/* Chart */}
-      {chartData.length >= 2 ? (
-        <ResponsiveContainer width="100%" height={220}>
-          <LineChart
-            data={chartData}
-            margin={{ top: 4, right: 8, left: -16, bottom: 0 }}
-          >
-            <CartesianGrid stroke="var(--color-border)" vertical={false} />
-            <XAxis
-              dataKey="timestamp"
-              type="number"
-              scale="time"
-              domain={["dataMin", "dataMax"]}
-              ticks={uniqueDayTicks(chartData)}
-              tickFormatter={formatDay}
-              interval="preserveStartEnd"
-              minTickGap={24}
-              padding={{ left: 8, right: 8 }}
-              tick={{ fontSize: 12, fill: "var(--color-text-muted)" }}
-              axisLine={false}
-              tickLine={false}
-            />
-            <YAxis
-              tick={{ fontSize: 12, fill: "var(--color-text-muted)" }}
-              axisLine={false}
-              tickLine={false}
-              domain={["dataMin - 5", "dataMax + 5"]}
-            />
-            <Tooltip content={<ChartTooltipWithUnit unit={weightUnit} />} cursor={{ stroke: "var(--color-border-strong)", strokeWidth: 1 }} />
-            <Line
-              type="monotone"
-              dataKey="weight"
-              name="Best weight"
-              stroke="var(--color-accent-text)"
-              strokeWidth={2.5}
-              dot={{ fill: "var(--color-accent-text)", r: 3.5, strokeWidth: 0 }}
-              activeDot={{ r: 6, fill: "var(--color-accent-text)", stroke: "var(--color-background)", strokeWidth: 2 }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      ) : (
-        <div className="text-center py-6 text-text-muted text-sm">
-          {chartData.length === 1
-            ? "One session so far. Log this exercise again to see a trend."
-            : "No data for this exercise"}
-        </div>
-      )}
+          <YAxis
+            tick={{ fontSize: 11, fill: "var(--color-text-muted)" }}
+            axisLine={false}
+            tickLine={false}
+            width={36}
+            tickCount={3}
+            domain={["dataMin - 5", "dataMax + 5"]}
+            allowDecimals={false}
+          />
+          <Tooltip content={<ChartTooltipWithUnit unit={weightUnit} />} cursor={{ stroke: "var(--color-border-strong)", strokeWidth: 1 }} />
+          <Line
+            type="monotone"
+            dataKey="weight"
+            name="Heaviest weight"
+            stroke="var(--color-accent-text)"
+            strokeWidth={2}
+            dot={{ fill: "var(--color-accent-text)", r: 3, strokeWidth: 0 }}
+            activeDot={{ r: 5, fill: "var(--color-accent-text)", stroke: "var(--color-background)", strokeWidth: 2 }}
+            isAnimationActive={false}
+          />
+        </LineChart>
+      </ResponsiveContainer>
     </div>
   );
 }

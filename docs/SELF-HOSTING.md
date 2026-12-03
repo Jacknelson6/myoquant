@@ -1,71 +1,149 @@
 # Use Myoquant free
 
-Three ways in, from easiest to most control. None of them costs anything.
+Pick how far you want to go. Every option is free; you only pay an AI provider if you choose to add an AI key in step 4.
 
-| | Account | Where your data lives | Syncs between devices | Setup |
-| --- | --- | --- | --- | --- |
-| [1. Use myoquant.com without an account](#1-use-myoquantcom-without-an-account) | No | Your phone | No | None |
-| [2. Host your own copy, local-only](#2-host-your-own-copy-local-only) | No | Your phone | No | About 10 minutes |
-| [3. Host your own copy with your own Supabase](#3-host-your-own-copy-with-your-own-supabase) | Yours | Your free Supabase project | Yes | About 30 minutes |
+| | You get | Setup |
+| --- | --- | --- |
+| [1. myoquant.com, no account](#1-myoquantcom-no-account) | The full app, data kept on your phone | None |
+| [2. Your own copy, local-only](#2-your-own-copy-local-only) | The same, on your own address | About 10 minutes |
+| [3. Add your own Supabase](#3-add-your-own-supabase-accounts-and-sync) | Accounts, backup and sync between devices | About 30 minutes |
+| [4. Add an AI key](#4-add-an-ai-key-weekly-review) | The weekly AI review | About 5 minutes |
+| [5. Connect Claude or ChatGPT](#5-connect-claude-or-chatgpt-mcp) | Your AI can read your training and make changes | About 20 minutes |
 
-Whichever you pick, add it to your Home Screen. It then opens full screen, works offline in the gym, and the browser keeps its data for good.
+Your own copy runs on **Netlify** or **Cloudflare Pages**, both free. Steps 3 to 5 build on each other; step 2 is all you need to start.
+
+**Install it on your phone** once it's running. It then opens full screen, works offline in the gym, and the browser keeps its data for good.
 
 - **iPhone (Safari):** tap Share (inside the ⋯ menu on newer iPhones), then **Add to Home Screen**, then **Add**.
 - **Android (Chrome):** tap the ⋮ menu, then **Install app** (or **Add to Home screen**).
 
-## 1. Use myoquant.com without an account
+## 1. myoquant.com, no account
 
 1. Open [myoquant.com](https://myoquant.com) on your phone and tap **Start training free**.
 2. Tap **Use without an account**.
-3. Add it to your Home Screen (above).
+3. Install it on your phone (above).
 
-Your training is saved in the browser on that phone and is never sent anywhere. You can create an account later in **Settings > Account**; what's on the phone moves into the new account.
+Your training stays in the browser on that phone and is never sent anywhere. To back it up later, create an account in **Settings > Account**; what's on the phone moves into it.
 
 > [!WARNING]
-> Data that lives only on your phone is gone if you clear the browser's data or lose the phone. Export a backup now and then in **Settings > Data**, and keep the file somewhere safe. Installing to the Home Screen also stops iOS from clearing it when you haven't opened the app for a while.
+> Phone-only data is gone if you clear the browser's data or lose the phone. Export a backup now and then in **Settings > Data**.
 
-## 2. Host your own copy, local-only
+## 2. Your own copy, local-only
 
-A build without Supabase settings is a local-only app: no accounts, no backend, nothing to pay for. You need a free GitHub account and a free static host.
+With no backend settings, Myoquant builds as a local-only app: no accounts, no server, nothing to pay for. You need a free GitHub account. [Fork this repo](https://github.com/Jacknelson6/myoquant/fork), then pick a host.
 
-**With Netlify (config included):**
+**Netlify**
 
-1. [Fork this repo](https://github.com/Jacknelson6/myoquant/fork).
-2. In your fork, delete the `/mcp` and `/.well-known/oauth-protected-resource` redirect blocks from [`netlify.toml`](../netlify.toml). They point at the official backend, which your copy doesn't use. Keep the rest.
-3. On [Netlify](https://app.netlify.com), choose **Add new site > Import an existing project**, pick your fork and deploy. Leave the environment variables empty.
-4. Open your new `*.netlify.app` address on your phone and add it to your Home Screen.
+1. In your fork, delete the four `/mcp` and `/.well-known/oauth-protected-resource` blocks at the top of [`netlify.toml`](../netlify.toml) (step 5 brings them back, pointed at your own backend). Keep everything else.
+2. On [Netlify](https://app.netlify.com): **Add new site > Import an existing project**, choose your fork, and deploy. The build settings come from `netlify.toml`.
 
-**Any other static host** (Cloudflare Pages, Vercel, GitHub Pages and so on) works too: the build command is `npm run build` and the output folder is `out`. The host must serve `/dashboard` from `dashboard.html`; Cloudflare Pages and Vercel do that automatically.
+**Cloudflare Pages**
 
-Want to change something first? Run it on your computer:
+1. On [Cloudflare](https://dash.cloudflare.com): **Workers & Pages > Create > Pages > Connect to Git**, choose your fork.
+2. Build command `npm run build`, output directory `out`. Under **Environment variables**, add `NODE_VERSION` = `22`. Deploy.
 
-```bash
-git clone https://github.com/<you>/myoquant.git
-cd myoquant
-npm install
-npm run dev          # http://localhost:3000, local-only with no .env.local
-```
+Open your new `*.netlify.app` or `*.pages.dev` address on your phone and install it. Each person who opens it gets their own private, phone-only data.
 
-Open the same address from your phone on the same Wi-Fi (`http://<your-computer's-IP>:3000`) to try it there. Installing to the Home Screen needs HTTPS, so use your deployed copy for that.
+## 3. Add your own Supabase (accounts and sync)
 
-## 3. Host your own copy with your own Supabase
+A free [Supabase](https://supabase.com) project adds sign-in, backup and sync between your devices. Supabase pauses free projects after about a week with no activity; unpause from its dashboard.
 
-Add a free [Supabase](https://supabase.com) project to get accounts, backup and sync between your devices. The free plan is plenty for personal use; note that Supabase pauses free projects after about a week with no activity, and you unpause them from the dashboard.
-
-1. Create a Supabase project. Copy its **Project URL** and **anon public key** from **Settings > API**.
-2. Apply the schema from your fork (it includes Row Level Security, keep it on):
+1. Create a Supabase project. From **Settings > API**, copy the **Project URL**, the **anon public key** and the **project ref** (the `abcdefghijklmnopqrst` part of the URL).
+2. Apply the database schema from your fork. It includes Row Level Security; keep it on.
 
    ```bash
+   git clone https://github.com/<you>/myoquant.git && cd myoquant
+   npx supabase login
    npx supabase link --project-ref <your-project-ref>
    npx supabase db push
    ```
 
-3. In **Authentication > URL Configuration**, set the **Site URL** to your copy's address and add `https://<your-address>/auth**` to **Redirect URLs**, so sign-up emails link back to your copy.
-4. On your host, set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, then redeploy. They are baked in at build time, so a redeploy is required after any change.
+3. In Supabase, **Authentication > URL Configuration**: set **Site URL** to your copy's address and add `https://<your-address>/auth**` to **Redirect URLs**.
+4. On your host, add two environment variables, then redeploy (they are baked in at build time):
+   - `NEXT_PUBLIC_SUPABASE_URL` = your Project URL
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = your anon public key
 
-The AI connection (MCP) is optional and needs a few more steps; see [`MCP.md`](MCP.md).
+   Netlify: **Site configuration > Environment variables**. Cloudflare: **Settings > Environment variables** (add them for Production).
+
+Sign-up now works on your copy, and "Use without an account" is still there for anyone who wants it.
+
+## 4. Add an AI key (weekly review)
+
+The weekly review is a short coach's summary of the week with suggested changes. It needs an AI key from **one** of these services:
+
+| Service | Get a key | Default model |
+| --- | --- | --- |
+| OpenRouter (many models, one key) | [openrouter.ai/keys](https://openrouter.ai/keys) | `anthropic/claude-haiku-5.5` |
+| Anthropic (Claude) | [console.anthropic.com](https://console.anthropic.com/settings/keys) | `claude-haiku-5-5` |
+| OpenAI | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | `gpt-5-mini` |
+| Google Gemini | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | `gemini-2.5-flash` |
+
+**Where the key goes:** [`supabase/functions/.env.example`](../supabase/functions/.env.example). Your key lives in your Supabase project as a secret, never in the app or in git.
+
+1. Copy the template and fill it in (git ignores the `.env` file):
+
+   ```bash
+   cp supabase/functions/.env.example supabase/functions/.env
+   ```
+
+   Set `MYOQUANT_ALLOWED_ORIGINS` and `MYOQUANT_PUBLIC_MCP_URL` to your address, then remove the `#` in front of **one** key line and paste your key. Optional: `AI_MODEL` picks a different model, `AI_PROVIDER` picks one service when you set several keys.
+
+2. Upload the secrets and deploy the functions:
+
+   ```bash
+   npx supabase secrets set --env-file supabase/functions/.env --project-ref <your-project-ref>
+   npx supabase functions deploy myoquant-weekly-review --project-ref <your-project-ref>
+   npx supabase functions deploy myoquant-note-check --project-ref <your-project-ref>
+   ```
+
+Change keys or models any time by editing `.env` and running the `secrets set` line again; no redeploy needed.
+
+The pain check on workout notes (a note like "knee hurt on squats" makes that muscle's next session gentler) runs on OpenRouter only. With another service it simply stays off; nothing else changes.
+
+## 5. Connect Claude or ChatGPT (MCP)
+
+MCP lets Claude, ChatGPT or another AI app read your training and make changes you approve, through your own backend. It needs no AI key from step 4: the AI runs on your own Claude or ChatGPT account. You need step 3 done first.
+
+1. **Turn on the sign-in server for apps.** In Supabase:
+   - **Authentication > JWT Keys:** switch to asymmetric signing keys (ES256 or RS256).
+   - **Authentication > Providers > Email:** turn on **Secure password change** and **Secure email change**.
+   - **Authentication > OAuth Server:** enable it, set the **Authorization Path** to `/oauth/consent`, and turn on dynamic client registration.
+
+   Use the dashboard for these; don't run `supabase config push`.
+
+2. **Deploy the MCP function.** If you skipped step 4, still copy and fill in `supabase/functions/.env` for the two address lines.
+
+   ```bash
+   npx supabase secrets set --env-file supabase/functions/.env --project-ref <your-project-ref>
+   npx supabase functions deploy myoquant-mcp --project-ref <your-project-ref>
+   ```
+
+3. **Point your site's `/mcp` at it.**
+   - **Netlify:** put back the four `/mcp` and `/.well-known/oauth-protected-resource` blocks in `netlify.toml` (from this repo), replacing `psawxpjwkokscqgeqbgo` with your project ref in all four. Commit and push.
+   - **Cloudflare Pages:** nothing to do. The files in [`functions/`](../functions) forward `/mcp` to your project automatically, using `NEXT_PUBLIC_SUPABASE_URL` from step 3.
+
+4. **Check it**, from any computer:
+
+   ```bash
+   curl -s https://<your-address>/.well-known/oauth-protected-resource
+   ```
+
+   You should see JSON naming `https://<your-project-ref>.supabase.co/auth/v1`.
+
+5. **Connect.** In Claude (**Settings > Connectors > Add custom connector**) or ChatGPT (connectors / developer mode), add `https://<your-address>/mcp`. Sign in on the consent screen and choose what it may do. You'll see it under **Settings > Connected apps** in Myoquant, and **Revoke** cuts it off.
+
+What the AI can do, and how previews and undo work: [`MCP.md`](MCP.md).
 
 ## Moving your data
 
 - **Phone to account:** create an account from **Settings > Account** while using the app without one. Signing in to an account that already has training replaces what's on the phone, so export a backup first.
 - **Between copies:** export a backup from **Settings > Data** on one copy and import it on the other.
+
+## Run it on your computer
+
+```bash
+npm install
+npm run dev          # http://localhost:3000, local-only unless .env.local has Supabase settings
+```
+
+To try it on your phone, open `http://<your-computer's-IP>:3000` on the same Wi-Fi. Installing to the Home Screen needs HTTPS, so use your deployed copy for that.
