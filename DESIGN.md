@@ -6,21 +6,23 @@ Visual system for Myoquant. Source of truth: `src/app/globals.css` (@theme token
 
 ## Brand
 
-**Mark: "The Ramp".** Five vertical rounded bars encoding a mesocycle: four
-ascending volume bars (week 1 → peak, purple brightening `#4338A0 → #534AB7 →
-#6358C7 → #7F77DD`) and a fifth short muted bar (`#4a4b50`): the deload.
-Canonical geometry in `src/components/brand.tsx` (`MyoquantMark`, `MyoquantTile`,
-`MyoquantLogo`); mirrored in `public/icon.svg` and `scripts/generate-icons.mjs`
-(run it to regenerate the full PNG icon set + favicon).
+**Mark: "The Ramp".** Three rounded bars that lean forward and climb, the way
+load climbs across a mesocycle. Solid white on a charcoal liquid-glass tile
+(`#2c2e33 → #0e0f11`, soft top-left glow, hairline rim). Canonical geometry
+(512 grid) in `src/components/brand.tsx` (`RAMP_PATHS`, `MyoquantMark`,
+`MyoquantTile`, `MyoquantLogo`); mirrored in `scripts/generate-icons.mjs` (run
+it to regenerate `public/icon.svg`, the PNG icon set and the favicon) and
+`scripts/generate-og.mjs`.
 
-**Wordmark.** `Myo` (light, foreground) + `quant` (bold, accent) in Geist:
-always this weight/color split, never all-bold or single-color.
+**Wordmark.** `myoquant`, lowercase, Geist medium, tight tracking, set beside
+the mark.
 
 **Tagline.** "Hypertrophy, quantified."
 
-**Raster assets** (GPT Image 2, prompts on file): `public/og.png` (1200×630
-social card), `public/brand-hero.jpg` (dark barbell macro with purple rim light +
-data-grid: used as the hero fallback and marketing still).
+**Brand banner.** One source, `scripts/brand/banner.html`: real app screens on
+three iPhones beside the mark and tagline. `scripts/render-brand.mjs` renders it
+to `.github/readme-banner.png` (README) and `public/og.png` (1200×630 share
+card). No stock or generated photography.
 
 ## Theme
 

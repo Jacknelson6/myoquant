@@ -1,5 +1,5 @@
 // Regenerate PWA / homescreen icons from the Myoquant brand mark ("The Ramp":
-// four ascending mesocycle volume bars + a muted deload bar, monochrome).
+// three forward-leaning bars that climb, monochrome white on a glass tile).
 // Run: node scripts/generate-icons.mjs   (sharp ships with Next.js)
 //
 // Outputs:
@@ -10,13 +10,12 @@
 //   src/app/icon.png                  64x64    favicon (Next app-router convention)
 import sharp from "sharp";
 
-// Monochrome ramp: bars brighten toward the peak week, the deload stays dim.
-const BARS = `
-  <rect x="60"  y="276" width="56" height="140" rx="14" fill="#ffffff" fill-opacity="0.42"/>
-  <rect x="144" y="206" width="56" height="210" rx="14" fill="#ffffff" fill-opacity="0.6"/>
-  <rect x="228" y="136" width="56" height="280" rx="14" fill="#ffffff" fill-opacity="0.8"/>
-  <rect x="312" y="66"  width="56" height="350" rx="14" fill="#ffffff"/>
-  <rect x="396" y="320" width="56" height="96"  rx="14" fill="#ffffff" fill-opacity="0.2"/>`;
+// The Ramp: three forward-leaning bars (mirrors src/components/brand.tsx).
+const BARS = `<g fill="#ffffff" stroke="#ffffff" stroke-width="37" stroke-linejoin="round">
+  <path d="M88 405 L139 405 L168 288 L117 299Z"/>
+  <path d="M194 405 L245 405 L291 224 L240 234Z"/>
+  <path d="M300 405 L351 405 L424 124 L373 135Z"/>
+</g>`;
 
 // Liquid-glass tile: charcoal with a soft top-left light and a hairline rim.
 const DEFS = `<defs>
@@ -36,7 +35,7 @@ const OPAQUE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${
 // Rounded tile for manifest "any" (transparent corners, reads as an app icon).
 const ROUNDED = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${DEFS}
   <rect width="512" height="512" rx="112" fill="url(#tile)"/><rect width="512" height="512" rx="112" fill="url(#glow)"/>
-  <rect x="1.5" y="1.5" width="509" height="509" rx="110.5" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="3"/>${BARS}
+  <rect x="1.5" y="1.5" width="509" height="509" rx="110.5" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="3"/>${BARS}
 </svg>`;
 
 // Maskable: content inside the 80% safe zone (scale bars toward center).

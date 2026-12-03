@@ -23,13 +23,13 @@ export const metadata: Metadata = {
     description: "Science-based mesocycle planning with automatic volume progression, exercise selection, and real-time autoregulation.",
     siteName: "Myoquant",
     type: "website",
-    images: [{ url: "/og.png?v=2", width: 1200, height: 630, alt: "Myoquant, your personal hypertrophy coach" }],
+    images: [{ url: "/og.png?v=3", width: 1200, height: 630, alt: "Myoquant, the open-source hypertrophy coach, shown on three iPhones" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "Myoquant: your personal hypertrophy coach",
     description: "Science-based mesocycle planning with automatic volume progression and autoregulation.",
-    images: ["/og.png"],
+    images: ["/og.png?v=3"],
   },
   manifest: "/manifest.json",
   icons: {

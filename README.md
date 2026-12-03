@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://myoquant.com">
-  <img src=".github/readme-hero.jpg" alt="Myoquant: the open-source hypertrophy coach. Plans every block, coaches every set, and adjusts to how you recover." width="100%" />
+  <img src=".github/readme-banner.png" alt="Myoquant, the open-source hypertrophy coach: the app on three iPhones beside the Myoquant logo" width="100%" />
 </a>
 
 <h1>Myoquant</h1>
