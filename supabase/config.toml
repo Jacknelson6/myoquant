@@ -19,3 +19,43 @@ entrypoint = "./functions/myoquant-note-check/index.ts"
 enabled = true
 authorization_url_path = "/oauth/consent"
 allow_dynamic_registration = true
+
+# ─── Auth: LOCAL development only ───────────────────────────────────────────────
+# Mirrors the hosted project's settings so `supabase start` behaves like production.
+# NEVER run `supabase config push`: these URLs are localhost and would break sign-in on
+# myoquant.com. Hosted auth settings and email templates are changed in the dashboard or
+# the Management API (see docs/EMAILS.md).
+[auth]
+site_url = "http://localhost:3129"
+additional_redirect_urls = ["http://localhost:3129/auth", "http://localhost:3129/auth**"]
+minimum_password_length = 6
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+double_confirm_changes = true
+secure_password_change = true
+
+[auth.email.template.confirmation]
+subject = "Confirm your email for Myoquant"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your Myoquant password"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.magic_link]
+subject = "Your Myoquant sign-in link"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your new email for Myoquant"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.invite]
+subject = "You are invited to Myoquant"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.reauthentication]
+subject = "Your Myoquant confirmation code"
+content_path = "./supabase/templates/reauthentication.html"

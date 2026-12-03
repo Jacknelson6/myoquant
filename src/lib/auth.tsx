@@ -29,7 +29,23 @@ interface AuthContextValue {
   ) => Promise<{ error: string | null; needsConfirmation?: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signInWithMagicLink: (email: string, next?: string) => Promise<{ error: string | null }>;
+  /** Email a password-reset link that lands on /auth?reset=1. */
+  sendPasswordReset: (email: string) => Promise<{ error: string | null }>;
+  /** Set a new password for the signed-in (or recovering) user. */
+  updatePassword: (password: string) => Promise<{ error: string | null }>;
+  /** True after opening a password-reset link, until a new password is saved. */
+  recovering: boolean;
   signOut: () => Promise<void>;
+}
+
+/** Server auth errors in plain words. Unknown messages pass through unchanged. */
+export function friendlyAuthError(message: string): string {
+  if (/rate limit|too many|429/i.test(message)) return "Too many attempts. Wait a minute, then try again.";
+  if (/signups not allowed for otp|user not found/i.test(message)) return "";
+  if (/invalid login credentials/i.test(message)) return "That email and password don't match.";
+  if (/user already registered/i.test(message)) return "An account with this email already exists. Sign in instead.";
+  if (/password should be at least/i.test(message)) return "Use at least 6 characters.";
+  return message;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -102,6 +118,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(isSupabaseConfigured);
+  // A reset link signs the user in with a recovery session; keep them on the "set a new password" screen.
+  const [recovering, setRecovering] = useState(
+    () => typeof window !== "undefined" && /type=recovery/.test(window.location.hash)
+  );
   // Which user we've already reconciled this session — SIGNED_IN re-fires on tab
   // refocus / token refresh, and re-hydrating then would clobber in-progress local
   // state (e.g. a workout being logged) with stale cloud data.
@@ -147,7 +167,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(s);
       setUser(s?.user ?? null);
 
-      if (_event === "SIGNED_IN" && s?.user) {
+      if (_event === "PASSWORD_RECOVERY") setRecovering(true);
+
+      if ((_event === "SIGNED_IN" || _event === "PASSWORD_RECOVERY") && s?.user) {
         const uid = s.user.id;
         // An account now exists; local-only data is claimed by reconcileOnSignIn below.
         leaveLocalMode();
@@ -199,7 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             )
           ),
         ]);
-        if (error) return { error: error.message };
+        if (error) return { error: friendlyAuthError(error.message) };
 
         // Email confirmation required → no session yet. The data is claimed on the
         // first SIGNED_IN after the user confirms (see reconcileOnSignIn).
@@ -228,7 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           )
         ),
       ]);
-      if (result.error) return { error: result.error.message };
+      if (result.error) return { error: friendlyAuthError(result.error.message) };
       return { error: null };
     } catch (err) {
       return { error: err instanceof Error ? err.message : "Sign in failed. Please try again." };
@@ -241,7 +263,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         (typeof window !== "undefined" ? `${window.location.origin}/auth` : "https://myoquant.com/auth") +
         (next ? `?redirect=${encodeURIComponent(next)}` : "");
       const { error } = await Promise.race([
-        supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } }),
+        // Never create an account from a sign-in link: a typo would leave a stray user behind.
+        supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo, shouldCreateUser: false } }),
         new Promise<never>((_, reject) =>
           setTimeout(
             () => reject(new Error("Request timed out. Please check your connection and try again.")),
@@ -249,10 +272,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           )
         ),
       ]);
-      if (error) return { error: error.message };
+      if (error) return { error: friendlyAuthError(error.message) };
       return { error: null };
     } catch (err) {
       return { error: err instanceof Error ? err.message : "Magic link request failed. Please try again." };
+    }
+  }, []);
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    try {
+      const redirectTo = `${typeof window !== "undefined" ? window.location.origin : "https://myoquant.com"}/auth?reset=1`;
+      const { error } = await Promise.race([
+        supabase.auth.resetPasswordForEmail(email, { redirectTo }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("Request timed out. Please check your connection and try again.")), 15000)
+        ),
+      ]);
+      return { error: error ? friendlyAuthError(error.message) : null };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : "Couldn't send the reset email. Please try again." };
+    }
+  }, []);
+
+  const updatePassword = useCallback(async (password: string) => {
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) return { error: friendlyAuthError(error.message) };
+      // A new password ends every other session, so anyone else signed in to this account is cut off.
+      // Best effort: the password change itself already succeeded.
+      try {
+        await supabase.auth.signOut({ scope: "others" });
+      } catch (err) {
+        console.error("Could not sign out other sessions after a password change", err);
+      }
+      setRecovering(false);
+      return { error: null };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : "Couldn't save your new password. Please try again." };
     }
   }, []);
 
@@ -269,12 +325,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Nothing of this user's may stay on the device after sign-out.
       await discardOutbox(user.id);
     }
-    await supabase.auth.signOut();
+    // This device only: signing out on a phone shouldn't sign the user out everywhere.
+    await supabase.auth.signOut({ scope: "local" });
   }, [user]);
 
   return (
     <AuthContext.Provider
-      value={{ user, session, loading, signUp, signIn, signInWithMagicLink, signOut }}
+      value={{ user, session, loading, signUp, signIn, signInWithMagicLink, sendPasswordReset, updatePassword, recovering, signOut }}
     >
       {children}
     </AuthContext.Provider>

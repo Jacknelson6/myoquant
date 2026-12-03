@@ -174,7 +174,7 @@ function DashboardContent() {
             {name ? name[0].toUpperCase() : "M"}
           </span>
           <div className="min-w-0">
-            <h1 className="text-xl font-normal leading-tight tracking-[-0.01em] [text-wrap:balance]">
+            <h1 className="text-xl font-normal leading-tight tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
               {greeting(now)}{name ? `, ${name}` : ""}
             </h1>
             <p className="text-sm text-text-muted">

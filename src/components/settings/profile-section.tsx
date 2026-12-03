@@ -86,6 +86,7 @@ export function ProfileSection() {
               onChange={(e) => setNameDraft(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && saveName()}
               aria-label="Your name"
+              maxLength={60}
               placeholder="Your name"
               className="rp-input min-h-[48px] w-full rounded-xl px-4 text-base"
             />

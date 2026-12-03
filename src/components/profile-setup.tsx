@@ -143,6 +143,7 @@ export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
               <label htmlFor="profile-name" className="block text-sm font-medium mb-2">Name</label>
               <input
                 id="profile-name"
+                maxLength={60}
                 type="text"
                 autoComplete="name"
                 value={name}

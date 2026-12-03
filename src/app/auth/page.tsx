@@ -10,7 +10,7 @@ import { MyoquantMark } from "@/components/brand";
 import { Button } from "@/components/ui";
 import { enterLocalMode, isLocalMode } from "@/lib/local-mode";
 
-type AuthView = "welcome" | "signup" | "signin" | "magic-link-sent" | "confirm-email";
+type AuthView = "welcome" | "signup" | "signin" | "magic-link-sent" | "confirm-email" | "forgot" | "reset-sent" | "new-password";
 
 /* ── View transition variants ──────────────────────────────────── */
 const viewVariants = {
@@ -18,6 +18,8 @@ const viewVariants = {
   animate: { opacity: 1, y: 0, transition: { type: "spring" as const, stiffness: 300, damping: 30 } },
   exit: { opacity: 0, y: -8, transition: { duration: 0.15 } },
 };
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /* Post-login target from ?redirect=, validated as same-origin. */
 function safeRedirect(): string {
@@ -35,13 +37,24 @@ function nextForEmail(): string | undefined {
 export default function AuthPage() {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
-  const { user, loading, signUp, signIn, signInWithMagicLink } = useAuth();
+  const { user, loading, signUp, signIn, signInWithMagicLink, sendPasswordReset, updatePassword, recovering } = useAuth();
 
-  const [view, setView] = useState<AuthView>("welcome");
+  const [view, setView] = useState<AuthView>(() =>
+    typeof window !== "undefined" && /error_code=|error=access_denied/.test(window.location.hash)
+      ? (new URLSearchParams(window.location.search).has("reset") ? "forgot" : "signin")
+      : "welcome"
+  );
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [confirmPassword, setConfirmPassword] = useState("");
+  // A reset or sign-in link that was used, expired or tampered with comes back with #error=...
+  const [linkError] = useState(() => {
+    if (typeof window === "undefined" || !/error_code=|error=access_denied/.test(window.location.hash)) return null;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    return "That link has expired or was already used. Request a new one below.";
+  });
+  const [error, setError] = useState<string | null>(linkError);
   const [submitting, setSubmitting] = useState(false);
   const [sendingLink, setSendingLink] = useState(false);
   const [showSplash, setShowSplash] = useState(false);
@@ -53,14 +66,14 @@ export default function AuthPage() {
   // /auth never lingers in history. Fresh sign-ins hold ~700ms on the branded
   // splash; reduced-motion and already-signed-in visits navigate immediately.
   useEffect(() => {
-    if (loading || !user) return;
+    if (loading || !user || recovering) return;
     if (!showSplash || reduceMotion) {
       router.replace(safeRedirect());
       return;
     }
     const t = setTimeout(() => router.replace(safeRedirect()), 700);
     return () => clearTimeout(t);
-  }, [user, loading, showSplash, reduceMotion, router]);
+  }, [user, loading, showSplash, reduceMotion, router, recovering]);
   const [sentEmail, setSentEmail] = useState("");
 
   // Already using the app without an account: go straight in, unless they came here to add one.
@@ -91,7 +104,7 @@ export default function AuthPage() {
 
   // Signed in (or sign-in just succeeded): hold on a splash while the
   // effect above performs the single replace() to the dashboard.
-  if (user || showSplash) {
+  if ((user && !recovering) || showSplash) {
     if (!showSplash) {
       // Already-signed-in visit: plain redirect screen, no celebration.
       return (
@@ -146,8 +159,12 @@ export default function AuthPage() {
       setError("Please fill in all fields");
       return;
     }
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters");
+    if (!EMAIL_RE.test(email.trim())) {
+      setError("Enter a valid email address");
+      return;
+    }
+    if (password.length < 8) {
+      setError("Use at least 8 characters");
       return;
     }
     setSubmitting(true);
@@ -180,15 +197,52 @@ export default function AuthPage() {
     }
   };
 
+  const handleSendReset = async () => {
+    const value = email.trim();
+    if (!EMAIL_RE.test(value)) {
+      setError("Enter the email you signed up with");
+      return;
+    }
+    setSendingLink(true);
+    setError(null);
+    const result = await sendPasswordReset(value);
+    setSendingLink(false);
+    // Rate limits and network errors are worth showing; "no such account" is never revealed.
+    if (result.error && /rate|limit|timed out|network|fetch/i.test(result.error)) {
+      setError(/rate|limit/i.test(result.error) ? "Too many requests. Wait a minute, then try again." : result.error);
+      return;
+    }
+    setSentEmail(value);
+    setView("reset-sent");
+  };
+
+  const handleNewPassword = async () => {
+    if (password.length < 8) {
+      setError("Use at least 8 characters");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("The two passwords don't match");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    const result = await updatePassword(password);
+    setSubmitting(false);
+    if (result.error) setError(/same|different/i.test(result.error) ? "Pick a password you haven't used here before" : result.error);
+    else goToDashboard();
+  };
+
   const handleMagicLink = async () => {
-    if (!email.trim()) {
-      setError("Please enter your email");
+    if (!EMAIL_RE.test(email.trim())) {
+      setError("Enter the email you signed up with");
       return;
     }
     setSendingLink(true);
     setError(null);
     const result = await signInWithMagicLink(email.trim(), nextForEmail());
     setSendingLink(false);
+    // An empty message means "no such account": show the same screen so the form can't reveal who has one.
     if (result.error) {
       setError(result.error);
     } else {
@@ -197,12 +251,15 @@ export default function AuthPage() {
     }
   };
 
+  // Opened a password-reset link: the only screen is "set a new password".
+  const shownView: AuthView = recovering ? "new-password" : view;
+
   return (
     <div className="fixed inset-0 z-[var(--z-overlay)] overflow-x-hidden flex flex-col bg-background">
       <div className="flex flex-1 flex-col items-center justify-center px-6">
         <AnimatePresence mode="wait">
           {/* ── Welcome ───────────────────────────────────────── */}
-          {view === "welcome" && (
+          {shownView === "welcome" && (
             <motion.div
               key="welcome"
               variants={viewVariants}
@@ -263,7 +320,7 @@ export default function AuthPage() {
           )}
 
           {/* ── Sign Up ───────────────────────────────────────── */}
-          {view === "signup" && (
+          {shownView === "signup" && (
             <motion.div
               key="signup"
               variants={viewVariants}
@@ -290,6 +347,7 @@ export default function AuthPage() {
                     <User size={18} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" />
                     <input
                       id="signup-name"
+                      maxLength={60}
                       type="text"
                       autoComplete="name"
                       placeholder="Alex"
@@ -319,7 +377,7 @@ export default function AuthPage() {
                   </div>
                 </div>
                 <div>
-                  <label htmlFor="signup-password" className="mb-1.5 block text-sm font-medium text-foreground">Password <span className="font-normal text-text-muted">(at least 6 characters)</span></label>
+                  <label htmlFor="signup-password" className="mb-1.5 block text-sm font-medium text-foreground">Password <span className="font-normal text-text-muted">(at least 8 characters)</span></label>
                   <div className="relative">
                     <Lock size={18} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" />
                     <input
@@ -366,7 +424,7 @@ export default function AuthPage() {
           )}
 
           {/* ── Sign In ───────────────────────────────────────── */}
-          {view === "signin" && (
+          {shownView === "signin" && (
             <motion.div
               key="signin"
               variants={viewVariants}
@@ -385,6 +443,11 @@ export default function AuthPage() {
 
               <h1 className="text-[28px] font-normal tracking-[-0.02em] mb-2">Welcome back</h1>
               <p className="text-sm text-text-muted mb-8">Sign in to your account</p>
+              {addingAccount && (
+                <p className="-mt-4 mb-6 rounded-xl bg-warning/10 px-3 py-2.5 text-xs leading-relaxed text-warning">
+                  Signing in replaces the training on this phone with this account&apos;s. Export a backup first if you want to keep it.
+                </p>
+              )}
 
               <div className="space-y-4">
                 <div>
@@ -450,18 +513,18 @@ export default function AuthPage() {
                   {sendingLink ? "Sending…" : "Email me a sign-in link"}
                 </button>
                 <button
-                  onClick={handleMagicLink}
+                  onClick={() => { resetError(); setView("forgot"); }}
                   disabled={submitting || sendingLink}
                   className="flex min-h-[44px] items-center justify-center px-4 text-sm text-text-muted active:text-foreground transition-colors disabled:opacity-50"
                 >
-                  Forgot password? Send a sign-in link
+                  Forgot password?
                 </button>
               </div>
             </motion.div>
           )}
 
           {/* ── Magic Link Sent ───────────────────────────────── */}
-          {view === "magic-link-sent" && (
+          {shownView === "magic-link-sent" && (
             <motion.div
               key="magic-link-sent"
               variants={viewVariants}
@@ -497,7 +560,7 @@ export default function AuthPage() {
           )}
 
           {/* ── Confirm Email (after sign-up) ─────────────────── */}
-          {view === "confirm-email" && (
+          {shownView === "confirm-email" && (
             <motion.div
               key="confirm-email"
               variants={viewVariants}
@@ -529,6 +592,122 @@ export default function AuthPage() {
               >
                 Back to sign in
               </button>
+            </motion.div>
+          )}
+
+          {/* ── Forgot password ───────────────────────────────── */}
+          {shownView === "forgot" && (
+            <motion.div key="forgot" variants={viewVariants} initial="initial" animate="animate" exit="exit" className="w-full max-w-sm">
+              <button
+                onClick={() => { resetError(); setView("signin"); }}
+                className="-ml-3 mb-8 flex min-h-[44px] min-w-[44px] items-center gap-2 px-3 text-sm text-text-muted active:text-foreground transition-colors"
+              >
+                <ArrowLeft size={18} />
+                Back
+              </button>
+              <h1 className="text-[28px] font-normal tracking-[-0.02em] mb-2">Reset your password</h1>
+              <p className="text-sm text-text-muted mb-8">We&apos;ll email you a link to set a new one.</p>
+              <label htmlFor="forgot-email" className="mb-1.5 block text-sm font-medium text-foreground">Email address</label>
+              <div className="relative">
+                <Mail size={18} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" />
+                <input
+                  id="forgot-email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="Email address"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleSendReset()}
+                  aria-invalid={!!error}
+                  aria-describedby={error ? "forgot-error" : undefined}
+                  className="w-full min-h-[48px] rounded-xl bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
+                />
+              </div>
+              {error && (
+                <motion.p
+                  id="forgot-error"
+                  role="alert"
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="mt-3 flex items-center gap-1.5 text-sm text-danger"
+                >
+                  <AlertCircle size={16} aria-hidden="true" className="shrink-0" />
+                  {error}
+                </motion.p>
+              )}
+              <Button size="lg" block onClick={handleSendReset} disabled={sendingLink} className="mt-6">
+                {sendingLink ? "Sending…" : "Send reset link"}
+              </Button>
+              <button
+                onClick={handleMagicLink}
+                disabled={sendingLink}
+                className="mt-3 flex min-h-[44px] w-full items-center justify-center text-sm text-accent-text active:opacity-70 disabled:opacity-50"
+              >
+                Email me a sign-in link instead
+              </button>
+            </motion.div>
+          )}
+
+          {/* ── Reset email sent ──────────────────────────────── */}
+          {shownView === "reset-sent" && (
+            <motion.div key="reset-sent" variants={viewVariants} initial="initial" animate="animate" exit="exit" className="flex w-full max-w-sm flex-col items-center text-center">
+              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-accent/20">
+                <Mail size={36} className="text-accent-text" />
+              </div>
+              <h1 className="mt-6 text-[28px] font-normal tracking-[-0.02em]">Check your email</h1>
+              <p className="mt-3 text-sm text-text-muted leading-relaxed">
+                If <span className="font-medium text-foreground">{sentEmail}</span> has an account, a reset link is on its way. It works once and expires in an hour.
+              </p>
+              <button
+                onClick={() => { resetError(); setView("signin"); }}
+                className="mt-10 flex h-12 w-full items-center justify-center rounded-xl border border-border text-sm font-medium text-foreground transition-colors active:bg-surface"
+              >
+                Back to sign in
+              </button>
+            </motion.div>
+          )}
+
+          {/* ── New password (after opening a reset link) ─────── */}
+          {shownView === "new-password" && (
+            <motion.div key="new-password" variants={viewVariants} initial="initial" animate="animate" exit="exit" className="w-full max-w-sm">
+              <h1 className="text-[28px] font-normal tracking-[-0.02em] mb-2">Set a new password</h1>
+              <p className="text-sm text-text-muted mb-8">At least 8 characters.</p>
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="new-password" className="mb-1.5 block text-sm font-medium text-foreground">New password</label>
+                  <div className="relative">
+                    <Lock size={18} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" />
+                    <input id="new-password" type="password" autoComplete="new-password" placeholder="New password" value={password}
+                      onChange={(e) => setPassword(e.target.value)} aria-invalid={!!error} aria-describedby={error ? "newpw-error" : undefined}
+                      className="w-full min-h-[48px] rounded-xl bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors" />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="confirm-password" className="mb-1.5 block text-sm font-medium text-foreground">Confirm new password</label>
+                  <div className="relative">
+                    <Lock size={18} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" />
+                    <input id="confirm-password" type="password" autoComplete="new-password" placeholder="Confirm new password" value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleNewPassword()}
+                      aria-invalid={!!error} aria-describedby={error ? "newpw-error" : undefined}
+                      className="w-full min-h-[48px] rounded-xl bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors" />
+                  </div>
+                </div>
+              </div>
+              {error && (
+                <motion.p
+                  id="newpw-error"
+                  role="alert"
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="mt-3 flex items-center gap-1.5 text-sm text-danger"
+                >
+                  <AlertCircle size={16} aria-hidden="true" className="shrink-0" />
+                  {error}
+                </motion.p>
+              )}
+              <Button size="lg" block onClick={handleNewPassword} disabled={submitting} className="mt-6">
+                {submitting ? "Saving…" : "Save new password"}
+              </Button>
             </motion.div>
           )}
         </AnimatePresence>

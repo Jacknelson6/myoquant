@@ -5,6 +5,11 @@ import { reportSyncError } from "./sync-status";
 // Keys whose read failed this session. Writing them would replace the user's
 // saved data with whatever is in memory, so they stay read-only until reload.
 const unreadable = new Set<string>();
+// Keys read at least once this session. Zustand's persist writes on every state change,
+// including changes made before its async rehydration finishes (e.g. setting the `hydrated`
+// flag at boot). Writing then would save the empty defaults over the user's data, so a key
+// is only written after it has been read.
+const loaded = new Set<string>();
 
 /**
  * Zustand persist storage backed by IndexedDB (via idb-keyval).
@@ -20,6 +25,7 @@ export const idbStorage: StateStorage = {
     try {
       const value = await get<string>(name);
       unreadable.delete(name);
+      loaded.add(name);
       return value ?? null;
     } catch (err) {
       unreadable.add(name);
@@ -29,7 +35,7 @@ export const idbStorage: StateStorage = {
     }
   },
   setItem: async (name, value) => {
-    if (unreadable.has(name)) return;
+    if (unreadable.has(name) || !loaded.has(name)) return;
     try {
       await set(name, value);
     } catch (err) {
