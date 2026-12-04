@@ -173,7 +173,7 @@ test("start, log, and finish save one immutable completion and advance only afte
   const active = start(initial);
   assert.deepEqual(initial, before);
   assert.equal(active.preferences.activeWorkout!.startedAt, NOW);
-  assert.equal(active.preferences.activeWorkout!.exercises[0].sets.length, 8);
+  assert.equal(active.preferences.activeWorkout!.exercises[0].sets.length, 4, "week 1 ramp of 8 is held to the 4-set cap for one chest exercise");
   const activeBefore = structuredClone(active), withSet = logged(active);
   assert.equal(withSet.preferences.activeWorkout!.exercises[0].sets[0].weight, 65);
   assert.equal(withSet.preferences.activeWorkout!.exercises[0].sets[0].timestamp, NOW + 100);
@@ -389,7 +389,7 @@ test("MCP start_workout in week 2 decides the week's sets exactly once, the same
   assert.ok(decided, "the start writes the plan");
   assert.deepEqual(decided.decidedWeeks, [2]);
   assert.deepEqual(decided.adaptiveSets, expected);
-  assert.ok(decided.adaptiveSets!.Chest![1] > before.volumeProgression.Chest[1], "week one barely challenged chest, so sets go up");
+  assert.equal(decided.adaptiveSets!.Chest![1], 4, "week one barely challenged chest, but its one exercise can hold only 4 sets, so that is the target");
   state = applyPatch(state, first.patch);
   state = applyPatch(state, prepareChange(state, { action: "cancel_workout" }, NOW + 1).patch);
   const second = prepareChange(state, { action: "start_workout", mesocycleId: "meso-a", workoutId: "workout-b", week: 2, checkIn: { Back: 2 } }, NOW + 2);

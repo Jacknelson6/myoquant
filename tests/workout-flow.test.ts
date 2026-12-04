@@ -68,7 +68,7 @@ suite("weekly decision on the first workout of a week", () => {
     assert.deepEqual(first.decidedWeeks, [2]);
     const chest = first.adaptiveSets?.Chest;
     assert.ok(chest && typeof chest[1] === "number", "week 2 chest sets are decided");
-    assert.ok(chest[1] >= first.volumeProgression.Chest[1], "week one barely challenged chest, so sets do not drop");
+    assert.equal(chest[1], 4, "week one barely challenged chest, but its one exercise holds 4 sets, so that is the target");
     assert.ok(useAppStore.getState().activeWorkout, "the workout still starts");
     await (await import("../src/lib/outbox.ts")).settleOutbox();
     assert.ok(mesocycleWrites.length > 0, "saved through the plan write so the outbox syncs it");

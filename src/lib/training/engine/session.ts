@@ -3,6 +3,7 @@ import { plannedWorkout, workoutsForWeek } from "../weeks.ts";
 import { getRIRForWeek, isDeloadWeek } from "../../rir.ts";
 import { exerciseHistory, lastSessionForMuscle } from "./history.ts";
 import { isIsolation, loadStepFor, nextSetTargets, repRangeFor, toPastSessions } from "./progression.ts";
+import { maxSetsPerExercise, sessionCapacity, splitAcross } from "./caps.ts";
 
 export interface BuildSessionInput {
   meso: Mesocycle;
@@ -54,10 +55,18 @@ export function buildSession(input: BuildSessionInput): Workout {
     const weekly = adaptive ?? (overridden ? undefined : meso.volumeProgression?.[muscle]?.[week - 1]);
     if (weekly === undefined) idxs.forEach(i => setCounts.set(i, template.exercises[i].targetSets));
     else {
-      const sessions = Math.max(1, weekWorkouts.filter(w => w.exercises.some(e => muscleOf(e) === muscle)).length);
-      const perSession = Math.max(idxs.length, Math.round(weekly / sessions));
-      const base = Math.floor(perSession / idxs.length), extra = perSession % idxs.length;
-      idxs.forEach((i, n) => setCounts.set(i, base + (n < extra ? 1 : 0)));
+      // Every exercise for the muscle this week gets an even share of its weekly sets (so a lone exercise on
+      // one day does not carry half the week), never past the per-exercise cap; then each session is held to
+      // the per-session cap. Volume the caps cannot hold is dropped: more sets need another exercise.
+      const sessions = weekWorkouts.filter(w => w.exercises.some(e => muscleOf(e) === muscle));
+      const counts = sessions.map(w => w.exercises.filter(e => muscleOf(e) === muscle).length);
+      const shares = splitAcross(weekly, counts.flatMap(n => Array.from({ length: n }, () => maxSetsPerExercise(muscle))));
+      const at = Math.max(0, sessions.findIndex(w => w.id === workoutId));
+      const start = counts.slice(0, at).reduce((a, b) => a + b, 0);
+      const fromWeek = shares.slice(start, start + (counts[at] ?? 0)).reduce((a, b) => a + b, 0);
+      const perSession = Math.max(idxs.length, Math.min(sessionCapacity(muscle, idxs.length), fromWeek));
+      const perExercise = splitAcross(perSession, idxs.map(() => maxSetsPerExercise(muscle)));
+      idxs.forEach((i, n) => setCounts.set(i, Math.max(1, perExercise[n])));
     }
     // A pain note on the muscle's last session holds the load (never a swap: notes are not exercise feedback).
     const last = lastSessionForMuscle(meso, muscle, lookup);

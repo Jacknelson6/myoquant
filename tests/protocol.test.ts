@@ -241,8 +241,8 @@ test("get_routine exposes per-set targets, reasons, the week's decided sets, rec
     assert.equal(weekSets.week, 2); assert.equal(weekSets.decided, true);
     const chest = weekSets.muscles.find(m => m.muscle === "Chest")!;
     assert.equal(chest.plannedSets, 10);
-    assert.ok((chest.sets as number) > 10, "the stimulus check added chest sets");
-    assert.match(String(chest.reason), /chest/i);
+    assert.equal(chest.sets, 4, "the stimulus check wanted more, but the one chest exercise holds 4 sets");
+    assert.match(String(chest.reason), /chest exercises can hold 4 sets/i);
     assert.deepEqual(routine.recoveryWeeks, []);
     assert.ok(Array.isArray(routine.proposals));
     assert.ok((routine.adaptiveSets as Json).Chest);
@@ -285,8 +285,8 @@ test("analytics reports engine week decisions, reps left and trends instead of l
   const week2 = engine.weekDecisions.find(w => w.week === 2)!;
   assert.equal(week2.decided, true);
   const chest = week2.muscles.find(m => m.muscle === "Chest")!;
-  assert.ok((chest.sets as number) > (chest.plannedSets as number));
-  assert.match(String(chest.reason), /week one barely challenged chest/i);
+  assert.equal(chest.sets, 4, "capped to what the one chest exercise can hold");
+  assert.match(String(chest.reason), /chest exercises can hold 4 sets/i);
   assert.deepEqual(engine.recentRepsInReserve[0], { completedAt: NOW - 1000, week: 1, exerciseId: "bb-flat-bench", repsInReserve: 2, targetRIR: null });
   assert.ok(engine.performance.some(p => p.exerciseId === "bb-flat-bench" && p.trend === "same"));
   assert.ok(Array.isArray(engine.proposals));

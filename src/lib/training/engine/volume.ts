@@ -6,7 +6,8 @@ import {
   type WorkoutExercise,
 } from "../types.ts";
 import { getRIRForWeek, isDeloadWeek } from "../../rir.ts";
-import { canDeloadAt } from "../weeks.ts";
+import { canDeloadAt, workoutsForWeek } from "../weeks.ts";
+import { weeklyCapacity } from "./caps.ts";
 
 export type DietPhase = UserProfile["dietPhase"];
 export type MusclePerformance = 0 | 1 | 2 | 3;
@@ -169,14 +170,25 @@ export interface DecideInput {
   landmarks: VolumeLandmarks;
   /** Week 1 stimulus score (0-9). When present it decides the coming week instead of Table 2.3. */
   stimulus?: number;
+  /** Most weekly sets the coming week's exercises can hold for this muscle (see caps.ts). */
+  capacity?: number;
 }
 
+/** Without feedback the plan is followed, but never more than this many sets above last week. */
+export const FALLBACK_MAX_ADD = 1;
+
+/**
+ * Table 2.2 and 2.3 changes are relative to the sets the muscle did last week (SoHT 96-99): "hold" means the
+ * same sets again. The planned ramp is only the default when there is no feedback to go on.
+ */
 export function decideWeeklySets(input: DecideInput): MuscleWeekDecision {
   const { meso, muscle, week, soreness, performance, dietPhase } = input;
-  const base = plannedSetsFor(meso, muscle, week);
-  const hold = (reason: string): MuscleWeekDecision => ({ muscle, week, setDelta: 0, weeklySets: base, action: "hold", reason });
+  const planned = plannedSetsFor(meso, muscle, week);
+  const hold = (reason: string): MuscleWeekDecision => ({ muscle, week, setDelta: 0, weeklySets: planned, action: "hold", reason });
   if (isDeloadWeek(week, meso.durationWeeks)) return hold(`${muscle} has an easy week, so sets stay as planned.`);
-  if (base <= 0) return hold(`${muscle} is not in your plan, so sets stay the same.`);
+  if (planned <= 0) return hold(`${muscle} is not in your plan, so sets stay the same.`);
+  const previous = week > 1 ? plannedSetsFor(meso, muscle, week - 1) : 0;
+  const base = previous > 0 ? previous : planned;
 
   let want = 0;
   let recovery = false;
@@ -187,6 +199,7 @@ export function decideWeeklySets(input: DecideInput): MuscleWeekDecision {
     lead = input.stimulus <= 3 ? `Week one barely challenged ${muscle}` : input.stimulus <= 6 ? `${muscle} got a good start` : `${muscle} got more than enough in week one`;
   } else if (soreness === undefined || performance === undefined) {
     fallback = true;
+    want = Math.min(planned - base, FALLBACK_MAX_ADD);
   } else {
     const cell = ADD_RANGES[soreness][performance];
     if (cell === "recovery") recovery = true; else want = pick(cell, dietPhase);
@@ -195,12 +208,17 @@ export function decideWeeklySets(input: DecideInput): MuscleWeekDecision {
 
   const limits = landmarksFor(input.landmarks, dietPhase);
   const wanted = base + want;
-  const weeklySets = Math.min(limits.mrv, Math.max(limits.mev, wanted));
+  const recoverable = Math.min(limits.mrv, Math.max(limits.mev, wanted));
+  const cap = input.capacity !== undefined && input.capacity > 0 ? input.capacity : Infinity;
+  const weeklySets = Math.min(cap, recoverable);
+  const capped = weeklySets < recoverable;
   const setDelta = weeklySets - base;
   const action: MuscleWeekDecision["action"] = recovery && setDelta === 0 ? "recovery" : setDelta > 0 ? "add" : setDelta < 0 ? "reduce" : "hold";
 
+  const lowered = muscle.toLowerCase();
   let reason: string;
-  if (weeklySets > wanted) reason = `${muscle} was below the least that still builds muscle, so sets go up to ${weeklySets} next week.`;
+  if (capped && wanted > weeklySets) reason = `Your ${lowered} exercises can hold ${weeklySets} sets a week, so that is the target. Add another ${lowered} exercise to do more.`;
+  else if (weeklySets > wanted) reason = `${muscle} was below the least that still builds muscle, so sets go up to ${weeklySets} next week.`;
   else if (weeklySets < wanted && weeklySets < base) reason = `${muscle} was above the most you can recover from, so sets come down to ${weeklySets} next week.`;
   else if (fallback) reason = `${muscle} sets follow the plan for now.`;
   else {
@@ -245,7 +263,8 @@ export function decideNextWeek(input: {
     } else {
       performance = musclePerformance({ records, history: meso.completedWorkouts ?? [], muscle, lookup, repsLeftTarget: getRIRForWeek(week - 1, meso.durationWeeks) });
     }
-    out.push(decideWeeklySets({ meso, muscle, week, soreness, performance, dietPhase: input.dietPhase, landmarks, stimulus }));
+    const capacity = weeklyCapacity(workoutsForWeek(meso, week), muscle, id => lookup(id)?.primaryMuscle);
+    out.push(decideWeeklySets({ meso, muscle, week, soreness, performance, dietPhase: input.dietPhase, landmarks, stimulus, capacity }));
   }
   return out;
 }

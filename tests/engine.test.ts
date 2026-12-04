@@ -11,6 +11,9 @@ const LOOKUP: Record<string, Partial<Exercise>> = {
   "leg-ext": { primaryMuscle: "Quads", recommendedRepRange: { min: 10, max: 15 } },
   "rdl": { primaryMuscle: "Hamstrings", recommendedRepRange: { min: 6, max: 10 } },
   "bb-flat-bench": { primaryMuscle: "Chest", recommendedRepRange: { min: 6, max: 10 } },
+  "incline-db": { primaryMuscle: "Chest", recommendedRepRange: { min: 8, max: 12 } },
+  "pushdown": { primaryMuscle: "Triceps", recommendedRepRange: { min: 10, max: 15 } },
+  "skullcrusher": { primaryMuscle: "Triceps", recommendedRepRange: { min: 8, max: 12 } },
 };
 export const lookup = (id: string) => (LOOKUP[id] ? ({ id, secondaryMuscles: [], ...LOOKUP[id] } as Exercise) : undefined);
 
@@ -139,11 +142,12 @@ test("mild joint discomfort holds the load with a technique note, no swap", () =
 
 test("weekly sets come from the set algorithm's adaptiveSets when present", () => {
   const meso = legsMeso();
-  meso.adaptiveSets = { Quads: [8, 14, 12, 14, 4] };
-  assert.equal(squat(build(meso, 2)).targetSets, 7, "14 adaptive sets over 2 sessions");
-  assert.equal(squat(build(meso, 3)).targetSets, 6);
+  meso.adaptiveSets = { Quads: [8, 6, 7, 14, 4] };
+  assert.equal(squat(build(meso, 2)).targetSets, 3, "6 adaptive sets over 2 sessions");
+  assert.equal(squat(build(meso, 3)).targetSets, 3, "7 over 2 sessions: the earlier session takes the extra, this is the second");
+  assert.equal(squat(build(meso, 4)).targetSets, 4, "14 over 2 sessions is 7 each, held to the 4-set cap");
   meso.adaptiveSets = {};
-  assert.equal(squat(build(meso, 2)).targetSets, 5, "falls back to the volume ramp: 10 over 2 sessions");
+  assert.equal(squat(build(meso, 2)).targetSets, 4, "falls back to the volume ramp: 10 over 2 sessions is 5 each, held to 4");
 });
 
 test("a recovery session halves that muscle's sets and reps and leaves the others alone", () => {
@@ -151,8 +155,8 @@ test("a recovery session halves that muscle's sets and reps and leaves the other
   meso.completedWorkouts = [record("legs-a", 1, 1000, [squatAt(100, 8), ex("rdl", [[80, 8], [80, 8]])])];
   meso.recoveryWeeks = [{ muscle: "Quads", week: 2 }];
   const s = build(meso, 2);
-  assert.equal(squat(s).targetSets, 3, "5 planned, halved and rounded up");
-  assert.deepEqual(squat(s).sets.map(x => [x.weight, x.reps]), [[100, 4], [100, 4], [100, 4]]);
+  assert.equal(squat(s).targetSets, 2, "4 planned (5 held to the cap), halved");
+  assert.deepEqual(squat(s).sets.map(x => [x.weight, x.reps]), [[100, 4], [100, 4]]);
   assert.match(squat(s).targetReason!, /half the sets and reps/);
   const rdl = s.exercises.find(e => e.exerciseId === "rdl")!;
   assert.equal(rdl.targetSets, 4, "hamstrings keep 8 over 2 sessions");
@@ -179,7 +183,7 @@ test("ramp splits a muscle's sets across its exercises with at least one each", 
   meso.workouts[1].exercises.push({ exerciseId: "leg-ext", targetSets: 3, targetReps: 12, sets: [] });
   const s = build(meso, 1);
   const quadSets = s.exercises.filter(e => ["bb-squat", "leg-ext"].includes(e.exerciseId)).map(e => e.targetSets);
-  assert.deepEqual(quadSets, [2, 2], "week 1 ramp 8 / 2 sessions = 4, split 2 and 2");
+  assert.deepEqual(quadSets, [3, 2], "week 1 ramp 8 over 3 exercise slots = 3, 3, 2; this session holds the last two slots' worth: 3 and 2");
 });
 
 test("agent week overrides keep the override's sets when the set algorithm has none", () => {
@@ -193,8 +197,52 @@ test("weeks without an override keep the volume ramp", () => {
   const meso = fixtureMesocycle();
   meso.durationWeeks = 5;
   meso.volumeProgression = { ...meso.volumeProgression, Chest: [8, 10, 12, 14, 4] };
+  meso.volumeProgression = { ...meso.volumeProgression, Chest: [8, 3, 12, 14, 4] };
   const s = buildSession({ meso, workoutId: "workout-a", week: 2, lookup, weightUnit: "kg" });
-  assert.equal(s.exercises[0].targetSets, 10, "week 2 Chest ramp 10 in one session");
+  assert.equal(s.exercises[0].targetSets, 3, "week 2 Chest ramp 3 in one session");
+  meso.volumeProgression = { ...meso.volumeProgression, Chest: [8, 10, 12, 14, 4] };
+  assert.equal(buildSession({ meso, workoutId: "workout-a", week: 2, lookup, weightUnit: "kg" }).exercises[0].targetSets, 4, "a ramp of 10 is held to the 4-set cap for one chest exercise");
+});
+
+// --- set caps: per exercise (4 big, 5 small) and per session (10) ---
+
+function capsMeso(sessions: string[][], muscle: MuscleGroup, weekly: number[]): Mesocycle {
+  const base = fixtureMesocycle();
+  return { ...base, durationWeeks: 5, weekWorkouts: {}, completedWorkouts: [],
+    workouts: sessions.map((ids, i) => ({ id: `s${i}`, name: `s${i}`, dayOfWeek: i + 1, completed: false,
+      exercises: ids.map(exerciseId => ({ exerciseId, targetSets: 3, targetReps: 8, sets: [] })) })),
+    volumeProgression: { ...base.volumeProgression, [muscle]: weekly } };
+}
+const setsIn = (meso: Mesocycle, workoutId: string, week = 1) =>
+  buildSession({ meso, workoutId, week, lookup, weightUnit: "kg" }).exercises.map(e => e.targetSets);
+
+test("one big-muscle exercise alone in its only session holds at most 4 sets", () => {
+  assert.deepEqual(setsIn(capsMeso([["bb-flat-bench"]], "Chest", [9, 9, 9, 9, 4]), "s0"), [4]);
+});
+
+test("one small-muscle exercise alone in its only session holds at most 5 sets", () => {
+  assert.deepEqual(setsIn(capsMeso([["pushdown"]], "Triceps", [7, 7, 7, 7, 4]), "s0"), [5]);
+  assert.deepEqual(setsIn(capsMeso([["pushdown"]], "Triceps", [4, 4, 4, 4, 4]), "s0"), [4], "under the cap the weekly sets are used as they are");
+});
+
+test("two exercises for a muscle in one session split the sets and respect the caps", () => {
+  assert.deepEqual(setsIn(capsMeso([["bb-flat-bench", "incline-db"]], "Chest", [7, 7, 7, 7, 4]), "s0"), [4, 3], "the first exercise takes the extra set");
+  assert.deepEqual(setsIn(capsMeso([["bb-flat-bench", "incline-db"]], "Chest", [20, 20, 20, 20, 4]), "s0"), [4, 4], "8 is all two big exercises can hold");
+  assert.deepEqual(setsIn(capsMeso([["pushdown", "skullcrusher"]], "Triceps", [9, 9, 9, 9, 4]), "s0"), [5, 4]);
+  assert.deepEqual(setsIn(capsMeso([["pushdown", "skullcrusher"]], "Triceps", [20, 20, 20, 20, 4]), "s0"), [5, 5], "10 is the per-session cap for two small exercises");
+});
+
+test("a muscle holds at most 10 sets in a session: 3 big exercises are 4+4+4=12, capped to 10", () => {
+  const sets = setsIn(capsMeso([["bb-flat-bench", "incline-db", "bb-flat-bench"]], "Chest", [30, 30, 30, 30, 4]), "s0");
+  assert.equal(sets.reduce((a, b) => a + b, 0), 10);
+  assert.ok(sets.every(n => n <= 4));
+  assert.deepEqual(sets, [4, 3, 3]);
+});
+
+test("the week is split evenly over every exercise slot, not evenly over sessions", () => {
+  const meso = capsMeso([["bb-squat", "leg-ext", "bb-squat"], ["bb-squat"]], "Quads", [8, 8, 8, 8, 4]);
+  assert.deepEqual(setsIn(meso, "s0"), [2, 2, 2], "3 exercises on day A: 8 over 4 slots = 2 each");
+  assert.deepEqual(setsIn(meso, "s1"), [2], "the lone exercise on day B does not carry half the week");
 });
 
 test("profile: beginners never drop below 2 left and cutting keeps the same load step", () => {

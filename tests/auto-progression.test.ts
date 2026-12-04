@@ -47,7 +47,7 @@ test("on: the same history progresses, so the switch really changes the targets"
 });
 
 test("off: weekly sets ignore the ramp and earlier set decisions", () => {
-  const ramped = { ...weekOneDone(), adaptiveSets: { Chest: [8, 20, 12, 4] } } as Mesocycle;
+  const ramped = { ...weekOneDone(), adaptiveSets: { Chest: [8, 2, 12, 4] } } as Mesocycle;
   assert.equal(build(ramped, OFF).exercises[0].sets.length, 4);
   assert.notEqual(build(ramped, ON).exercises[0].sets.length, 4, "on, the decided week changes the set count");
   // A week later still gives the same plan and the same numbers.

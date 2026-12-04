@@ -157,7 +157,7 @@ test("old records with no target have no performance score", () => {
 
 function meso(adaptive?: Partial<Record<MuscleGroup, number[]>>): Mesocycle {
   const m = fixtureMesocycle();
-  m.volumeProgression = { ...m.volumeProgression, Chest: [8, 10, 12, 4] };
+  m.volumeProgression = { ...m.volumeProgression, Chest: [8, 12, 12, 4] };
   if (adaptive) m.adaptiveSets = adaptive;
   return m;
 }
@@ -204,16 +204,56 @@ test("the reason says it in plain English", () => {
   assert.equal(one.reason, "Chest recovered early and you beat your targets, so 1 more set next week.");
 });
 
-test("the base is the adaptive plan when present, else the planned ramp", () => {
-  assert.equal(decide(0, 1, "maintenance").weeklySets, 13, "ramp week 3 = 12, +1");
-  assert.equal(decide(0, 1, "maintenance", meso({ Chest: [8, 10, 14, 4] })).weeklySets, 15, "adaptive week 3 = 14, +1");
+test("the base is last week's sets: adaptive when present, else the planned ramp", () => {
+  assert.equal(decide(0, 1, "maintenance").weeklySets, 13, "ramp week 2 = 12, +1");
+  assert.equal(decide(0, 1, "maintenance", meso({ Chest: [8, 14, 14, 4] })).weeklySets, 15, "adaptive week 2 = 14, +1");
+  assert.equal(decide(0, 1, "maintenance", meso({ Chest: [8, 14, 20, 4] })).weeklySets, 15, "this week's adaptive value is not the base");
+});
+
+test("hold keeps last week's sets even when the ramp climbs", () => {
+  const m = meso({ Chest: [8, 10, 14, 4] });
+  m.volumeProgression = { ...m.volumeProgression, Chest: [8, 10, 14, 4] };
+  const d = decide(2, 1, "maintenance", m);
+  assert.equal(d.weeklySets, 10, "last week was 10, the ramp's 14 is ignored");
+  assert.equal(d.setDelta, 0);
+  assert.equal(d.action, "hold");
+});
+
+test("without feedback the plan is followed, adding at most 1 set over last week", () => {
+  const m = meso();
+  m.volumeProgression = { ...m.volumeProgression, Chest: [8, 10, 14, 4] };
+  const noPerf = decide(0, undefined, "maintenance", m);
+  assert.equal(noPerf.weeklySets, 11, "ramp wants 14, last week was 10, so 10 + 1");
+  assert.equal(noPerf.setDelta, 1);
+  assert.equal(noPerf.action, "add");
+  const noSore = decide(undefined, 0, "maintenance", m);
+  assert.equal(noSore.weeklySets, 11);
+  m.volumeProgression = { ...m.volumeProgression, Chest: [8, 10, 10, 4] };
+  assert.equal(decide(undefined, undefined, "maintenance", m).weeklySets, 10, "a flat ramp stays flat");
+  m.volumeProgression = { ...m.volumeProgression, Chest: [8, 10, 8, 4] };
+  assert.equal(decide(undefined, undefined, "maintenance", m).weeklySets, 8, "a falling ramp follows the plan down to the lower limit");
+});
+
+test("capacity caps weekly sets and says how to do more", () => {
+  const capped = decide(0, 0, "hypercaloric", meso(), 3, { capacity: 13 });
+  assert.equal(capped.weeklySets, 13, "12 + 3 would be 15");
+  assert.equal(capped.setDelta, 1);
+  assert.equal(capped.reason, "Your chest exercises can hold 13 sets a week, so that is the target. Add another chest exercise to do more.");
+  assertPlain(capped.reason);
+  const roomy = decide(0, 0, "hypercaloric", meso(), 3, { capacity: 30 });
+  assert.equal(roomy.weeklySets, 15, "capacity above the target changes nothing");
+  const reduced = decide(2, 1, "maintenance", meso({ Chest: [8, 16, 16, 4] }), 3, { capacity: 12 });
+  assert.equal(reduced.weeklySets, 12, "last week was above what the exercises can hold");
+  assert.equal(reduced.setDelta, -4);
+  assert.equal(reduced.action, "reduce");
+  assert.match(reduced.reason, /can hold 12 sets a week/);
 });
 
 test("clamps to the upper limit, diet adjusted", () => {
-  const high = meso({ Chest: [8, 10, 19, 4] });
+  const high = meso({ Chest: [8, 19, 19, 4] });
   assert.equal(decide(0, 0, "maintenance", high).weeklySets, 20, "maintenance cap is 20");
   assert.equal(decide(0, 0, "hypercaloric", high).weeklySets, 22, "gaining cap is 22");
-  const atTop = meso({ Chest: [8, 10, 18, 4] });
+  const atTop = meso({ Chest: [8, 18, 18, 4] });
   const cut = decide(0, 0, "hypocaloric", atTop);
   assert.equal(cut.weeklySets, 18, "cutting cap is 18");
   assert.equal(cut.setDelta, 0, "delta reflects the clamp");
@@ -234,7 +274,7 @@ test("the cut shift lifts a plan that sits below the raised lower limit", () => 
 
 test("missing performance falls back to the planned ramp", () => {
   const d = decide(0, undefined, "hypercaloric");
-  assert.equal(d.weeklySets, 12);
+  assert.equal(d.weeklySets, 12, "the ramp is flat from week 2 to 3");
   assert.equal(d.setDelta, 0);
   assert.equal(d.action, "hold");
   assert.match(d.reason, /plan/);
@@ -254,13 +294,13 @@ test("the deload week is never changed", () => {
 test("week 1 stimulus decides the next week instead of Table 2.3", () => {
   const low = decide(undefined, undefined, "maintenance", meso(), 2, { stimulus: 2 });
   assert.equal(low.setDelta, 3);
-  assert.equal(low.weeklySets, 13, "week 2 ramp 10 + 3");
+  assert.equal(low.weeklySets, 11, "week 1 sets 8 + 3");
   assert.match(low.reason, /Chest/);
   const good = decide(undefined, undefined, "maintenance", meso(), 2, { stimulus: 5 });
   assert.equal(good.setDelta, 0);
   const high = decide(undefined, undefined, "hypocaloric", meso(), 2, { stimulus: 8 });
-  assert.equal(high.setDelta, -1, "the clamp softens the drop");
-  assert.equal(high.weeklySets, 9, "10 - 2 = 8, lifted to the cutting floor of 9");
+  assert.equal(high.setDelta, 1, "the cutting floor lifts the drop into a small rise");
+  assert.equal(high.weeklySets, 9, "8 - 1 = 7, lifted to the cutting floor of 9");
   for (const d of [low, good, high]) assertPlain(d.reason);
 });
 
@@ -268,9 +308,9 @@ test("applyWeekDecisions writes adaptiveSets without touching the original", () 
   const base = meso();
   const d = decide(0, 0, "hypercaloric", base);
   const next = applyWeekDecisions(base, [d]);
-  assert.deepEqual(next.adaptiveSets?.Chest, [8, 10, 15, 4]);
+  assert.deepEqual(next.adaptiveSets?.Chest, [8, 12, 15, 4]);
   assert.equal(base.adaptiveSets, undefined);
-  assert.deepEqual(base.volumeProgression.Chest, [8, 10, 12, 4]);
+  assert.deepEqual(base.volumeProgression.Chest, [8, 12, 12, 4]);
   const again = applyWeekDecisions(next, [{ ...d, week: 2, weeklySets: 9 }]);
   assert.deepEqual(again.adaptiveSets?.Chest, [8, 9, 15, 4]);
 });
@@ -403,7 +443,7 @@ test("every string the engine writes is free of jargon", () => {
   const all: string[] = [];
   for (const diet of ["hypercaloric", "hypocaloric", "maintenance"] as Diet[]) {
     for (const s of [0, 1, 2] as Soreness[]) for (const p of [0, 1, 2, 3] as const) {
-      all.push(decide(s, p, diet).reason, decide(s, p, diet, meso({ Chest: [8, 10, 20, 4] })).reason, decide(s, p, diet, meso({ Chest: [8, 8, 8, 4] })).reason);
+      all.push(decide(s, p, diet).reason, decide(s, p, diet, meso({ Chest: [8, 20, 20, 4] })).reason, decide(s, p, diet, meso({ Chest: [8, 8, 8, 4] })).reason);
     }
     for (let stim = 0; stim <= 9; stim++) all.push(decide(undefined, undefined, diet, meso(), 2, { stimulus: stim }).reason);
   }
