@@ -11,6 +11,10 @@ export default withPWA({
   cacheOnFrontEndNav: true,
   aggressiveFrontEndNavCaching: true,
   reloadOnOnline: true,
+  // Ember art: only the small copies (64 and 128px, what icons and most art show at) are precached on install.
+  // The 256px copies and 512px masters, for the few large pictures, load on first view and then live in the
+  // "images" runtime cache below.
+  publicExcludes: ["!noprecache/**/*", "!{art/icons,badges,levels,xp,myo}/*[a-z].webp", "!{art/icons,badges,levels,xp,myo}/*.256.webp"],
   disable: process.env.NODE_ENV === "development",
   workboxOptions: {
     runtimeCaching: [
@@ -42,7 +46,7 @@ export default withPWA({
         options: {
           cacheName: "images",
           expiration: {
-            maxEntries: 64,
+            maxEntries: 160,
             maxAgeSeconds: 30 * 24 * 60 * 60,
           },
         },

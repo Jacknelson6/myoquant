@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Copy, EllipsisVertical, MoreHorizontal, PlusSquare, Share, Star } from "lucide-react";
-import { Button, Sheet } from "@/components/ui";
+import { Button, Sheet, SELECTED_CHIP } from "@/components/ui";
 import { MyoquantTile } from "@/components/brand";
 import { cn } from "@/lib/utils";
 import {
@@ -11,20 +11,19 @@ import {
 } from "@/lib/install";
 
 const SEEN_KEY = "myoquant:install-guide";
-const STEP_MS = 2400;
 
 const STEPS: Record<Exclude<InstallPlatform, "desktop">, { title: string; hint?: string }[]> = {
   ios: [
-    { title: "Tap Share", hint: "In Safari's toolbar. On newer iPhones it's inside the ⋯ menu." },
-    { title: "Choose Add to Home Screen", hint: "Scroll the list if you don't see it." },
+    { title: "Tap Share in Safari's toolbar" },
+    { title: "Scroll down, tap Add to Home Screen" },
     { title: "Tap Add" },
-    { title: "Open Myoquant from your Home Screen", hint: "Full screen, and it works offline in the gym." },
+    { title: "Open Myoquant from your Home Screen" },
   ],
   android: [
-    { title: "Open the browser menu", hint: "The ⋮ button in Chrome's toolbar." },
-    { title: "Tap Install app", hint: "Some browsers call it Add to Home screen." },
+    { title: "Tap ⋮ in Chrome's toolbar" },
+    { title: "Tap Install app or Add to Home screen" },
     { title: "Tap Install" },
-    { title: "Open Myoquant from your Home screen", hint: "Full screen, and it works offline in the gym." },
+    { title: "Open Myoquant from your Home screen" },
   ],
 };
 
@@ -233,78 +232,87 @@ function PhoneDemo({ platform, stage }: { platform: "ios" | "android"; stage: nu
 
 const noopSubscribe = () => () => {};
 
-export function InstallGuideSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const reduce = useReducedMotion();
-  const platform = useSyncExternalStore(noopSubscribe, detectPlatform, () => "ios" as InstallPlatform);
-  const prompt = useInstallPrompt();
-  const [stage, setStage] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const demo = platform === "desktop" ? "android" : platform;
-  const steps = STEPS[demo];
+type Phone = "ios" | "android";
 
-  // Loop the walkthrough while open, unless reduced motion or the user picked a step.
-  useEffect(() => {
-    if (!open || reduce || paused) return;
-    const id = window.setInterval(() => setStage((s) => (s + 1) % steps.length), STEP_MS);
-    return () => window.clearInterval(id);
-  }, [open, reduce, paused, steps.length]);
+/**
+ * Pick the phone (pre-set from the browser), then walk the steps one tap at a time.
+ * Android with a ready install prompt skips the steps: one button installs it.
+ */
+export function InstallGuideSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const detected = useSyncExternalStore(noopSubscribe, detectPlatform, () => "ios" as InstallPlatform);
+  const prompt = useInstallPrompt();
+  const [picked, setPicked] = useState<Phone | null>(null);
+  const [stage, setStage] = useState(0);
+  const phone: Phone = picked ?? (detected === "android" ? "android" : "ios");
+  const steps = STEPS[phone];
+  const oneTap = phone === "android" && !!prompt;
+  const last = stage === steps.length - 1;
+
+  // Closing resets, so each opening starts from step one.
+  function close() {
+    setStage(0);
+    onClose();
+  }
+
+  function choose(next: Phone) {
+    setPicked(next);
+    setStage(0);
+  }
 
   async function install() {
-    if (await promptInstall()) onClose();
+    if (await promptInstall()) close();
   }
 
   return (
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={close}
       title="Add Myoquant to your Home Screen"
-      description="It opens full screen like an app and works offline in the gym."
       footer={
-        prompt ? (
-          <div className="flex gap-3">
-            <Button variant="secondary" block onClick={onClose}>Not now</Button>
-            <Button block onClick={install}>Install app</Button>
-          </div>
+        oneTap ? (
+          <Button block onClick={install}>Install app</Button>
         ) : (
-          <Button variant="secondary" block onClick={onClose}>Got it</Button>
+          <div className="flex gap-3">
+            <Button variant="secondary" block onClick={() => (stage === 0 ? close() : setStage(stage - 1))}>
+              {stage === 0 ? "Not now" : "Back"}
+            </Button>
+            <Button block onClick={() => (last ? close() : setStage(stage + 1))}>{last ? "Done" : "Next"}</Button>
+          </div>
         )
       }
     >
-      {platform === "desktop" && (
-        <p className="mb-4 text-sm leading-relaxed text-text-muted">
-          On a computer, use the install icon in Chrome or Edge&apos;s address bar. On your phone, open myoquant.com and follow these steps.
-        </p>
-      )}
-      {/* Drawn at 168x330, shown at 82% so the demo and all four steps fit an iPhone without scrolling. */}
-      <div className="mx-auto h-[271px] w-[138px]">
-        <div className="origin-top-left scale-[0.82]">
-          <PhoneDemo platform={demo} stage={stage} />
-        </div>
-      </div>
-      {/* One step at a time, synced to the animation, so the sheet fits a phone without scrolling. */}
-      <div className="mt-4 min-h-[64px] text-center" aria-live="polite">
-        <p className="text-[15px] text-foreground">
-          <span className="text-text-muted">Step {stage + 1} of {steps.length}: </span>
-          {steps[stage].title}
-        </p>
-        {steps[stage].hint && <p className="mx-auto mt-1 max-w-[30ch] text-xs leading-snug text-text-muted">{steps[stage].hint}</p>}
-      </div>
-      <div className="mt-1 flex justify-center gap-1">
-        {steps.map((s, i) => (
+      <div role="radiogroup" aria-label="Your phone" className="mx-auto mb-5 grid max-w-[260px] grid-cols-2 gap-1 rounded-full bg-white/[0.06] p-1">
+        {(["ios", "android"] as const).map((p) => (
           <button
-            key={s.title}
+            key={p}
             type="button"
-            aria-label={`Step ${i + 1}: ${s.title}`}
-            aria-current={stage === i ? "step" : undefined}
-            onClick={() => {
-              setStage(i);
-              setPaused(true);
-            }}
-            className="flex h-11 w-11 items-center justify-center"
+            role="radio"
+            aria-checked={phone === p}
+            onClick={() => choose(p)}
+            className={cn(
+              "min-h-[40px] rounded-full text-sm font-medium transition-colors",
+              phone === p ? SELECTED_CHIP : "text-foreground/70"
+            )}
           >
-            <span className={cn("h-1.5 rounded-full transition-all", stage === i ? "w-5 bg-foreground" : "w-1.5 bg-white/25")} />
+            {p === "ios" ? "iPhone" : "Android"}
           </button>
         ))}
+      </div>
+      {/* Drawn at 168x330, shown at 82% so the demo and the step fit a phone without scrolling. */}
+      <div className="mx-auto h-[271px] w-[138px]">
+        <div className="origin-top-left scale-[0.82]">
+          <PhoneDemo platform={phone} stage={oneTap ? 2 : stage} />
+        </div>
+      </div>
+      <div className="mt-4 min-h-[48px] text-center" aria-live="polite">
+        {oneTap ? (
+          <p className="text-[15px] text-foreground">One tap and it&apos;s on your Home screen.</p>
+        ) : (
+          <>
+            <p className="text-xs font-medium uppercase tracking-[0.12em] text-text-muted">Step {stage + 1} of {steps.length}</p>
+            <p className="mt-1 text-[16px] font-medium text-foreground">{steps[stage].title}</p>
+          </>
+        )}
       </div>
     </Sheet>
   );

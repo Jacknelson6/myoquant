@@ -1,5 +1,5 @@
-// Which reward art to show: badge tier art, level shield bands, streak flames, XP and unlock icons. Pure so the
-// mapping is tested; the images live in public/ (badges, levels, streak, xp, unlocks).
+// Which reward art to show: badge tier art, level crest bands (files keep the shield- names) and the XP icon. Pure so the
+// mapping is tested; the images live in public/ (badges, levels, xp).
 import { levelFor, type Level } from "./engine.ts";
 import type { BadgeId } from "./badges.ts";
 
@@ -42,29 +42,38 @@ export function levelFraction(xp: Pick<Level, "intoLevel" | "toNextLevel">): num
  * The level bar before and after gaining `gained` XP on top of `before` total, for the claim animation. When a
  * level is crossed the bar starts empty in the new level, so it always fills forward.
  */
-export function levelBarFill(beforeTotal: number, gained: number): { level: number; from: number; to: number } {
+export function levelBarFill(beforeTotal: number, gained: number): {
+  level: number; from: number; to: number; /** XP into the level before and after, and the level's size, for the exact readout. */ fromXp: number; toXp: number; size: number;
+} {
   const before = levelFor(beforeTotal), after = levelFor(beforeTotal + Math.max(0, gained));
+  const same = after.level === before.level;
   const to = levelFraction(after);
-  const from = after.level === before.level ? levelFraction(before) : 0;
-  return { level: after.level, from, to: Math.max(from, to) };
+  const from = same ? levelFraction(before) : 0;
+  const fromXp = same ? before.intoLevel : 0;
+  return { level: after.level, from, to: Math.max(from, to), fromXp, toXp: Math.max(fromXp, after.intoLevel), size: after.intoLevel + after.toNextLevel };
 }
-
-export const STREAK_ART = {
-  /** A live streak. */
-  lit: "/streak/flame.webp",
-  /** No streak, or a broken one. */
-  out: "/streak/flame-out.webp",
-  /** A streak pass. */
-  pass: "/streak/pass.webp",
-} as const;
-
-export const streakFlameSrc = (current: number): string => (current > 0 ? STREAK_ART.lit : STREAK_ART.out);
 
 export const XP_ART = "/xp/xp.webp";
 
-export const UNLOCK_ART = {
-  /** The next unlock, still closed. */
-  closed: "/unlocks/chest.webp",
-  /** An unlock just opened. */
-  open: "/unlocks/chest-open.webp",
-} as const;
+
+/**
+ * One reward accent: the ember token, heat rather than a hue choice. Every reward image is one glowing ember object
+ * and tiers and bands escalate only through heat, so the UI escalates only through how hot the ember glows (a percent for `tint`), never through another hue.
+ */
+export const REWARD_ACCENT = "var(--color-ember)";
+
+/** Ember glow strength per badge tier, in percent: dim coal, warm ember, hot, white-hot. */
+export const TIER_GLOW: Record<TierKey, number> = { bronze: 10, silver: 16, gold: 26, gem: 40 };
+
+/** The glow strength for badge tier `tier` (1 is bronze; out of range reads as the nearest tier). */
+export const tierGlow = (tier: number): number => TIER_GLOW[tierKey(tier)];
+
+/** Ember glow strength per level band, in percent, richer per band. */
+export const BAND_GLOW: Record<LevelBand, number> = { bronze: 10, silver: 16, gold: 24, emerald: 32, diamond: 42 };
+
+/** The glow strength for a level's shield band. */
+export const bandGlow = (level: number): number => BAND_GLOW[levelBand(level)];
+
+/** A token colour at `percent` strength over transparent, for glows and tints. */
+export const tint = (color: string, percent: number): string =>
+  `color-mix(in oklab, ${color} ${Math.min(100, Math.max(0, Math.round(percent)))}%, transparent)`;

@@ -1,33 +1,39 @@
 "use client";
 
 import { useState, useMemo, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
-import { Dumbbell } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { workoutsForWeek } from "@/lib/training/weeks";
 import { getExerciseById } from "@/lib/exercises";
 import { buildSession } from "@/lib/training/engine/session";
 import { autoProgressionOn } from "@/lib/training/types";
-import { coachMessage, effortInWords, plural, startTarget, weekProgress, weekState, weekStrip } from "@/lib/home-summary";
-import { ProfileSetup } from "@/components/profile-setup";
-import { FirstRunInstallGuide } from "@/components/install-guide";
+import { workoutNotes } from "@/lib/training/notes";
+import { effortInWords, plural, startTarget, weekProgress } from "@/lib/home-summary";
+import { weekStateOf } from "@/lib/derived";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page-transition";
 import { AuthGuard } from "@/components/auth-guard";
-import { WeeklyReviewCard } from "@/components/weekly-review-card";
 import { ProposalCards } from "@/components/proposal-card";
-import { WeekStrip } from "@/components/home/week-strip";
+import { MyoInsightCard } from "@/components/myo/myo-insight";
+import { Myo } from "@/components/myo/myo";
 import { ProgressCard } from "@/components/home/progress-card";
 import { useProgress } from "@/components/use-progress";
-import { useWeeklyReview } from "@/components/home/use-weekly-review";
-import { Button, Card, InsightCard, SectionTitle, StatusDot } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import { Button, Card, EmptyState, PageSkeleton, SectionTitle } from "@/components/ui";
+import { ExercisePreview } from "@/components/exercise-preview";
 import { getRIRForWeek } from "@/lib/rir";
 import { fadeSlide } from "@/lib/motion";
 import { useNow } from "@/lib/use-now";
 import { localDayKey } from "@/lib/ui-polish";
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
+
+// Onboarding and the install guide load only when shown; the weekly review (and the shared engine it uses) loads after Home.
+const ProfileSetup = dynamic(() => import("@/components/profile-setup").then((m) => m.ProfileSetup), {
+  ssr: false,
+  loading: () => <PageSkeleton title="w-52" blocks={["h-[132px]", "h-56", "h-20"]} />,
+});
+const WeeklyReviewSection = dynamic(() => import("@/components/home/weekly-review-section").then((m) => m.WeeklyReviewSection), { ssr: false });
+const FirstRunInstallGuide = dynamic(() => import("@/components/install-guide").then((m) => m.FirstRunInstallGuide), { ssr: false });
 
 const emptySubscribe = () => () => {};
 
@@ -58,8 +64,11 @@ function DashboardContent() {
   const profile = useAppStore((s) => s.profile);
   const onboardingComplete = useAppStore((s) => s.onboardingComplete);
   const mesocycles = useAppStore((s) => s.mesocycles);
-  const activeMesocycle = useAppStore((s) => s.getActiveMesocycle)();
+  const activeMesocycle = useAppStore((s) => s.mesocycles.find((m) => m.active));
   const [showSetup, setShowSetup] = useState(false);
+  // Dev only: /dashboard?onboarding=preview walks the first-run flow without saving, so it can be checked on a set-up profile.
+  const [previewSetup, setPreviewSetup] = useState(() => process.env.NODE_ENV !== "production" && typeof window !== "undefined"
+    && new URLSearchParams(window.location.search).get("onboarding") === "preview");
   const ssrHydrated = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -67,14 +76,12 @@ function DashboardContent() {
   );
   const storeHydrated = useAppStore((s) => s.hydrated);
   const workoutInProgress = useAppStore((s) => !!s.activeWorkout && !s.activeWorkout.isReview);
-  const review = useWeeklyReview();
 
   const needsSetup = ssrHydrated && storeHydrated && !profile && !onboardingComplete;
 
-  // One source of truth for the week: weekState drives the hero, the strip, the stats and the coach.
-  // dayKey re-derives the week after midnight or a new week.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const state = useMemo(() => (activeMesocycle ? weekState(activeMesocycle) : null), [activeMesocycle, dayKey]);
+  // One source of truth for the week: weekState drives the next-action card.
+  // dayKey re-derives the week after midnight or a new week. Shared with Workout's Today, computed once per change.
+  const state = activeMesocycle ? weekStateOf(activeMesocycle, dayKey) : null;
 
   // Next session: the same selection /workout auto-starts (first slot of the current
   // week without a completion record), so the hero names what Start workout launches.
@@ -95,23 +102,19 @@ function DashboardContent() {
     } catch { workout = nextWorkout; }
     const totalSets = workout.exercises.reduce((sum, ex) => sum + ex.targetSets, 0);
     const muscles = [...new Set(workout.exercises.map((ex) => getExerciseById(ex.exerciseId)?.primaryMuscle).filter(Boolean))] as string[];
-    return { exerciseCount: workout.exercises.length, totalSets, muscles, estMin: totalSets * 3 };
+    const lines = workout.exercises.map((ex) => ({
+      id: ex.exerciseId,
+      name: getExerciseById(ex.exerciseId)?.name ?? ex.exerciseId,
+      sets: ex.targetSets,
+      reps: ex.targetReps,
+    }));
+    return { exerciseCount: workout.exercises.length, totalSets, muscles, estMin: totalSets * 3, lines };
   }, [nextWorkout, activeMesocycle, state, weightUnit, profile]);
 
   const progress = useMemo(
     () => (activeMesocycle && state ? weekProgress(activeMesocycle, state.currentWeek) : null),
     [activeMesocycle, state]
   );
-
-  const strip = useMemo(
-    () => weekStrip(activeMesocycle ?? null, undefined, state?.status === "next"),
-    [activeMesocycle, state]
-  );
-
-  const coach = useMemo(() => {
-    if (!state || !progress) return [];
-    return coachMessage({ state, nextName: nextWorkout?.name ?? null, verdict: review.verdict, reviewedWeek: review.week, progress });
-  }, [state, progress, nextWorkout, review.verdict, review.week]);
 
   // Plain-English set changes for this week: adaptive sets versus the original plan. Empty when nothing moved.
   const autoProgression = autoProgressionOn(profile);
@@ -138,30 +141,16 @@ function DashboardContent() {
   const progressNow = useProgress();
 
   // Most recent workout notes, newest first.
-  const recentNotes = useMemo(() => {
-    const notes: { at: number; notes: string; dayName: string }[] = [];
-    for (const meso of mesocycles) {
-      for (const record of meso.completedWorkouts ?? []) {
-        if (!record.feedback?.notes) continue;
-        notes.push({
-          at: record.completedAt,
-          notes: record.feedback.notes,
-          dayName: meso.workouts.find((w) => w.id === record.workoutId)?.name ?? "Workout",
-        });
-      }
-    }
-    return notes.sort((a, b) => b.at - a.at).slice(0, 3);
-  }, [mesocycles]);
+  const recentNotes = useMemo(() => workoutNotes(mesocycles, 3), [mesocycles]);
 
   if (!ssrHydrated || !storeHydrated) {
     return (
-      <div className="px-4 pb-4 pt-6 animate-pulse">
-        <div className="h-8 w-48 bg-surface rounded-xl mb-6" />
-        <div className="h-16 bg-surface rounded-xl mb-4" />
-        <div className="card mb-4 h-52" />
-        <div className="card h-24" />
-      </div>
+      <PageSkeleton title="w-52" blocks={["h-[132px]", "h-56", "h-20"]} />
     );
+  }
+
+  if (previewSetup) {
+    return <ProfileSetup preview onComplete={() => setPreviewSetup(false)} />;
   }
 
   if (needsSetup || showSetup) {
@@ -200,37 +189,27 @@ function DashboardContent() {
               <ProgressCard progress={progressNow} />
             </StaggerItem>
 
+            {/* The next action: what's next, when, and one button. Nothing here repeats elsewhere on Home. */}
             <StaggerItem>
-              <WeekStrip days={strip} />
-            </StaggerItem>
-
-            {/* Hero: the one thing to do today */}
-            <StaggerItem>
-              <Card as="section" className="p-5">
+              <Card as="section" className="relative p-5">
                 {state.status === "blockComplete" ? (
                   <>
-                    <StatusDot tone="good">Block complete</StatusDot>
-                    <h2 className="mt-2 text-2xl font-normal tracking-[-0.01em]">Every session logged</h2>
-                    <p className="mt-1 text-sm text-text-muted">
-                      {plural(state.totalWeeks, "week")} done. Review your lifts, then plan your next mesocycle.
-                    </p>
-                    <Button block size="lg" pill className="mt-5" onClick={() => router.push("/mesocycle")}>
-                      Plan next mesocycle
+                    <p className="text-sm text-text-muted">{plural(state.totalWeeks, "week")}, every session logged</p>
+                    <h2 className="mt-1 text-title font-normal leading-tight tracking-[-0.02em]">Plan complete</h2>
+                    <Button block size="lg" className="mt-5" onClick={() => router.push("/mesocycle")}>
+                      Start your next plan
                     </Button>
                   </>
                 ) : state.status === "rest" ? (
                   <>
-                    <p className="text-sm text-text-muted">Week {state.currentWeek} of {state.totalWeeks}</p>
-                    <h2 className="mt-1 text-2xl font-normal tracking-[-0.01em]">Week {state.finishedWeek} is done</h2>
-                    <p className="mt-1 text-sm text-text-muted">
-                      Recover well. Week {state.currentWeek} starts Monday. {effortInWords(state.currentWeek, state.totalWeeks)}.
-                    </p>
-                    <Link
-                      href="/workout"
-                      className="mt-3 inline-flex min-h-[44px] items-center text-sm font-medium text-accent-text"
-                    >
-                      See next week
-                    </Link>
+                    <p className="text-sm text-text-muted">Next up, Monday</p>
+                    <h2 className="mt-1 line-clamp-1 text-title font-normal leading-tight tracking-[-0.02em]" title={nextWorkout?.name}>
+                      {nextWorkout?.name ?? `Week ${state.currentWeek}`}
+                    </h2>
+                    {heroContext && <ExercisePreview lines={heroContext.lines} />}
+                    <Button block size="lg" variant="secondary" className="mt-5" onClick={() => router.push("/workout")}>
+                      Go to workout
+                    </Button>
                   </>
                 ) : (
                   <>
@@ -244,7 +223,7 @@ function DashboardContent() {
                       </span>
                     </div>
                     <h2
-                      className="mt-2 line-clamp-1 text-[28px] font-normal leading-tight tracking-[-0.02em]"
+                      className="mt-2 line-clamp-1 text-title font-normal leading-tight tracking-[-0.02em]"
                       title={nextWorkout?.name}
                     >
                       {nextWorkout?.name ?? "Next workout"}
@@ -256,6 +235,7 @@ function DashboardContent() {
                         {heroContext.muscles.length > 0 && ` · ${heroContext.muscles.slice(0, 3).join(", ")}`}
                       </p>
                     )}
+                    {heroContext && <ExercisePreview lines={heroContext.lines} />}
                     {progress && progress.plannedSets > 0 && (
                       <div className="mt-4" aria-label={`${progress.doneSets} of ${progress.plannedSets} sets done this week`}>
                         <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden="true">
@@ -269,21 +249,22 @@ function DashboardContent() {
                         </p>
                       </div>
                     )}
+                    {setChanges.length > 0 && (
+                      <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Set changes this week">
+                        {setChanges.map((l) => (
+                          <li key={l} className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs text-foreground/85">{l}</li>
+                        ))}
+                      </ul>
+                    )}
                     {workoutInProgress ? (
-                      <Button block size="lg" pill className="mt-5" onClick={() => router.push("/workout")}>
+                      <Button block size="lg" className="mt-5" onClick={() => router.push("/workout")}>
                         Resume workout
                       </Button>
                     ) : (
-                      <Button block size="lg" pill className="mt-5" onClick={() => router.push("/workout?start=1")}>
+                      <Button block size="lg" className="mt-5" onClick={() => router.push("/workout?start=1")}>
                         Start workout
                       </Button>
                     )}
-                    <Link
-                      href="/workout"
-                      className="mt-1 flex min-h-[44px] w-full items-center justify-center text-sm font-medium text-text-muted"
-                    >
-                      View this week&apos;s workouts
-                    </Link>
                   </>
                 )}
               </Card>
@@ -292,32 +273,13 @@ function DashboardContent() {
             {/* Suggestions that wait for a yes: nothing changes until the lifter accepts */}
             {state.status !== "blockComplete" && <ProposalCards />}
 
-            {/* The coach's read on the week, with this week's set changes folded in */}
-            {(coach.length > 0 || setChanges.length > 0) && (
-              <StaggerItem>
-                <InsightCard title="Your coach" meta={review.verdict ? "Updated" : undefined}>
-                  {coach.length > 0 && (
-                    <div className="space-y-1.5">
-                      {coach.slice(0, 2).map((line, i) => <p key={i}>{line}</p>)}
-                    </div>
-                  )}
-                  {setChanges.length > 0 && (
-                    <ul className={cn("flex flex-wrap gap-1.5", coach.length > 0 && "mt-3")} aria-label="Set changes this week">
-                      {setChanges.map((l) => (
-                        <li key={l} className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs text-foreground/85">{l}</li>
-                      ))}
-                    </ul>
-                  )}
-                </InsightCard>
-              </StaggerItem>
-            )}
+            {/* Myo's one insight, only when there is something worth saying */}
+            <StaggerItem>
+              <MyoInsightCard surface="home" />
+            </StaggerItem>
 
             {/* Weekly review, folded into one line */}
-            {review.visible && (
-              <StaggerItem>
-                <WeeklyReviewCard review={review} />
-              </StaggerItem>
-            )}
+            <WeeklyReviewSection />
 
             {recentNotes.length > 0 && (
               <StaggerItem>
@@ -346,19 +308,11 @@ function DashboardContent() {
           /* New-user empty state: one focused moment */
           <StaggerContainer delay={0.1}>
             <StaggerItem>
-              <Card className="flex flex-col items-center p-6 text-center">
-                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/[0.08]">
-                  <Dumbbell size={22} className="text-foreground" aria-hidden="true" />
-                </div>
-                <h2 className="text-xl font-normal">Plan your first mesocycle</h2>
-                <p className="mb-5 mt-2 max-w-[65ch] text-sm text-text-muted">
-                  Build a training block from your muscle priorities, then track weekly
-                  volume against your targets as you train.
-                </p>
-                <Button block size="lg" pill onClick={() => router.push("/mesocycle")}>
-                  Create mesocycle
-                </Button>
-              </Card>
+              <EmptyState
+                art={<Myo pose="cheering" size={88} />}
+                title="Build your first plan"
+                action={{ label: "Create plan", onClick: () => router.push("/mesocycle") }}
+              />
             </StaggerItem>
           </StaggerContainer>
         )}

@@ -83,7 +83,7 @@ test("actual migrations load and preserve owner-only browser reads", async () =>
     const rows = await asActor(db, owner(userId), tx => tx.query<{ id: string }>("select id from public.profiles"));
     assert.deepEqual(rows.rows.map(r => r.id), [userId]);
   }
-  assert.deepEqual((await asActor(db, { role: "anon" }, tx => tx.query("select * from public.profiles"))).rows, []);
+  await assert.rejects(asActor(db, { role: "anon" }, tx => tx.query("select * from public.profiles")), /permission denied/);
 });
 
 test("anon and authenticated cannot execute service RPCs or read credential hashes and private tables", async () => {
@@ -310,18 +310,14 @@ test("audit is owner scoped and excludes credential hashes and inverse patches",
   assert.deepEqual(await rpc(db, service, "agent_read_audit", [other.hash, 20]), []);
 });
 
-test("rate limiting rejects the 121st counted request and resets after its minute window", async () => {
+test("a counted request spends one call of the grant's allowance and records its use; an uncounted one does not", async () => {
   const key = await createKey(db);
-  await asActor(db, service, async tx => {
-    for (let i = 0; i < 120; i++) await tx.query("select public.agent_authenticate($1,true)", [key.hash]);
-  });
-  await assert.rejects(rpc(db, service, "agent_authenticate", [key.hash, true]), /rate_limit_exceeded/);
-  assert.equal((await db.query<{ rate_count: number }>("select rate_count from public.agent_credentials where id = $1", [key.id])).rows[0].rate_count, 120);
   await rpc(db, service, "agent_authenticate", [key.hash, false]);
-  await db.query("update public.agent_credentials set rate_window = now() - interval '61 seconds' where id = $1", [key.id]);
+  const unused = (await db.query<{ rate_tokens: number; last_used_at: unknown }>("select rate_tokens,last_used_at from public.agent_credentials where id = $1", [key.id])).rows[0];
+  assert.equal(unused.rate_tokens, 60); assert.equal(unused.last_used_at, null);
   await rpc(db, service, "agent_authenticate", [key.hash, true]);
-  const row = (await db.query<{ rate_count: number; last_used_at: unknown }>("select rate_count,last_used_at from public.agent_credentials where id = $1", [key.id])).rows[0];
-  assert.equal(row.rate_count, 1); assert.ok(row.last_used_at);
+  const used = (await db.query<{ rate_tokens: number; last_used_at: unknown }>("select rate_tokens,last_used_at from public.agent_credentials where id = $1", [key.id])).rows[0];
+  assert.ok(used.rate_tokens >= 59 && used.rate_tokens < 60); assert.ok(used.last_used_at);
 });
 
 test("pending preview quota rejects overflow without affecting another owner", async () => {
@@ -505,52 +501,51 @@ test("weekly_reviews are owner-only, unique per mesocycle week, and closed to an
   assert.equal((await db.query<{ u: string }>("select user_id u from public.weekly_reviews where decisions <> '{}'::jsonb")).rows[0].u, USER_B);
 });
 
-test("weekly review attempts: cap counts every status, pending blocks the same week, RPCs are first-party and owner scoped", async () => {
+test("weekly review attempts: cap counts every status, pending blocks the same week, RPCs are service-only and user scoped", async () => {
   await db.query("insert into auth.users(id) values ($1), ($2) on conflict do nothing", [USER_A, USER_B]);
-  const claim = (actor: Parameters<typeof asActor>[1], week = 1) => asActor(db, actor, async tx => (await tx.query<{ id: string }>("select public.claim_weekly_review('meso-a', $1) id", [week])).rows[0].id);
-  const finish = (actor: Parameters<typeof asActor>[1], id: string, ok: boolean) => asActor(db, actor, tx => tx.query("select public.finish_weekly_review($1, $2)", [id, ok]));
+  // The edge function verifies the session (and refuses OAuth client tokens), then calls these as the service role.
+  const claim = (user: string, week = 1, actor: Parameters<typeof asActor>[1] = service) => asActor(db, actor, async tx => (await tx.query<{ id: string }>("select public.claim_weekly_review($1, 'meso-a', $2) id", [user, week])).rows[0].id);
+  const finish = (user: string, id: string, ok: boolean) => asActor(db, service, tx => tx.query("select public.finish_weekly_review($1, $2, $3)", [user, id, ok]));
   const status = async (id: string) => (await db.query<{ status: string }>("select status from public.weekly_review_attempts where id = $1", [id])).rows[0].status;
 
-  const first = await claim(owner(USER_A));
-  await assert.rejects(claim(owner(USER_A)), /review_in_progress/);
-  await assert.rejects(finish(owner(USER_B), first, true).then(async () => { throw new Error(await status(first)); }), /pending/); // no effect for another user
-  await finish(owner(USER_A), first, false);
+  const first = await claim(USER_A);
+  await assert.rejects(claim(USER_A), /review_in_progress/);
+  await finish(USER_B, first, true); // no effect for another user
+  assert.equal(await status(first), "pending");
+  await finish(USER_A, first, false);
   assert.equal(await status(first), "failed");
-  for (let w = 2; w <= 5; w++) await finish(owner(USER_A), await claim(owner(USER_A), w), false);
-  await assert.rejects(claim(owner(USER_A), 6), /review_limit_reached/); // 5 failed attempts still count
-  await claim(owner(USER_B)); // another user is unaffected
+  for (let w = 2; w <= 5; w++) await finish(USER_A, await claim(USER_A, w), false);
+  await assert.rejects(claim(USER_A, 6), /review_limit_reached/); // 5 failed attempts still count
+  await claim(USER_B); // another user is unaffected
 
-  await assert.rejects(claim(oauthClient("client-1", USER_A), 7), /forbidden/);
-  await assert.rejects(finish(oauthClient("client-1", USER_A), first, true), /forbidden/);
+  for (const actor of [owner(USER_A), oauthClient("client-1", USER_A), { role: "anon" } as const]) await assert.rejects(claim(USER_A, 7, actor), /permission denied/i);
   await assert.rejects(asActor(db, owner(USER_A), tx => tx.query("select * from public.weekly_review_attempts")), /permission denied/i);
   await assert.rejects(asActor(db, owner(USER_A), tx => tx.query("insert into public.weekly_review_attempts(user_id, mesocycle_id, week, status) values ($1, 'm', 1, 'pending')", [USER_A])), /permission denied/i);
-  await assert.rejects(claim({ role: "anon" }, 8), /permission denied/i);
 });
 
-test("note checks: capped at 30 per rolling day, separate from weekly reviews, first-party only", async () => {
+test("note checks: capped at 30 per rolling day, separate from weekly reviews, service-only", async () => {
   await db.query("insert into auth.users(id) values ($1), ($2) on conflict do nothing", [USER_A, USER_B]);
   await db.query("truncate table public.weekly_review_attempts");
-  const note = (actor: Parameters<typeof asActor>[1]) => asActor(db, actor, async tx => (await tx.query<{ id: string }>("select public.claim_note_check() id")).rows[0].id);
-  const review = (actor: Parameters<typeof asActor>[1], week: number) => asActor(db, actor, async tx => (await tx.query<{ id: string }>("select public.claim_weekly_review('meso-a', $1) id", [week])).rows[0].id);
+  const note = (user: string, actor: Parameters<typeof asActor>[1] = service) => asActor(db, actor, async tx => (await tx.query<{ id: string }>("select public.claim_note_check($1) id", [user])).rows[0].id);
+  const review = (user: string, week: number) => asActor(db, service, async tx => (await tx.query<{ id: string }>("select public.claim_weekly_review($1, 'meso-a', $2) id", [user, week])).rows[0].id);
 
-  for (let i = 0; i < 30; i++) await note(owner(USER_A));
-  await assert.rejects(note(owner(USER_A)), /note_check_limit_reached/);
+  for (let i = 0; i < 30; i++) await note(USER_A);
+  await assert.rejects(note(USER_A), /note_check_limit_reached/);
   // The full note cap does not consume weekly review slots, and note rows carry no mesocycle or week.
-  await review(owner(USER_A), 1);
+  await review(USER_A, 1);
   assert.equal((await db.query<{ n: string }>("select count(*) n from public.weekly_review_attempts where user_id = $1 and kind = 'note_check' and mesocycle_id is null and week is null and status = 'succeeded'", [USER_A])).rows[0].n.toString(), "30");
-  await note(owner(USER_B)); // another user is unaffected
+  await note(USER_B); // another user is unaffected
 
   // Weekly reviews at their cap do not consume note slots.
-  for (let w = 1; w <= 5; w++) await review(owner(USER_B), w);
-  await assert.rejects(review(owner(USER_B), 6), /review_limit_reached/);
-  await note(owner(USER_B));
+  for (let w = 1; w <= 5; w++) await review(USER_B, w);
+  await assert.rejects(review(USER_B, 6), /review_limit_reached/);
+  await note(USER_B);
 
   // Rows older than 24 hours stop counting.
   await db.query("update public.weekly_review_attempts set created_at = now() - interval '25 hours' where user_id = $1 and kind = 'note_check'", [USER_A]);
-  await note(owner(USER_A));
+  await note(USER_A);
 
-  await assert.rejects(note(oauthClient("client-1", USER_A)), /forbidden/);
-  await assert.rejects(note({ role: "anon" }), /permission denied/i);
+  for (const actor of [owner(USER_A), oauthClient("client-1", USER_A), { role: "anon" } as const]) await assert.rejects(note(USER_A, actor), /permission denied/i);
   // A weekly review row must carry a mesocycle and week; a note row must not.
   await assert.rejects(db.query("insert into public.weekly_review_attempts(user_id, kind, status) values ($1, 'weekly_review', 'pending')", [USER_A]));
   await assert.rejects(db.query("insert into public.weekly_review_attempts(user_id, kind, mesocycle_id, week, status) values ($1, 'note_check', 'm', 1, 'succeeded')", [USER_A]));

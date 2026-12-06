@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/toast";
 import { Button, Segmented, Sheet } from "@/components/ui";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-row";
+import { isGrantActive } from "@/lib/agents/handoff";
 
 type Grant = { id: string; name: string; scopes: string[]; createdAt: string; expiresAt: string; revokedAt: string | null; lastUsedAt: string | null; oauthClientId: string | null; oauthClientName: string | null };
 const scopeLabels: Record<string, string> = {
@@ -18,7 +19,6 @@ const scopeLabels: Record<string, string> = {
   "data:export": "export",
 };
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-const isInactive = (g: Grant) => !!g.revokedAt || Date.parse(g.expiresAt) <= Date.now();
 
 type App = "claude" | "chatgpt" | "other";
 const APPS: { value: App; label: string }[] = [
@@ -81,7 +81,7 @@ export function AgentConnections() {
     try {
       const { data, error } = await supabase.rpc("agent_list_keys");
       if (error) throw error;
-      const rows = ((data ?? []) as Grant[]).filter(g => !!g.oauthClientId && !isInactive(g));
+      const rows = ((data ?? []) as Grant[]).filter(g => !!g.oauthClientId && isGrantActive(g, Date.now()));
       setGrants(rows);
     } catch (error) {
       const missingBackend = !!error && typeof error === "object" && "code" in error && error.code === "PGRST202";
@@ -128,7 +128,6 @@ export function AgentConnections() {
     <SettingsGroup
       id="agent-connections-title"
       title="AI assistants"
-      intro="Let Claude or ChatGPT read your training and make changes you approve."
       overlays={<>
         <Sheet
           open={guideOpen}
@@ -139,7 +138,7 @@ export function AgentConnections() {
               href={guide.open.href}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-white/[0.08] text-sm font-medium text-foreground transition-transform duration-150 ease-out active:scale-[0.97]"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-[16px] bg-white/[0.08] text-sm font-medium text-foreground transition-transform duration-150 ease-out active:scale-[0.97]"
             >
               {guide.open.label} <ExternalLink size={15} aria-hidden="true" />
             </a>
@@ -158,7 +157,7 @@ export function AgentConnections() {
             type="button"
             onClick={() => void copy()}
             aria-label={`Copy ${endpoint}`}
-            className="mt-5 flex min-h-12 w-full items-center gap-3 rounded-2xl bg-white/[0.06] px-4 py-3 text-left transition-transform duration-150 ease-out active:scale-[0.98]"
+            className="mt-5 flex min-h-12 w-full items-center gap-3 rounded-[16px] bg-white/[0.06] px-4 py-3 text-left transition-transform duration-150 ease-out active:scale-[0.98]"
           >
             <span className="min-w-0 flex-1 truncate font-mono text-sm">{endpoint}</span>
             <span className="flex shrink-0 items-center gap-1.5 text-sm font-medium text-accent-text">
@@ -188,7 +187,7 @@ export function AgentConnections() {
       </>}
     >
       {!isSupabaseConfigured ? (
-        <SettingsRow label="Needs a backend" hint="Connecting an AI needs accounts. See the self-hosting guide to add your own." />
+        <SettingsRow label="Needs a backend" hint="Connecting an AI needs accounts. See the self-hosting guide to add your own." subtext />
       ) : !user ? (
         <SettingsRow
           label="Create an account to connect"

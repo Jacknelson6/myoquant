@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useCallback, createContext, useContext } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { CheckCircle, XCircle, X, Undo2 } from "lucide-react";
+import { Check, XCircle, X, Undo2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { toastAnimation } from "@/lib/motion";
 import { showOneToast, toastDuration } from "@/lib/ui-polish";
 
@@ -56,7 +57,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={{ showToast, showUndoToast }}>
       {children}
       {/* Sits below the page header so it never covers the title. */}
-      <div aria-live="polite" aria-atomic="false" className="fixed top-[calc(max(env(safe-area-inset-top),12px)_+_64px)] left-4 right-4 z-[calc(var(--z-banner)+1)] flex flex-col gap-2 pointer-events-none">
+      <div aria-live="polite" aria-atomic="false" className="fixed top-[calc(max(env(safe-area-inset-top),12px)_+_64px)] left-4 right-4 z-[calc(var(--z-banner)+1)] flex flex-col items-center gap-2 pointer-events-none">
         <AnimatePresence>
           {toasts.map((toast) => (
             <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} onUndo={handleUndo} />
@@ -87,30 +88,27 @@ function ToastItem({
     <motion.div
       {...toastAnimation}
       role={toast.type === "error" ? "alert" : "status"}
-      className="pointer-events-auto glass-card rounded-sm p-3 flex items-center gap-3"
+      onClick={toast.type === "undo" ? undefined : () => onDismiss(toast.id)}
+      className="card pointer-events-auto mx-auto flex max-w-full items-center gap-2.5 !rounded-full py-1.5 pl-2 pr-4 desktop:pr-1.5"
     >
-      {toast.type === "success" && (
-        <CheckCircle size={18} className="text-success shrink-0" />
-      )}
-      {toast.type === "error" && (
-        <XCircle size={18} className="text-danger shrink-0" />
-      )}
-      {toast.type === "undo" && (
-        <Undo2 size={18} className="text-warning shrink-0" />
-      )}
-      <span className="text-sm flex-1">{toast.message}</span>
+      {/* Glass pill: tap to dismiss on phones, X only on desktop. */}
+      <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
+        toast.type === "error" ? "bg-danger/15 text-danger" : toast.type === "undo" ? "bg-white/[0.08] text-foreground" : "bg-ember/15 text-ember")} aria-hidden="true">
+        {toast.type === "error" ? <XCircle size={16} /> : toast.type === "undo" ? <Undo2 size={15} /> : <Check size={16} strokeWidth={2.5} />}
+      </span>
+      <span className="min-w-0 truncate py-1.5 text-sm">{toast.message}</span>
       {toast.type === "undo" && toast.onUndo && (
         <button
           onClick={() => onUndo(toast.id)}
-          className="shrink-0 inline-flex min-h-[44px] items-center rounded-sm bg-warning/20 px-3 text-xs font-bold text-warning"
+          className="-mr-2.5 shrink-0 inline-flex min-h-[36px] items-center rounded-full bg-white/[0.1] px-3.5 text-sm font-medium text-foreground desktop:mr-0"
         >
           Undo
         </button>
       )}
       <button
-        onClick={() => onDismiss(toast.id)}
+        onClick={(e) => { e.stopPropagation(); onDismiss(toast.id); }}
         aria-label="Dismiss notification"
-        className="shrink-0 inline-flex h-11 w-11 items-center justify-center rounded-sm text-text-muted transition-colors pointer-fine:hover:text-foreground"
+        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors pointer-fine:hover:text-foreground desktop:inline-flex"
       >
         <X size={16} />
       </button>

@@ -3,7 +3,8 @@ import test from "node:test";
 import { buildReviewInput } from "../src/lib/review/input.ts";
 import { parseReviewOutput, proposalToOperation } from "../src/lib/review/proposals.ts";
 import { storeSnapshot } from "../src/lib/review/snapshot.ts";
-import { afterLoad, errorCopy, planApply, reviewableWeek, showReviewCard, splitSummary, visibleProposals, volumeRows } from "../src/lib/review/card-logic.ts";
+import type { ReviewProposal } from "../src/lib/review/types.ts";
+import { afterLoad, decideOnCard, errorCopy, reviewableWeek, showReviewCard, splitSummary, visibleProposals, volumeRows } from "../src/lib/review/card-logic.ts";
 import { exerciseCatalog, prepareChange } from "../src/lib/agents/domain.ts";
 import { EXERCISE_DATABASE, getExerciseById } from "../src/lib/exercises.ts";
 import { completeSlot, completeThroughWeek, fixtureCustomExercise, fixtureSnapshot, NOW } from "./fixtures.ts";
@@ -218,20 +219,25 @@ test("reviewableWeek picks the latest fully completed non-deload week", () => {
 test("proposals are hidden when the next week is the deload; apply resolves and surfaces errors", () => {
   const state = fixtureSnapshot(); completeSlot(state, 1); completeSlot(state, 1, 1);
   const meso = state.mesocycles[0];
-  const s = state as unknown as Parameters<typeof planApply>[0];
-  const store = { ...s, ...state.preferences };
+  const store = { profile: state.profile, mesocycles: state.mesocycles, ...state.preferences };
+  const card = (week: number, proposals: ReviewProposal[], decisions: Record<string, "applied" | "dismissed"> = {}) =>
+    ({ id: "3f0c8d2e-5b7a-4c1e-9a6d-2b4f8e1c7a90", mesocycleId: meso.id, week, proposals, decisions });
   const p = setSets(3);
   assert.equal(visibleProposals(meso, 1, [p]).length, 1);
   assert.equal(visibleProposals(meso, meso.durationWeeks - 1, [p]).length, 0);
-  assert.ok(planApply(store, meso, 1, p, NOW).weekWorkouts);
+  const applied = decideOnCard(store, card(1, [p]), 0, "apply", NOW);
+  assert.equal(applied.fields?.weekWorkouts?.["2"]?.[0].exercises[0].targetSets, 3);
+  assert.deepEqual(applied.decisions, { "0": "applied" });
+  assert.deepEqual(decideOnCard(store, card(1, [p]), 0, "dismiss", NOW), { decisions: { "0": "dismissed" } }, "dismiss leaves the plan alone");
   const deload = { type: "deload_now", title: "t", rationale: "r" } as const;
-  assert.throws(() => planApply(store, meso, 1, deload, NOW), /too early/, "a deload at week 2 would leave a block under 3 weeks");
-  assert.deepEqual(planApply(store, meso, 2, deload, NOW), { durationWeeks: 3, weekWorkouts: {} });
+  assert.throws(() => decideOnCard(store, card(1, [deload]), 0, "apply", NOW), /no longer offers/, "a deload at week 2 would leave a block under 3 weeks, so the card hides it");
   assert.deepEqual(visibleProposals(meso, 1, [deload, p]), [{ proposal: p, index: 1 }], "deload_now is hidden when it would be refused; indices stay stored-list indices");
-  const shortened = { ...meso, ...planApply(store, meso, 2, deload, NOW) };
+  assert.throws(() => decideOnCard(store, card(1, [setSets(3, "nope")]), 0, "apply", NOW), /no longer in next week/);
+  completeThroughWeek(state, 2);
+  assert.deepEqual(decideOnCard(store, card(2, [deload]), 0, "apply", NOW).fields, { durationWeeks: 3, weekWorkouts: {} });
+  const shortened = { ...meso, durationWeeks: 3, weekWorkouts: {} };
   assert.deepEqual(visibleProposals(shortened, 2, [deload, p], { 0: "applied" }), [{ proposal: deload, index: 0 }],
     "after deload_now shortens the block, the applied card stays and the now-moot undecided one hides");
-  assert.throws(() => planApply(store, meso, 1, setSets(3, "nope"), NOW), /no longer in next week/);
   assert.match(errorCopy(429), /today's reviews/);
   assert.match(errorCopy(409), /still being written/);
   assert.equal(errorCopy(502, "review_refused"), "Review unavailable. Retry");

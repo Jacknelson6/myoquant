@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useAppStore, type Mesocycle, type MuscleGroup, type MusclePriority } from "@/lib/store";
 import type { SplitTemplate } from "@/lib/split-templates";
 import * as D from "@/lib/training/draft";
+import { useEffectiveLandmarks } from "@/components/use-landmarks";
 import { PRIORITY_CYCLE, TRAINING_DAY_OPTIONS } from "./labels";
 
 export type PickerState =
@@ -21,13 +22,26 @@ const clampDays = (n: number | undefined, lo: number, hi: number) => Math.min(hi
  * The creation flow's state: the shared MesocycleDraft (every change goes through a draft.ts reducer)
  * plus UI-only state such as the open day, the exercise picker, confirm sheets and the dragged muscle.
  */
-export function useMesocycleDraft() {
+export function useMesocycleDraft(initial?: "auto" | "manual") {
   const profile = useAppStore((s) => s.profile);
+  const landmarks = useEffectiveLandmarks();
   const favorites = useAppStore((s) => s.favoriteExercises);
   const createMesocycle = useAppStore((s) => s.createMesocycle);
 
-  const [draft, setDraft] = useState<D.MesocycleDraft | null>(null);
-  const [expandedDayId, setExpandedDayId] = useState<string | null>(null);
+  const autoDraft = () =>
+    D.draftFromPriorities(
+      D.allMuscles("none"),
+      clampDays(profile?.availableDays, TRAINING_DAY_OPTIONS[0], TRAINING_DAY_OPTIONS[TRAINING_DAY_OPTIONS.length - 1]),
+      D.DEFAULT_DURATION_WEEKS,
+      { withExercises: false },
+    );
+  const manualDraft = () => D.emptyDraft(clampDays(profile?.availableDays, D.MIN_TRAINING_DAYS, D.MAX_TRAINING_DAYS));
+
+  // Opened straight into a path from the page's chooser: start with that path's draft.
+  const [draft, setDraft] = useState<D.MesocycleDraft | null>(() =>
+    initial === "auto" ? autoDraft() : initial === "manual" ? manualDraft() : null,
+  );
+  const [expandedDayId, setExpandedDayId] = useState<string | null>(() => draft?.days[0]?.id ?? null);
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [exerciseMenu, setExerciseMenu] = useState<ExerciseRef | null>(null);
   const [confirmSkip, setConfirmSkip] = useState<MuscleGroup | null>(null);
@@ -35,8 +49,8 @@ export function useMesocycleDraft() {
   const [draggingMuscle, setDraggingMuscle] = useState<MuscleGroup | null>(null);
 
   const summary = useMemo(
-    () => (draft ? D.draftSummary(draft, profile?.volumeLandmarks) : null),
-    [draft, profile?.volumeLandmarks],
+    () => (draft ? D.draftSummary(draft, landmarks ?? undefined) : null),
+    [draft, landmarks],
   );
 
   const update = (fn: (d: D.MesocycleDraft) => D.MesocycleDraft) => setDraft((d) => (d ? fn(d) : d));
@@ -53,13 +67,12 @@ export function useMesocycleDraft() {
 
   function startAuto() {
     if (draft?.source === "auto") return;
-    const days = clampDays(profile?.availableDays, TRAINING_DAY_OPTIONS[0], TRAINING_DAY_OPTIONS[TRAINING_DAY_OPTIONS.length - 1]);
-    begin(D.draftFromPriorities(D.allMuscles("none"), days, D.DEFAULT_DURATION_WEEKS, { withExercises: false }));
+    begin(autoDraft());
   }
 
   function startManual() {
     if (draft?.source === "manual") return;
-    begin(D.emptyDraft(clampDays(profile?.availableDays, D.MIN_TRAINING_DAYS, D.MAX_TRAINING_DAYS)));
+    begin(manualDraft());
   }
 
   function startTemplate(template: SplitTemplate) {
@@ -111,13 +124,13 @@ export function useMesocycleDraft() {
   /** Creates the Mesocycle. Returns it, or the first plain-English issue when the draft is not ready. */
   function create(): { mesocycle: Mesocycle } | { error: string } {
     if (!draft) return { error: "Choose how to start first." };
-    if (!profile) return { error: "Finish your profile before creating a mesocycle." };
+    if (!profile) return { error: "Finish your profile before creating a plan." };
     try {
-      const mesocycle = D.draftToMesocycle(draft, profile.volumeLandmarks, Date.now());
+      const mesocycle = D.draftToMesocycle(draft, landmarks ?? profile.volumeLandmarks, Date.now());
       createMesocycle(mesocycle);
       return { mesocycle };
     } catch (e) {
-      return { error: e instanceof Error ? e.message : "Something went wrong creating the mesocycle." };
+      return { error: e instanceof Error ? e.message : "Something went wrong creating the plan." };
     }
   }
 

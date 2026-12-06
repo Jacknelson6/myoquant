@@ -36,18 +36,18 @@ instrument: dark, dense where it counts, quiet everywhere else.
 
 ## Calm gamification
 
-The owner asked for streaks, XP, badges, unlocks and a trainer character, so
+The owner asked for streaks, XP, badges and a trainer character, so
 Myoquant rewards consistency, calmly:
 
-- **Rewards follow training, never the other way round.** Streaks count weeks
-  where the planned sessions were done (rest days never break them); XP and
+- **Rewards follow training, never the other way round.** Streaks count days
+  on plan (rest days keep them; only a missed planned training day breaks one); XP and
   badges come from finished sessions, hard sets and personal bests. Everything is
   derived from training history, so nothing can be farmed or bought.
-- **Unlocks are cosmetic only.** Levels open accent themes and trainer outfits.
-  No training feature is ever locked behind a level.
+- **Levels lock nothing.** No training feature is ever locked behind a level, and there are no cosmetic choices.
+  Ember is the one reward accent.
 - **The trainer teaches.** Myo explains one concept at a time, at the moment it
-  matters, and cheers finished work. One or two short lines, easy to dismiss,
-  tips can be switched off.
+  matters, cheers finished work, and points out one real insight when there is
+  one. One or two short lines, easy to dismiss, tips can be switched off.
 - **Still no hype.** Celebrations are one screen each with one button and a skip,
   shown once. No countdowns, no loss-aversion nags, no leaderboards, no fake
   urgency, no purchases.

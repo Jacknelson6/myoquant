@@ -3,14 +3,15 @@
 import { forwardRef, type ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline" | "glass";
 type Size = "sm" | "md" | "lg";
 
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-foreground text-background shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)] pointer-fine:hover:bg-white",
+  primary: "btn-ember",
   secondary: "glass text-foreground pointer-fine:hover:bg-white/[0.12]",
   outline: "border border-white/25 text-foreground pointer-fine:hover:bg-white/[0.06]",
   ghost: "text-text-muted pointer-fine:hover:text-foreground pointer-fine:hover:bg-white/[0.05]",
+  glass: "btn-glass",
   danger: "bg-danger/12 text-danger border border-danger/25 pointer-fine:hover:bg-danger/20",
 };
 
@@ -25,12 +26,11 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
   block?: boolean;
-  pill?: boolean;
 }
 
 /** The one button. Use it instead of hand-rolling classes per screen. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "primary", size = "md", block, pill, className, type = "button", ...props },
+  { variant = "primary", size = "md", block, className, type = "button", ...props },
   ref
 ) {
   return (
@@ -39,9 +39,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type}
       className={cn(
         "inline-flex items-center justify-center gap-2 font-semibold select-none",
-        "transition-[transform,background-color,color,opacity] duration-150 ease-out active:scale-[0.97]",
+        variant !== "glass" && "transition-[transform,background-color,color,opacity] duration-150 ease-out", "active:scale-[0.97]",
         "disabled:pointer-events-none disabled:opacity-40",
-        pill ? "rounded-full" : "rounded-xl",
+        "rounded-[16px]",
         VARIANTS[variant],
         SIZES[size],
         block && "w-full",

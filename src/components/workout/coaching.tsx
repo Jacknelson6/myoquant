@@ -2,8 +2,8 @@
 
 import { X } from "lucide-react";
 import type { StimulusCheck } from "@/lib/store";
-import { Button, Sheet } from "@/components/ui";
-import { Term, TrainerSays } from "@/components/trainer/trainer";
+import { Button, Sheet, SELECTED_CHIP } from "@/components/ui";
+import { MyoCard, MyoLine } from "@/components/trainer/trainer";
 import { cn } from "@/lib/utils";
 import { firstExposurePrompt } from "@/lib/training/engine/progression";
 import { CHALLENGE_OPTIONS, PUMP_CHECK_OPTIONS, REPS_LEFT_OPTIONS } from "./flow";
@@ -12,9 +12,9 @@ import { CHALLENGE_OPTIONS, PUMP_CHECK_OPTIONS, REPS_LEFT_OPTIONS } from "./flow
 export function CoachSheet({ open, exerciseName, text, onClose }: { open: boolean; exerciseName: string; text: string; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Coach" description={exerciseName}>
-      <TrainerSays pose="thinking" size={64} className="pb-1">
-        <p className="text-[15px] leading-relaxed">{text}</p>
-      </TrainerSays>
+      <MyoLine pose="thinking" size={56} className="pb-1">
+        <p className="leading-relaxed">{text}</p>
+      </MyoLine>
     </Sheet>
   );
 }
@@ -22,9 +22,10 @@ export function CoachSheet({ open, exerciseName, text, onClose }: { open: boolea
 /** Progress is paused on this exercise because of joint pain last time. */
 export function PainNotice({ onSwap, trainer = true }: { onSwap: () => void; trainer?: boolean }) {
   return (
-    <TrainerSays
+    <MyoCard
+      flat
       pose="concerned"
-      size={44}
+      size={40}
       avatar={trainer}
       className="mt-2"
       action={
@@ -33,17 +34,17 @@ export function PainNotice({ onSwap, trainer = true }: { onSwap: () => void; tra
         </Button>
       }
     >
-      <p>Paused here after joint pain last time. Swap it?</p>
-    </TrainerSays>
+      <p>Your joint grumbled last time, so I paused this one. Swap it?</p>
+    </MyoCard>
   );
 }
 
 /** First time with this lift: ask for a starting weight instead of guessing one. */
 export function FirstExposureNote({ min, max, targetRIR, trainer = true }: { min: number; max: number; targetRIR: number; trainer?: boolean }) {
   return (
-    <TrainerSays pose="thinking" size={44} avatar={trainer} className="mt-2">
+    <MyoCard flat pose="thinking" size={40} avatar={trainer} className="mt-2">
       <p>{firstExposurePrompt({ min, max }, targetRIR)}</p>
-    </TrainerSays>
+    </MyoCard>
   );
 }
 
@@ -75,7 +76,7 @@ function Chips<T extends number>({
             className={cn(
               "h-11 rounded-full text-sm font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
               on
-                ? "bg-accent text-background"
+                ? SELECTED_CHIP
                 : "bg-white/[0.06] text-text-muted pointer-fine:hover:text-foreground",
               !on && suggested === o.value && "ring-1 ring-inset ring-white/30 text-foreground"
             )}
@@ -119,7 +120,7 @@ export function RepsLeftQuestion({
   }
   return (
     <div className="mt-3 flex items-center gap-2">
-      <p className="shrink-0 text-sm text-foreground/80"><Term id="reps-left">Reps left</Term>?</p>
+      <p className="shrink-0 text-sm text-foreground/80">Reps left?</p>
       <div className="min-w-0 flex-1">
         <Chips label="Reps left on the last set" options={REPS_LEFT_OPTIONS} suggested={suggested} onPick={onPick} />
       </div>

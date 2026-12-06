@@ -5,9 +5,12 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { createMcpHandler } from "../src/lib/agents/http.ts";
 import { AgentError, type AgentRepository, type Identity, type Preview, type Snapshot } from "../src/lib/agents/types.ts";
 import { prepareChange } from "../src/lib/agents/domain.ts";
-import { scopes } from "../src/lib/agents/schema.ts";
+import { scopes, type Scope } from "../src/lib/agents/schema.ts";
 import { analytics, trainingHistory } from "../src/lib/agents/analytics.ts";
 import { progressFor } from "../src/lib/progress/engine.ts";
+import { effectiveLandmarks } from "../src/lib/training/landmarks.ts";
+import { getExerciseById } from "../src/lib/exercises.ts";
+import { planMarkdown, planSnapshot } from "../src/lib/plan-export.ts";
 import { applyPatch, completeSlot, completeThroughWeek, fixtureSnapshot, NOW } from "./fixtures.ts";
 
 const token = "header.payload.signature";
@@ -16,9 +19,10 @@ const GRANT_HASH = "grant-hash-from-resolver";
 const resolveGrant = async (userId: string, clientId: string) => (userId === "user-1" && clientId === "client-1" ? GRANT_HASH : null);
 const oauthOptions = { verifyToken, resolveGrant, resource: "https://myoquant.com/mcp", issuer: "https://example.supabase.co/auth/v1",
   resourceMetadataUrl: "https://myoquant.com/.well-known/oauth-protected-resource" };
-function backend(readOnly = false, initial: Snapshot = fixtureSnapshot()) {
+/** readOnly: true grants data:read only; a list grants exactly those scopes. */
+function backend(readOnly: boolean | Scope[] = false, initial: Snapshot = fixtureSnapshot()) {
   let state = structuredClone(initial), revoked = false, calls = 0;
-  const identity: Identity = { userId: "user-1", credentialId: "credential-1", scopes: readOnly ? ["data:read"] : [...scopes] };
+  const identity: Identity = { userId: "user-1", credentialId: "credential-1", scopes: Array.isArray(readOnly) ? readOnly : readOnly ? ["data:read"] : [...scopes] };
   const drafts = new Map<string, Preview>();
   const receipts = new Map<string, { previewId: string; revision: number }>();
   const check = () => { if (revoked) throw new AgentError("invalid_token", "Revoked."); };
@@ -39,7 +43,7 @@ function backend(readOnly = false, initial: Snapshot = fixtureSnapshot()) {
   };
   return { repo, read: () => state, revoke: () => { revoked = true; }, drift: () => { state.revision++; }, calls: () => calls };
 }
-async function connected(readOnly = false, initial?: Snapshot) {
+async function connected(readOnly: boolean | Scope[] = false, initial?: Snapshot) {
   const db = backend(readOnly, initial);
   const handler = createMcpHandler({ ...oauthOptions, now: () => NOW, repository: hash => {
     assert.equal(hash, GRANT_HASH); return db.repo;
@@ -313,4 +317,100 @@ test("get_progress returns the progress engine's output for the snapshot and wri
       assert.equal(JSON.stringify(db.read()), before, "no progress state is written");
     } finally { await client.close(); }
   }
+});
+
+test("plan menu actions: preview then apply under plans:write, refusals carry a stable code, other grants cannot use them", async () => {
+  const { client, db } = await connected();
+  try {
+    const preview = dataOf(await client.callTool({ name: "preview_change", arguments: { change: { action: "skip_week", mesocycleId: "meso-a" } } }));
+    assert.equal(preview.action, "skip_week");
+    assert.ok(Array.isArray(preview.diff) && preview.diff.length > 0);
+    assert.equal(preview.undoable, true);
+    await client.callTool({ name: "apply_change", arguments: { previewId: preview.id, idempotencyKey: "skip-week-0001", confirmed: true } });
+    assert.equal(db.read().mesocycles[0].skippedWorkouts?.length, 2);
+    const refused = await client.callTool({ name: "preview_change", arguments: { change: { action: "delete_plan", mesocycleId: "meso-other" } } });
+    assert.equal(refused.isError, true);
+    const ended = dataOf(await client.callTool({ name: "preview_change", arguments: { change: { action: "end_plan", mesocycleId: "meso-a" } } }));
+    await client.callTool({ name: "apply_change", arguments: { previewId: ended.id, idempotencyKey: "end-plan-0001", confirmed: true } });
+    const again = await client.callTool({ name: "preview_change", arguments: { change: { action: "end_plan", mesocycleId: "meso-a" } } });
+    assert.equal(again.isError, true);
+    assert.deepEqual(JSON.parse(String((again.content as { text: string }[])[0].text)).error.code, "plan_not_active");
+  } finally { await client.close(); }
+  const reader = await connected(true);
+  try {
+    assert.ok(!(await reader.client.listTools()).tools.some(t => t.name === "preview_change"), "a read-only grant cannot see write tools");
+  } finally { await reader.client.close(); }
+  const lifter = await connected(["data:read", "workouts:write"]);
+  try {
+    for (const change of [{ action: "skip_week", mesocycleId: "meso-a" }, { action: "duplicate_plan", mesocycleId: "meso-a", name: "Copy" }, { action: "end_plan", mesocycleId: "meso-a" }, { action: "rename_plan", mesocycleId: "meso-a", name: "X" }, { action: "delete_plan", mesocycleId: "meso-a" }]) {
+      const attempt = await lifter.client.callTool({ name: "preview_change", arguments: { change } });
+      assert.equal(attempt.isError, true);
+      assert.match(JSON.stringify(attempt.content), /insufficient_scope/);
+    }
+  } finally { await lifter.client.close(); }
+});
+
+test("settings parity (#72): set_workout_note needs workouts:write; update_settings makes a landmark automatic under settings:write", async () => {
+  const finished = fixtureSnapshot(); completeSlot(finished, 1);
+  const record = finished.mesocycles[0].completedWorkouts![0];
+  finished.history.push({ id: `workout-a-${record.completedAt}`, name: "Push", dayOfWeek: 1, completed: true, exercises: record.exercises, mesocycleId: "meso-a", completedAt: record.completedAt });
+  const note = { action: "set_workout_note", mesocycleId: "meso-a", completedAt: record.completedAt, notes: "Short on time." };
+  const lifter = await connected(["data:read", "workouts:write"], finished);
+  try {
+    const preview = dataOf(await lifter.client.callTool({ name: "preview_change", arguments: { change: note } }));
+    assert.equal(preview.action, "set_workout_note");
+    await lifter.client.callTool({ name: "apply_change", arguments: { previewId: preview.id, idempotencyKey: "workout-note-0001", confirmed: true } });
+    assert.equal(lifter.db.read().mesocycles[0].completedWorkouts![0].feedback?.notes, "Short on time.");
+    assert.equal(lifter.db.read().history[0].feedback?.notes, "Short on time.");
+    const open = await lifter.client.callTool({ name: "preview_change", arguments: { change: { ...note, completedAt: 1 } } });
+    assert.equal(JSON.parse(String((open.content as { text: string }[])[0].text)).error.code, "workout_not_finished");
+    const settings = await lifter.client.callTool({ name: "preview_change", arguments: { change: { action: "update_settings", settings: { volumeLandmarks: { Chest: "automatic" } } } } });
+    assert.match(JSON.stringify(settings.content), /insufficient_scope/);
+  } finally { await lifter.client.close(); }
+  const tuner = await connected(["data:read", "settings:write"], finished);
+  try {
+    const attempt = await tuner.client.callTool({ name: "preview_change", arguments: { change: note } });
+    assert.match(JSON.stringify(attempt.content), /insufficient_scope/);
+    const set = dataOf(await tuner.client.callTool({ name: "preview_change", arguments: { change: { action: "update_settings", settings: { volumeLandmarks: { Chest: { mv: 4, mev: 9, mav: 15, mrv: 21 } } } } } }));
+    await tuner.client.callTool({ name: "apply_change", arguments: { previewId: set.id, idempotencyKey: "landmark-0001", confirmed: true } });
+    const reset = dataOf(await tuner.client.callTool({ name: "preview_change", arguments: { change: { action: "update_settings", settings: { volumeLandmarks: { Chest: "automatic" } } } } }));
+    await tuner.client.callTool({ name: "apply_change", arguments: { previewId: reset.id, idempotencyKey: "landmark-0002", confirmed: true } });
+    const profile = dataOf(await tuner.client.callTool({ name: "get_profile", arguments: {} }));
+    assert.deepEqual(profile.effectiveVolumeLandmarks, effectiveLandmarks({ profile: fixtureSnapshot().profile!, mesocycles: finished.mesocycles }));
+  } finally { await tuner.client.close(); }
+});
+
+test("share links and export (#71): links via preview and apply under plans:write, listing and markdown under data:read", async () => {
+  const state = fixtureSnapshot();
+  state.shares = [{ slug: "OtherPlan001", mesocycleId: "meso-old", createdAt: NOW - 5000, revokedAt: null }];
+  const lifter = await connected(["data:read", "plans:write"], state);
+  try {
+    const markdown = dataOf(await lifter.client.callTool({ name: "export_plan", arguments: { mesocycleId: "meso-a" } }));
+    assert.equal(markdown.markdown, planMarkdown(planSnapshot(state.mesocycles[0], id => getExerciseById(id))), "the app's Copy as markdown");
+    assert.equal(markdown.fileName, "four-week-block.md");
+    const missing = await lifter.client.callTool({ name: "export_plan", arguments: { mesocycleId: "nope" } });
+    assert.match(JSON.stringify(missing.content), /not_found/);
+
+    const preview = dataOf(await lifter.client.callTool({ name: "preview_change", arguments: { change: { action: "create_share_link", mesocycleId: "meso-a" } } }));
+    assert.equal(preview.action, "create_share_link");
+    await lifter.client.callTool({ name: "apply_change", arguments: { previewId: preview.id, idempotencyKey: "share-link-0001", confirmed: true } });
+    const listed = dataOf(await lifter.client.callTool({ name: "list_share_links", arguments: { mesocycleId: "meso-a" } }));
+    const items = listed.items as { slug: string; url: string; live: boolean; planName: string | null }[];
+    assert.equal(items.length, 1, "filtered to the plan");
+    assert.equal(items[0].url, `https://myoquant.com/p?s=${items[0].slug}`, "the MCP resource's origin serves the share page");
+    assert.deepEqual([items[0].live, items[0].planName], [true, "Four-week block"]);
+    assert.equal((dataOf(await lifter.client.callTool({ name: "list_share_links", arguments: {} })).items as unknown[]).length, 2);
+
+    const revoke = dataOf(await lifter.client.callTool({ name: "preview_change", arguments: { change: { action: "revoke_share_link", slug: items[0].slug } } }));
+    assert.equal(revoke.undoable, true, "undo brings the link back");
+    await lifter.client.callTool({ name: "apply_change", arguments: { previewId: revoke.id, idempotencyKey: "share-link-0002", confirmed: true } });
+    const after = dataOf(await lifter.client.callTool({ name: "list_share_links", arguments: { mesocycleId: "meso-a" } }));
+    assert.equal((after.items as { live: boolean }[])[0].live, false);
+  } finally { await lifter.client.close(); }
+  const reader = await connected(["data:read", "workouts:write"]);
+  try {
+    assert.ok(dataOf(await reader.client.callTool({ name: "export_plan", arguments: { mesocycleId: "meso-a" } })).markdown);
+    const attempt = await reader.client.callTool({ name: "preview_change", arguments: { change: { action: "create_share_link", mesocycleId: "meso-a" } } });
+    assert.match(JSON.stringify(attempt.content), /insufficient_scope/);
+  } finally { await reader.client.close(); }
 });

@@ -9,9 +9,9 @@ import { calendarWeek } from "../home-summary.ts";
 import { workoutsForWeek } from "../training/weeks.ts";
 import { estimate1RM, isLoggedSet } from "../training/metrics.ts";
 import { blockFinished, lessonsDueFor, weekFinished, type ConceptId } from "./curriculum.ts";
+import { finishedLessons } from "./learn.ts";
 import { ALL_MUSCLE_GROUPS } from "../training/types.ts";
 import { BADGES, badgesFor, COMEBACK_DAYS, type BadgeId, type BadgeProgress } from "./badges.ts";
-import { unlocksFor, type UnlockProgress } from "./unlocks.ts";
 
 /** Every XP number and the level curve. Change progress tuning here and nowhere else. */
 export const XP_TABLE = {
@@ -27,11 +27,20 @@ export const XP_TABLE = {
   finishedDeload: 100,
   /** Every Session of a Mesocycle done. */
   finishedMesocycle: 250,
+  /** A finished learning-path lesson (learn.ts), once per lesson. Small, so reading never outpaces training. */
+  lesson: 20,
   /** XP from level 1 to level 2. */
   levelBase: 300,
   /** Each later level needs this much more than the one before. */
   levelStep: 100,
 } as const;
+
+/**
+ * What one day of the streak was: `trained`, `rest` (nothing planned for it, or before the streak), `missed` (a
+ * planned training day that was not trained and broke the streak), `passed` (missed, but a pass covered it),
+ * `planned` (today or later, still needed to finish the week's Sessions).
+ */
+export type DayState = "trained" | "rest" | "missed" | "passed" | "planned";
 
 export interface WeekDot {
   /** Local midnight that starts the day. */
@@ -39,27 +48,31 @@ export interface WeekDot {
   /** A Session was finished that day. */
   trained: boolean;
   isToday: boolean;
+  state: DayState;
 }
 
 /** What XP was earned for. */
-export type XpSource = "session" | "hardSet" | "personalBest" | "perfectWeek" | "finishedDeload" | "finishedMesocycle";
+export type XpSource = "session" | "hardSet" | "personalBest" | "perfectWeek" | "finishedDeload" | "finishedMesocycle" | "lesson";
 
 export interface Level { total: number; level: number; intoLevel: number; toNextLevel: number }
 
 /**
- * How one calendar week went: `perfect` (planned Sessions done), `passed` (missed, a pass covered it), `missed`
- * (no pass, the streak restarted), `open` (this week, not counting yet). `earnedPass` marks the week whose
- * completion granted a pass (none at the cap).
+ * How one calendar week went: `perfect` (planned Sessions done), `passed` (short, a pass covered the missed days),
+ * `missed` (short, the streak broke), `open` (this week, not done yet). `earnedPass` marks a week in which the streak
+ * earned a pass (none at the cap).
  */
 export interface StreakWeek { start: number; status: "perfect" | "passed" | "missed" | "open"; earnedPass: boolean }
 
 export interface Progress {
   streak: {
+    /** Days in the current streak, today included once trained. `longest` is the best ever, in days. */
     current: number; longest: number; weekDots: WeekDot[]; passes: number;
     /** Every calendar week from the first Session to this one, oldest first. Empty before any Session. */
     weeks: StreakWeek[];
-    /** Perfect weeks since the last pass was earned, out of `PASS_RULE.perfectWeeks`. */
+    /** Streak days since the last pass was earned, out of `PASS_RULE.days`. */
     towardPass: number;
+    /** Local midnight of the latest day trained, or null before any Session. */
+    lastTrained: number | null;
   };
   /** `bySource` splits `total`, so a delta can say what one Session earned. */
   xp: Level & { bySource: Record<XpSource, number> };
@@ -69,25 +82,27 @@ export interface Progress {
   badges: BadgeProgress[];
   /** Personal records tiles. Longest streak and total XP live in `streak` and `xp`. */
   records: { heaviestLift: { exerciseId: string; weight: number; reps: number } | null };
-  /** Cosmetic unlocks opened by the level, and the next one with progress toward it. */
-  unlocks: UnlockProgress;
 }
 
-export function progressFor(snapshot: Snapshot, now: number): Progress {
+/**
+ * `learned` is progressSeen.learned (finished path lessons); each real lesson earns XP_TABLE.lesson once. It is not in
+ * the Snapshot, so callers without it (the AI connector) simply leave lesson XP out.
+ */
+export function progressFor(snapshot: Snapshot, now: number, learned: readonly string[] = []): Progress {
   const list = sessions(snapshot.mesocycles, now);
   const catalog = new Map([...EXERCISE_DATABASE, ...snapshot.preferences.customExercises].map(e => [e.id, e]));
   const availableDays = snapshot.profile?.availableDays ?? 1;
   const facts = (upTo: SessionFact[], at: number) => factsFor(upTo, at, availableDays, snapshot.mesocycles, id => catalog.get(id));
   const { streak, bySource, badgeValues } = facts(list, now);
+  bySource.lesson = finishedLessons(learned).length * XP_TABLE.lesson;
   const xp = { ...levelFor(sum(bySource)), bySource };
   return {
-    streak: { current: streak.current, longest: streak.longest, weekDots: weekDots(now, list.map(s => s.at)), passes: streak.passes,
-      weeks: streak.weeks, towardPass: streak.towardPass },
+    streak: { current: streak.current, longest: streak.longest, weekDots: streak.weekDots, passes: streak.passes,
+      weeks: streak.weeks, towardPass: streak.towardPass, lastTrained: list.length > 0 ? dayStart(list[list.length - 1].at) : null },
     xp,
     lessonsDue: lessonsDueFor(snapshot, list),
     badges: withEarnedAt(badgesFor(badgeValues), list, facts),
     records: { heaviestLift: heaviestLift(list) },
-    unlocks: unlocksFor(xp),
   };
 }
 
@@ -174,8 +189,6 @@ export interface ProgressDelta {
   streak: { from: number; to: number; extended: boolean; passesEarned: number };
   /** Badges that reached a new tier, in catalog order, each at its highest new tier. */
   badges: { id: BadgeId; tier: number }[];
-  /** Unlock ids the change opened, in level order. */
-  unlocks: string[];
 }
 
 export function progressDelta(before: Progress, after: Progress): ProgressDelta {
@@ -187,7 +200,6 @@ export function progressDelta(before: Progress, after: Progress): ProgressDelta 
     streak: { from: before.streak.current, to: after.streak.current, extended: after.streak.current > before.streak.current,
       passesEarned: Math.max(0, after.streak.passes - before.streak.passes) },
     badges: after.badges.filter(b => b.tier > (before.badges.find(x => x.id === b.id)?.tier ?? 0)).map(b => ({ id: b.id, tier: b.tier })),
-    unlocks: after.unlocks.earned.filter(id => !before.unlocks.earned.includes(id)),
   };
 }
 
@@ -206,7 +218,7 @@ function plannedSets(meso: Mesocycle, week: number, muscle: MuscleGroup, lookup:
 }
 
 function xpFor(list: SessionFact[], lookup: (id: string) => Exercise | undefined): Record<XpSource, number> {
-  const xp: Record<XpSource, number> = { session: 0, hardSet: 0, personalBest: 0, perfectWeek: 0, finishedDeload: 0, finishedMesocycle: 0 };
+  const xp: Record<XpSource, number> = { session: 0, hardSet: 0, personalBest: 0, perfectWeek: 0, finishedDeload: 0, finishedMesocycle: 0, lesson: 0 };
   const hardSets = new Map<string, number>(); // per block week and muscle
   const best = new Map<string, number>(); // best estimated max per Exercise so far
   for (const s of list) {
@@ -266,48 +278,107 @@ function weekTarget(inWeek: SessionFact[], fallback: number): number {
   return (last ? workoutsForWeek(last.meso, last.week).length : 0) || Math.max(1, fallback);
 }
 
-/** Perfect weeks that earn one pass, and the most passes a lifter can hold. */
-export const PASS_RULE = { perfectWeeks: 4, max: 2 } as const;
+/** Streak days that earn one pass, and the most passes a lifter can hold. */
+export const PASS_RULE = { days: 7, max: 2 } as const;
 
-interface StreakFacts { current: number; longest: number; passes: number; perfectWeeks: number; weeks: StreakWeek[]; towardPass: number }
+interface StreakFacts {
+  current: number; longest: number; passes: number; perfectWeeks: number; weeks: StreakWeek[]; towardPass: number; weekDots: WeekDot[];
+}
 
 /**
- * Weekly streak over calendar weeks (Monday to Sunday). A finished week counts when its planned Sessions were
- * done. A missed week spends a pass when one is held (the streak holds but does not grow), else resets it.
- * The in-progress week adds once it counts and never breaks the streak while it is still open.
+ * Day streak over calendar days. Plans set Sessions per week, not weekdays, so a day is a planned training day only
+ * when it is needed: once the days left in the week (Monday to Sunday) are fewer than the Sessions still to do, each
+ * day that passes untrained is a missed planned day. Every other untrained day is a rest day.
+ *
+ * - A trained day and a rest day both keep the streak alive and add a day; rest days never start a streak.
+ * - A missed planned day spends a pass when one is held (the streak holds but does not grow), else breaks it.
+ * - Every `PASS_RULE.days` streak days earn a pass, up to `PASS_RULE.max`.
+ * - Today adds once trained and never breaks anything while it is still open.
+ * - The week of the first Session only asks for as many Sessions as days were left in it (for the streak; a perfect
+ *   week always needs every planned Session).
  */
 function streakFor(list: SessionFact[], now: number, availableDays: number): StreakFacts {
-  if (list.length === 0) return { current: 0, longest: 0, passes: 0, perfectWeeks: 0, weeks: [], towardPass: 0 };
-  const thisWeek = calendarWeek(now).start;
+  const today = dayStart(now), thisWeek = calendarWeek(now).start;
+  const perDay = new Map<number, number>();
+  for (const s of list) perDay.set(dayStart(s.at), (perDay.get(dayStart(s.at)) ?? 0) + 1);
+  const first = list.length > 0 ? dayStart(list[0].at) : today;
   let run = 0, longest = 0, passes = 0, towardPass = 0, perfectWeeks = 0;
   const weeks: StreakWeek[] = [];
-  const counts = (start: number) => {
-    const inWeek = list.filter(s => calendarWeek(s.at).start === start);
-    return inWeek.length > 0 && inWeek.length >= weekTarget(inWeek, availableDays);
+  let weekDots: WeekDot[] = [];
+  const grow = (): boolean => {
+    run++;
+    if (++towardPass < PASS_RULE.days) return false;
+    towardPass = 0;
+    if (passes >= PASS_RULE.max) return false;
+    passes++;
+    return true;
   };
-  for (let week = calendarWeek(list[0].at).start; week < thisWeek; week = addDays(week, 7)) {
-    if (counts(week)) {
-      run++; perfectWeeks++;
-      // Every PASS_RULE.perfectWeeks perfect weeks grant a pass, unless the lifter already holds the most.
-      let earnedPass = false;
-      if (++towardPass === PASS_RULE.perfectWeeks) {
-        towardPass = 0;
-        if (passes < PASS_RULE.max) { passes++; earnedPass = true; }
+  for (let week = calendarWeek(first).start; week <= thisWeek; week = addDays(week, 7)) {
+    const inWeek = list.filter(s => calendarWeek(s.at).start === week);
+    const firstIndex = week === calendarWeek(first).start ? dayIndex(first, week) : 0;
+    const planned = weekTarget(inWeek, availableDays);
+    // The first week only asks for the days left in it, so a late start never counts as missed days; a perfect week
+    // still means every planned Session.
+    const target = Math.min(planned, 7 - firstIndex);
+    const perfect = inWeek.length > 0 && inWeek.length >= planned;
+    if (perfect) perfectWeeks++;
+    let done = 0, owed = 0, broke = false, covered = false, earnedPass = false;
+    const days: DayState[] = [];
+    for (let i = 0; i < 7; i++) {
+      const day = addDays(week, i);
+      const trained = perDay.get(day) ?? 0;
+      if (list.length === 0 || day < first || day > today || (day === today && trained === 0)) {
+        days.push("rest");
+        continue;
       }
-      weeks.push({ start: week, status: "perfect", earnedPass });
-    } else if (passes > 0) {
-      passes--;
-      weeks.push({ start: week, status: "passed", earnedPass: false });
-    } else {
-      run = 0; towardPass = 0;
-      weeks.push({ start: week, status: "missed", earnedPass: false });
+      done += trained;
+      // Sessions this week can no longer fit in the days left after this one.
+      const deficit = Math.max(0, target - done - (6 - i));
+      const missed = deficit - owed;
+      owed = deficit;
+      if (trained > 0) { earnedPass = grow() || earnedPass; days.push("trained"); }
+      else if (missed > 0) {
+        let state: DayState = "passed";
+        for (let k = 0; k < missed; k++) {
+          if (passes > 0) { passes--; covered = true; }
+          else { run = 0; towardPass = 0; broke = true; state = "missed"; }
+        }
+        days.push(state);
+      } else {
+        if (run > 0) earnedPass = grow() || earnedPass;
+        days.push("rest");
+      }
+      longest = Math.max(longest, run);
     }
-    longest = Math.max(longest, run);
+    if (week === thisWeek) {
+      // Today and later: the next untrained days still needed for this week's Sessions are planned.
+      let still = Math.max(0, target - done);
+      weekDots = days.map((state, i) => {
+        const date = addDays(week, i);
+        const trained = (perDay.get(date) ?? 0) > 0;
+        if (date >= today && !trained && still > 0) { still--; state = "planned"; }
+        return { date, trained, isToday: date === today, state };
+      });
+    }
+    if (list.length === 0) break;
+    const status: StreakWeek["status"] = perfect ? "perfect" : week === thisWeek ? "open" : broke ? "missed" : covered ? "passed" : "missed";
+    weeks.push({ start: week, status, earnedPass });
   }
-  const thisCounts = counts(thisWeek);
-  if (thisCounts) { run++; perfectWeeks++; }
-  weeks.push({ start: thisWeek, status: thisCounts ? "perfect" : "open", earnedPass: false });
-  return { current: run, longest: Math.max(longest, run), passes, perfectWeeks, weeks, towardPass };
+  return { current: run, longest, passes, perfectWeeks, weeks, towardPass, weekDots };
+}
+
+/** Local midnight that starts the day of `t`. */
+function dayStart(t: number): number {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/** Days from the week's Monday to `day`, 0 to 6 (counted by date, so clock changes never skew it). */
+function dayIndex(day: number, week: number): number {
+  let i = 0;
+  while (i < 6 && addDays(week, i + 1) <= day) i++;
+  return i;
 }
 
 /** XP needed to go from `level` to `level + 1`. */
@@ -333,13 +404,4 @@ function addDays(t: number, days: number): number {
   const d = new Date(t);
   d.setDate(d.getDate() + days);
   return d.getTime();
-}
-
-function weekDots(now: number, trainedAt: number[]): WeekDot[] {
-  const { start } = calendarWeek(now);
-  const today = new Date(now).toDateString();
-  return Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(start, i), next = addDays(start, i + 1);
-    return { date, trained: trainedAt.some(t => t >= date && t < next), isToday: new Date(date).toDateString() === today };
-  });
 }

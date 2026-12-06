@@ -1,311 +1,333 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
-import { Target, CheckCircle, Check, ChevronRight, ChevronLeft, Dumbbell } from "lucide-react";
-import { useAppStore, type TrainingAge, type Goal, type UserProfile, type WeightUnit } from "@/lib/store";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { barFill } from "@/lib/motion";
+import { Check, ChevronLeft } from "lucide-react";
+import { useAppStore, type Goal, type TrainingAge, type UserProfile, type WeightUnit } from "@/lib/store";
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 import { useAuth } from "@/lib/auth";
 import { VOLUME_DEFAULTS } from "@/lib/volume-defaults";
-import { spring, slideVariants, slideTransition } from "@/lib/motion";
-import { Button, IconButton } from "@/components/ui";
-import { TrainerSays } from "@/components/trainer/trainer";
+import { cn } from "@/lib/utils";
+import type { IconName } from "@/lib/progress/icons";
+import { onboardingLines as lines, type MyoPose } from "@/lib/progress/myo-voice";
+import { Button } from "@/components/ui";
+import { Myo } from "@/components/myo/myo";
+import { EmberIcon } from "@/components/rewards/ember-icon";
 
-const TRAINING_AGES: { value: TrainingAge; label: string; desc: string }[] = [
-  { value: "beginner", label: "Beginner", desc: "< 1 year training" },
-  { value: "intermediate", label: "Intermediate", desc: "1-3 years training" },
-  { value: "advanced", label: "Advanced", desc: "3+ years training" },
+type Diet = UserProfile["dietPhase"];
+type Option<T> = { value: T; label: string; icon: IconName };
+
+const EXPERIENCE: Option<TrainingAge>[] = [
+  { value: "beginner", label: "Under a year", icon: "learn" },
+  { value: "intermediate", label: "1 to 3 years", icon: "progress" },
+  { value: "advanced", label: "3 years or more", icon: "level" },
+];
+const GOALS: Option<Goal>[] = [
+  { value: "hypertrophy", label: "Build muscle", icon: "grow" },
+  { value: "strength", label: "Get stronger", icon: "workout" },
+  { value: "maintenance", label: "Keep what I have", icon: "keep" },
+];
+const DIET: Option<Diet>[] = [
+  { value: "hypocaloric", label: "Cutting", icon: "deload" },
+  { value: "maintenance", label: "Maintaining", icon: "sweet-spot" },
+  { value: "hypercaloric", label: "Gaining", icon: "grow" },
+];
+const DAYS = [2, 3, 4, 5, 6];
+const UNITS: { value: WeightUnit; short: string; label: string }[] = [
+  { value: "kg", short: "kg", label: "Kilograms" },
+  { value: "lbs", short: "lb", label: "Pounds" },
 ];
 
-const GOALS: { value: Goal; label: string; desc: string }[] = [
-  { value: "hypertrophy", label: "Hypertrophy", desc: "Maximize muscle growth" },
-  { value: "strength", label: "Strength", desc: "Build max strength" },
-  { value: "maintenance", label: "Maintenance", desc: "Maintain current physique" },
-];
+/** Question screens in order, then the payoff. Ember asks with one pose and reacts with another once answered. */
+const STEPS = ["name", "experience", "goal", "eating", "days", "units", "done"] as const;
+type Step = (typeof STEPS)[number];
+const POSE: Record<Exclude<Step, "done">, { ask: MyoPose; answered: MyoPose }> = {
+  name: { ask: "cheering", answered: "proud" },
+  experience: { ask: "thinking", answered: "proud" },
+  goal: { ask: "idle", answered: "cheering" },
+  eating: { ask: "thinking", answered: "proud" },
+  days: { ask: "idle", answered: "cheering" },
+  units: { ask: "thinking", answered: "proud" },
+};
+const QUESTIONS = STEPS.length - 1;
 
-const UNITS: { value: WeightUnit; label: string; desc: string }[] = [
-  { value: "kg", label: "Kilograms", desc: "kg" },
-  { value: "lbs", label: "Pounds", desc: "lbs" },
-];
+const EASE = [0.22, 1, 0.36, 1] as const;
+/** Calm spring: settles without a visible bounce. */
+const SLIDE = { type: "spring" as const, stiffness: 380, damping: 36, mass: 0.9 };
 
-export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
+/**
+ * First run, Duolingo-style: one question per screen under a thin ember progress bar, Ember asking each one, big glass
+ * tiles, a sticky Continue, and a short payoff that leads into building the first plan. Skip stays possible (quietly)
+ * and keeps whatever was answered. `preview` (dev only) walks the flow without saving anything.
+ */
+export function ProfileSetup({ onComplete, preview = false }: { onComplete: () => void; preview?: boolean }) {
   const router = useRouter();
   const { user } = useAuth();
   const setProfile = useAppStore((s) => s.setProfile);
   const setOnboardingComplete = useAppStore((s) => s.setOnboardingComplete);
+  const reduce = useReducedMotion();
 
-  const [step, setStep] = useState(0);
+  const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
-  // Prefill the name captured at sign-up (stored in Supabase auth metadata) so
-  // the user doesn't have to type it a second time.
+  // Prefill the name captured at sign-up (Supabase auth metadata) so it is not typed twice.
   const [name, setName] = useState<string>(() => {
     const metaName = user?.user_metadata?.name;
     return typeof metaName === "string" ? metaName : "";
   });
-  const [trainingAge, setTrainingAge] = useState<TrainingAge>("intermediate");
-  const [goal, setGoal] = useState<Goal>("hypertrophy");
+  const [trainingAge, setTrainingAge] = useState<TrainingAge | null>(null);
+  const [goal, setGoal] = useState<Goal | null>(null);
+  const [diet, setDiet] = useState<Diet | null>(null);
+  const [days, setDays] = useState<number | null>(null);
   const [unit, setUnit] = useState<WeightUnit>(DEFAULT_WEIGHT_UNIT);
 
-  function next() {
-    setDirection(1);
-    setStep((s) => Math.min(s + 1, 2));
-  }
+  const step = STEPS[index];
+  const answered: Record<Step, boolean> = {
+    name: name.trim().length > 0, experience: trainingAge !== null, goal: goal !== null, eating: diet !== null,
+    days: days !== null, units: true, done: true,
+  };
 
-  function prev() {
-    setDirection(-1);
-    setStep((s) => Math.max(s - 1, 0));
-  }
+  const go = (delta: number) => {
+    setDirection(delta);
+    setIndex((i) => Math.min(Math.max(i + delta, 0), STEPS.length - 1));
+  };
+  const next = () => { if (answered[step]) go(1); };
 
-  function saveProfile() {
-    const profile: UserProfile = {
+  /** Saves what was answered; anything skipped falls back to the old defaults. */
+  function save() {
+    if (preview) return;
+    const age = trainingAge ?? "intermediate";
+    setProfile({
       name: name.trim(),
-      trainingAge,
-      goal,
-      availableDays: 4,
-      dietPhase: "maintenance",
+      trainingAge: age,
+      goal: goal ?? "hypertrophy",
+      availableDays: days ?? 4,
+      dietPhase: diet ?? "maintenance",
       weightUnit: unit,
-      volumeLandmarks: VOLUME_DEFAULTS[trainingAge],
-    };
-    setProfile(profile);
+      volumeLandmarks: VOLUME_DEFAULTS[age],
+    });
     setOnboardingComplete(true);
-  }
-
-  function handleCreateMeso() {
-    saveProfile();
-    router.push("/mesocycle");
-  }
-
-  function handleExplore() {
-    saveProfile();
-    onComplete();
   }
 
   function skip() {
-    const profile: UserProfile = {
-      name: "",
-      trainingAge: "intermediate",
-      goal: "hypertrophy",
-      availableDays: 4,
-      dietPhase: "maintenance",
-      weightUnit: DEFAULT_WEIGHT_UNIT,
-      volumeLandmarks: VOLUME_DEFAULTS["intermediate"],
-    };
-    setProfile(profile);
-    setOnboardingComplete(true);
+    save();
     onComplete();
   }
 
+  function finish() {
+    save();
+    if (preview) { onComplete(); return; }
+    router.push("/mesocycle");
+    onComplete();
+  }
+
+  const progress = Math.min(index, QUESTIONS) / QUESTIONS;
+  const pose = step === "done" ? "cheering" : answered[step] && step !== "units" ? POSE[step].answered : POSE[step].ask;
+
   return (
-    <div className="fixed inset-0 z-[var(--z-overlay)] bg-background flex flex-col">
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),24px)] pb-4">
-        <h1 className="text-xl font-bold">Set up your profile</h1>
-        <button
-          onClick={skip}
-          className="text-sm text-text-muted hover:text-foreground min-h-[44px] min-w-[44px] flex items-center justify-center"
-        >
-          Skip
-        </button>
-      </div>
-
-      {/* Step indicators */}
-      <div className="flex gap-2 px-4 mb-6">
-        {[0, 1, 2].map((i) => (
-          <div
-            key={i}
-            className="h-1 flex-1 rounded-full overflow-hidden bg-border"
-          >
-            <motion.div
-              className="h-full rounded-full bg-accent"
-              initial={{ width: i <= step ? "100%" : "0%" }}
-              animate={{ width: i <= step ? "100%" : "0%" }}
-              transition={spring.smooth}
-            />
-          </div>
-        ))}
-      </div>
-
-      {/* Steps */}
-      <div className="flex-1 overflow-y-auto overscroll-contain relative px-4 pb-4">
-        <AnimatePresence mode="wait" custom={direction}>
-          {step === 0 && (
-            <motion.div
-              key="step0"
-              custom={direction}
-              variants={slideVariants}
-              initial="enter"
-              animate="center"
-              exit="exit"
-              transition={slideTransition}
-              className="w-full"
-            >
-              <TrainerSays pose="cheering" size={64} className="mb-5">
-                <p>Hi, I&apos;m Myo, your trainer. A few quick questions and your first plan is ready.</p>
-              </TrainerSays>
-              <h2 className="text-2xl font-bold mb-2">About you</h2>
-              <p className="text-sm text-text-muted mb-6">
-                Tell us about your training experience so we can personalize your volume recommendations.
-              </p>
-
-              <label htmlFor="profile-name" className="block text-sm font-medium mb-2">Name</label>
-              <input
-                id="profile-name"
-                maxLength={60}
-                type="text"
-                autoComplete="name"
-                enterKeyHint="next"
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); next(); } }}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your name"
-                className="w-full h-12 rounded-sm bg-surface border border-border px-4 text-foreground placeholder:text-text-muted mb-6 focus:border-accent-text"
-              />
-
-              <div className="block text-sm font-medium mb-3" id="training-age-label">Training experience</div>
-              <div role="radiogroup" aria-labelledby="training-age-label" className="space-y-2">
-                {TRAINING_AGES.map((ta) => {
-                  const selected = trainingAge === ta.value;
-                  return (
-                    <button
-                      key={ta.value}
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => setTrainingAge(ta.value)}
-                      className={`flex w-full min-h-[56px] items-center justify-between gap-3 rounded-sm px-4 py-3 text-left transition-colors ${
-                        selected
-                          ? "bg-accent/15 border-2 border-accent"
-                          : "bg-surface border-2 border-transparent ring-1 ring-inset ring-border"
-                      }`}
-                    >
-                      <span>
-                        <span className="block font-medium text-sm">{ta.label}</span>
-                        <span className="block text-xs text-text-muted">{ta.desc}</span>
-                      </span>
-                      {selected && <Check size={18} aria-hidden="true" className="shrink-0 text-accent-text" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </motion.div>
+    <div role="dialog" aria-modal="true" aria-label="Set up your profile"
+      className="fixed inset-0 z-[var(--z-overlay)] flex flex-col bg-background pt-[max(env(safe-area-inset-top),8px)]">
+      <header className="mx-auto flex w-full max-w-[640px] items-center gap-2 px-2">
+        <span className="flex w-11 shrink-0 justify-center">
+          {index > 0 && (
+            <button type="button" onClick={() => go(-1)} aria-label="Back"
+              className="flex h-11 w-11 items-center justify-center text-text-muted pointer-fine:hover:text-foreground">
+              <ChevronLeft size={24} aria-hidden="true" />
+            </button>
           )}
-
-          {step === 1 && (
-            <motion.div
-              key="step1"
-              custom={direction}
-              variants={slideVariants}
-              initial="enter"
-              animate="center"
-              exit="exit"
-              transition={slideTransition}
-              className="w-full"
-            >
-              <div aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-sm bg-accent/10 mb-4">
-                <Target size={28} className="text-accent-text" />
-              </div>
-              <h2 className="text-2xl font-bold mb-2">Your goals</h2>
-              <p className="text-sm text-text-muted mb-6">
-                What are you training for? This helps us tailor your experience.
-              </p>
-
-              <div className="block text-sm font-medium mb-3" id="goal-label">Training goal</div>
-              <div role="radiogroup" aria-labelledby="goal-label" className="space-y-2 mb-6">
-                {GOALS.map((g) => {
-                  const selected = goal === g.value;
-                  return (
-                    <button
-                      key={g.value}
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => setGoal(g.value)}
-                      className={`flex w-full min-h-[56px] items-center justify-between gap-3 rounded-sm px-4 py-3 text-left transition-colors ${
-                        selected
-                          ? "bg-accent/15 border-2 border-accent"
-                          : "bg-surface border-2 border-transparent ring-1 ring-inset ring-border"
-                      }`}
-                    >
-                      <span>
-                        <span className="block font-medium text-sm">{g.label}</span>
-                        <span className="block text-xs text-text-muted">{g.desc}</span>
-                      </span>
-                      {selected && <Check size={18} aria-hidden="true" className="shrink-0 text-accent-text" />}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="block text-sm font-medium mb-3" id="unit-label">Weight unit</div>
-              <div role="radiogroup" aria-labelledby="unit-label" className="grid grid-cols-2 gap-2">
-                {UNITS.map((u) => {
-                  const selected = unit === u.value;
-                  return (
-                    <button
-                      key={u.value}
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => setUnit(u.value)}
-                      className={`flex min-h-[56px] items-center justify-between gap-3 rounded-sm px-4 py-3 text-left transition-colors ${
-                        selected ? "bg-accent/15 border-2 border-accent" : "bg-surface border-2 border-transparent ring-1 ring-inset ring-border"
-                      }`}
-                    >
-                      <span className="block font-medium text-sm">{u.label}</span>
-                      {selected && <Check size={18} aria-hidden="true" className="shrink-0 text-accent-text" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </motion.div>
+        </span>
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/[0.08]" role="progressbar" aria-label="Setup progress"
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+          <motion.div className="h-full w-full rounded-full bg-gradient-to-r from-ember-deep to-ember shadow-[0_0_10px_var(--color-ember-glow)]"
+            initial={false} animate={barFill(Math.max(0.04, progress))}
+            transition={reduce ? { duration: 0 } : { duration: 0.45, ease: EASE }} />
+        </div>
+        <span className="flex w-11 shrink-0 justify-center">
+          {step !== "done" && (
+            <button type="button" onClick={skip}
+              className="flex h-11 min-w-11 items-center justify-center text-sm text-text-muted/70 pointer-fine:hover:text-foreground">
+              Skip
+            </button>
           )}
+        </span>
+      </header>
 
-          {step === 2 && (
-            <motion.div
-              key="step2"
-              custom={direction}
-              variants={slideVariants}
-              initial="enter"
-              animate="center"
-              exit="exit"
-              transition={slideTransition}
-              className="w-full"
-            >
-              <div aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-sm bg-accent/10 mb-4">
-                <CheckCircle size={28} className="text-accent-text" />
-              </div>
-              <h2 className="text-2xl font-bold mb-2">Profile ready</h2>
-              <p className="text-sm text-text-muted mb-8">
-                Your volume landmarks are configured{name.trim() ? `, ${name.trim()}` : ""}. Create your first mesocycle to start training, or explore the app first.
-              </p>
-
-              <div className="space-y-3">
-                <Button size="lg" block onClick={handleCreateMeso}>
-                  <Dumbbell size={20} />
-                  Create your first mesocycle
-                </Button>
-
-                <Button size="lg" block variant="secondary" onClick={handleExplore}>
-                  Explore the app
-                </Button>
-              </div>
-            </motion.div>
-          )}
+      <main className="relative flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+        <AnimatePresence mode="wait" initial={false} custom={direction}>
+          <motion.div key={step} custom={direction}
+            className="mx-auto flex min-h-full w-full max-w-[640px] flex-col px-5 pb-6 pt-6"
+            variants={{
+              enter: (d: number) => (reduce ? { opacity: 0 } : { opacity: 0, x: d * 56 }),
+              center: { opacity: 1, x: 0 },
+              exit: (d: number) => (reduce ? { opacity: 0 } : { opacity: 0, x: d * -56 }),
+            }}
+            initial="enter" animate="center" exit="exit"
+            transition={reduce ? { duration: 0.12 } : { x: SLIDE, opacity: { duration: 0.18 } }}>
+            {step === "done" ? (
+              <Payoff name={name.trim()} />
+            ) : (
+              <>
+                <Ask pose={pose}>{lines[step]}</Ask>
+                <div className="mt-7">
+                  {step === "name" && (
+                    <>
+                      <label htmlFor="profile-name" className="sr-only">Your name</label>
+                      <div className="card px-4">
+                        <input id="profile-name" maxLength={60} type="text" autoComplete="given-name" enterKeyHint="next"
+                          value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name"
+                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); next(); } }}
+                          className="h-14 w-full bg-transparent text-lg text-foreground outline-none placeholder:text-text-muted" />
+                      </div>
+                      <p className="mt-3 text-sm text-text-muted">{lines.reassure}</p>
+                    </>
+                  )}
+                  {step === "experience" && <Tiles label={lines.experience} options={EXPERIENCE} value={trainingAge} onPick={setTrainingAge} />}
+                  {step === "goal" && <GoalStep value={goal} onChange={setGoal} />}
+                  {step === "eating" && <Tiles label={lines.eating} options={DIET} value={diet} onPick={setDiet} />}
+                  {step === "days" && <DayTiles value={days} onPick={setDays} />}
+                  {step === "units" && <UnitTiles value={unit} onPick={setUnit} />}
+                </div>
+              </>
+            )}
+          </motion.div>
         </AnimatePresence>
-      </div>
+      </main>
 
-      {/* Navigation */}
-      <div className="px-4 pt-2 pb-[max(env(safe-area-inset-bottom),24px)] flex gap-3">
-        {step > 0 && (
-          <IconButton label="Back" onClick={prev} className="h-12 w-12">
-            <ChevronLeft size={20} />
-          </IconButton>
-        )}
-        {step < 2 && (
-          <Button block className="flex-1" onClick={next}>
-            Continue
-            <ChevronRight size={18} />
-          </Button>
-        )}
+      <footer className="border-t border-white/[0.06] bg-background pb-[max(env(safe-area-inset-bottom),16px)]">
+        <div className="mx-auto w-full max-w-[640px] px-5 pt-4">
+          {step === "done" ? (
+            <Button block size="lg" onClick={finish}>Build my first plan</Button>
+          ) : (
+            <Button block size="lg" disabled={!answered[step]} onClick={next} className="disabled:opacity-40">Continue</Button>
+          )}
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+/** Ember beside the question. The question is the screen's headline; his pose is the reaction. */
+function Ask({ pose, children }: { pose: MyoPose; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-4">
+      <Myo pose={pose} size={72} className="shrink-0" />
+      <h2 className="min-w-0 flex-1 text-2xl font-semibold leading-tight tracking-[-0.02em]">{children}</h2>
+    </div>
+  );
+}
+
+/** Ember ring and tint over a selected glass tile (overlaid, since `.card` sets its own border). */
+function Selected({ on }: { on: boolean }) {
+  return (
+    <motion.span aria-hidden="true" initial={false} animate={{ opacity: on ? 1 : 0 }} transition={{ duration: 0.15 }}
+      className="pointer-events-none absolute inset-0 rounded-[20px] bg-[color-mix(in_oklab,var(--color-ember)_10%,transparent)] ring-2 ring-inset ring-ember shadow-[0_0_18px_var(--color-ember-glow)]" />
+  );
+}
+
+/** Tiles enter one after another, a short calm stagger (none with reduced motion). */
+function useTileIn() {
+  const reduce = useReducedMotion();
+  return (i: number) => (reduce ? {} : {
+    initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 },
+    transition: { duration: 0.28, ease: EASE, delay: 0.08 + i * 0.05 },
+  });
+}
+
+function Tiles<T extends string>({ label, options, value, onPick }: {
+  label: string; options: Option<T>[]; value: T | null; onPick: (v: T) => void;
+}) {
+  const tileIn = useTileIn();
+  return (
+    <div role="radiogroup" aria-label={label} className="space-y-3">
+      {options.map((o, i) => {
+        const on = value === o.value;
+        return (
+          <motion.button key={o.value} type="button" role="radio" aria-checked={on} onClick={() => onPick(o.value)}
+            {...tileIn(i)} whileTap={{ scale: 0.98 }}
+            className="card flex min-h-[68px] w-full items-center gap-4 px-4 text-left">
+            <Selected on={on} />
+            <EmberIcon name={o.icon} size={40} dim={value !== null && !on} className="transition-[filter,opacity] duration-200" />
+            <span className="relative flex-1 text-md font-medium text-foreground">{o.label}</span>
+            {on && <Check size={20} aria-hidden="true" className="relative shrink-0 text-ember" />}
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * The goal question. Single pick for now; built as its own value/onChange step so a ranked goals picker can drop in
+ * here (the profile keeps `goal` as the top pick either way).
+ */
+function GoalStep({ value, onChange }: { value: Goal | null; onChange: (g: Goal) => void }) {
+  return <Tiles label={lines.goal} options={GOALS} value={value} onPick={onChange} />;
+}
+
+function DayTiles({ value, onPick }: { value: number | null; onPick: (d: number) => void }) {
+  const tileIn = useTileIn();
+  return (
+    <div role="radiogroup" aria-label={lines.days} className="grid grid-cols-5 gap-2.5">
+      {DAYS.map((d, i) => {
+        const on = value === d;
+        return (
+          <motion.button key={d} type="button" role="radio" aria-checked={on} aria-label={`${d} days`} onClick={() => onPick(d)}
+            {...tileIn(i)} whileTap={{ scale: 0.95 }}
+            className="card flex aspect-[4/5] items-center justify-center">
+            <Selected on={on} />
+            <span className={cn("relative font-mono text-title font-light tabular-nums", on ? "text-ember" : "text-foreground")}>{d}</span>
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}
+
+function UnitTiles({ value, onPick }: { value: WeightUnit; onPick: (u: WeightUnit) => void }) {
+  const tileIn = useTileIn();
+  return (
+    <div role="radiogroup" aria-label={lines.units} className="grid grid-cols-2 gap-3">
+      {UNITS.map((u, i) => {
+        const on = value === u.value;
+        return (
+          <motion.button key={u.value} type="button" role="radio" aria-checked={on} onClick={() => onPick(u.value)}
+            {...tileIn(i)} whileTap={{ scale: 0.97 }}
+            className="card flex flex-col items-center justify-center gap-1 py-7">
+            <Selected on={on} />
+            <span className={cn("relative font-mono text-4xl font-light", on ? "text-ember" : "text-foreground")}>{u.short}</span>
+            <span className="relative text-base text-foreground/90">{u.label}</span>
+          </motion.button>
+        );
+      })}
+    </div>
+  );
+}
+
+const NEXT_ICONS: IconName[] = ["plan", "workout", "streak"];
+
+/** The payoff: Ember celebrates, three short lines on what happens next, and the one button below. */
+function Payoff({ name }: { name: string }) {
+  const reduce = useReducedMotion();
+  const rise = (delay: number) => (reduce ? {} : {
+    initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.4, ease: EASE, delay },
+  });
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center text-center">
+      <div className="relative">
+        <span aria-hidden="true" className="absolute inset-[-28%] rounded-full bg-[radial-gradient(closest-side,var(--color-ember-glow),transparent)]" />
+        <Myo pose="cheering" size={120} className="relative" />
       </div>
+      <motion.h2 {...rise(0.1)} className="mt-6 text-3xl font-semibold leading-tight tracking-[-0.02em]">{lines.done(name)}</motion.h2>
+      <motion.p {...rise(0.18)} className="mt-2 text-base text-text-muted">{lines.doneLine}</motion.p>
+      <motion.ul {...rise(0.28)} className="card mt-8 w-full divide-y divide-white/[0.06] text-left">
+        {lines.next.map((line, i) => (
+          <li key={line} className="flex items-center gap-3 px-4 py-3">
+            <EmberIcon name={NEXT_ICONS[i]} size={32} />
+            <span className="text-base text-foreground">{line}</span>
+          </li>
+        ))}
+      </motion.ul>
     </div>
   );
 }

@@ -1,19 +1,24 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
-import { PASS_RULE } from "@/lib/progress/engine";
+import { PASS_RULE, type Progress, type WeekDot } from "@/lib/progress/engine";
 import { useProgress } from "@/components/use-progress";
-import { perfectWeeksLine } from "@/lib/home-summary";
 import { AuthGuard } from "@/components/auth-guard";
 import { PageTransition } from "@/components/page-transition";
 import { Explainer } from "@/components/explainer";
-import { SectionTitle, Stat } from "@/components/ui";
-import { StreakCalendar, streakSentence } from "@/components/streak/streak-calendar";
-import { PassToken, StreakFlame } from "@/components/rewards/reward-art";
+import { SectionTitle, Sheet } from "@/components/ui";
+import { StreakCalendar } from "@/components/streak/streak-calendar";
+import { EmberIcon } from "@/components/rewards/ember-icon";
+import { plural } from "@/lib/home-summary";
 import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+
+type Streak = Progress["streak"];
+
+const LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
 export default function StreakPage() {
   return (
@@ -26,7 +31,6 @@ export default function StreakPage() {
 function StreakContent() {
   const { streak } = useProgress();
   const reduce = useReducedMotion() ?? false;
-  const lit = streak.current > 0;
 
   return (
     <PageTransition>
@@ -36,57 +40,140 @@ function StreakContent() {
             <Link href="/dashboard" aria-label="Back to Home" className="-ml-2 flex h-11 w-11 items-center justify-center text-text-muted">
               <ChevronLeft size={22} aria-hidden="true" />
             </Link>
-            <h1 className="text-[28px] font-normal tracking-[-0.02em]">Streak</h1>
+            <h1 className="flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="streak" size={30} />Streak</h1>
           </div>
           <Explainer compact className="-mr-2">
-            <p><strong className="text-foreground">A week counts</strong> once you finish every session planned for it. Rest days never matter, and the week you are in never breaks anything.</p>
-            <p><strong className="text-foreground">A pass</strong> covers a week you miss so your streak keeps going. You earn one for every {PASS_RULE.perfectWeeks} perfect weeks and can hold up to {PASS_RULE.max}. Passes are used automatically and are never bought.</p>
+            <p><strong className="text-foreground">Your streak counts days on plan.</strong> Training days and the rest days your plan allows both count. A day only counts as missed once the days left this week are too few for the sessions still to do. Today never breaks it.</p>
+            <p><strong className="text-foreground">A streak save</strong> covers a missed training day so your streak keeps going. You earn one every {PASS_RULE.days} streak days and can hold {PASS_RULE.max}. Saves are used automatically.</p>
           </Explainer>
         </header>
 
-        <section className="card-flat relative flex flex-col items-center overflow-hidden px-4 pb-5 pt-6 text-center" aria-label="Current streak">
-          <span aria-hidden="true" className={cn("pointer-events-none absolute left-1/2 top-0 h-56 w-56 -translate-x-1/2 -translate-y-1/4 rounded-full blur-3xl",
-            lit ? "bg-[#f97316]/30" : "bg-white/[0.05]")} />
-          <motion.span className="relative" initial={reduce ? false : { scale: 0.4, y: 16 }} animate={{ scale: 1, y: 0 }}
-            transition={reduce ? { duration: 0 } : spring.bouncy}>
-            <StreakFlame current={streak.current} size={132} live />
-          </motion.span>
-          <span className={cn("relative num-display text-[64px] leading-none", lit ? "text-foreground" : "text-text-muted")}
-            style={lit ? { textShadow: "0 0 24px rgba(249,115,22,0.45)" } : undefined}>{streak.current}</span>
-          <span className="relative mt-1 text-sm text-text-muted">week streak</span>
-          <ol className="relative mt-5 flex gap-2.5" aria-label="This week">
-            {streak.weekDots.map((d, i) => (
-              <li key={d.date} className="flex flex-col items-center gap-1.5"
-                aria-label={`${new Date(d.date).toLocaleDateString(undefined, { weekday: "long" })}${d.trained ? ", trained" : ""}`}>
-                <span aria-hidden="true" className="text-[10px] text-text-muted">{new Date(d.date).toLocaleDateString(undefined, { weekday: "narrow" })}</span>
-                <span className={cn("relative h-6 w-6 rounded-full bg-white/[0.08]", d.isToday && "ring-2 ring-white/40 ring-offset-2 ring-offset-surface")}>
-                  {d.trained && (
-                    <motion.span className="absolute inset-0 rounded-full bg-gradient-to-b from-[#fde047] to-[#f97316] shadow-[0_0_10px_rgba(249,115,22,0.6)]"
-                      initial={reduce ? false : { scale: 0 }} animate={{ scale: 1 }}
-                      transition={reduce ? { duration: 0 } : { ...spring.bouncy, delay: 0.25 + i * 0.06 }} />
-                  )}
-                </span>
-              </li>
-            ))}
-          </ol>
-          <p className="relative mt-5 max-w-xs text-sm text-text-secondary">{streakSentence(streak)}</p>
+        <Hero streak={streak} reduce={reduce} />
+
+        <section className="mt-6" aria-labelledby="streak-week">
+          <SectionTitle action={<WeekCount dots={streak.weekDots} />}><span id="streak-week">This week</span></SectionTitle>
+          <WeekStrip dots={streak.weekDots} reduce={reduce} />
         </section>
 
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <Stat value={streak.longest} label="Longest" />
-          <Stat value={<span className="inline-flex items-center gap-1.5"><PassToken size={24} className={streak.passes === 0 ? "opacity-40 grayscale" : undefined} />{streak.passes}</span>}
-            label={streak.passes === 1 ? "Pass" : "Passes"} />
-          <Stat value={`${streak.towardPass}/${PASS_RULE.perfectWeeks}`} label="To next pass" />
-        </div>
-
-        <section className="mt-8" aria-labelledby="streak-weeks">
-          <SectionTitle>
-            <span id="streak-weeks">Your weeks</span>
-          </SectionTitle>
-          <StreakCalendar weeks={streak.weeks} />
-          <p className="mt-3 text-xs text-text-muted">{perfectWeeksLine(streak.weeks.filter((w) => w.status === "perfect").length)}</p>
+        <section className="mt-6" aria-labelledby="streak-calendar">
+          <SectionTitle><span id="streak-calendar">Calendar</span></SectionTitle>
+          <StreakCalendar streak={streak} />
         </section>
+
+        <SavesRow passes={streak.passes} reduce={reduce} />
       </div>
     </PageTransition>
+  );
+}
+
+/** The streak number huge beside the ember flame, "day streak", and the best streak only when it beats this one. */
+function Hero({ streak, reduce }: { streak: Streak; reduce: boolean }) {
+  const lit = streak.current > 0;
+  return (
+    <section className="card relative overflow-hidden px-5 pb-5 pt-6" aria-label={`${streak.current} day streak`}>
+      <span aria-hidden="true" className={cn("pointer-events-none absolute -right-10 -top-16 h-64 w-64 rounded-full blur-3xl",
+        lit ? "bg-ember/20" : "bg-white/[0.04]")} />
+      <div className="relative flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <motion.p className={cn("text-hero font-semibold leading-[0.85] tracking-[-0.05em] tabular-nums", lit ? "text-ember" : "text-text-muted")}
+            initial={reduce ? false : { y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
+            transition={reduce ? { duration: 0 } : { ...spring.bouncy, delay: 0.1 }}>
+            {streak.current}
+          </motion.p>
+          <p className="mt-3 text-2xl font-semibold leading-tight tracking-[-0.01em]">day streak{lit ? "!" : ""}</p>
+          {streak.longest > streak.current && (
+            <p className="mt-3 inline-flex items-center rounded-full bg-white/[0.06] px-3 py-1 text-sm text-text-muted">
+              Best&nbsp;<span className="tabular-nums text-foreground">{streak.longest}</span>
+            </p>
+          )}
+        </div>
+        <motion.span className="shrink-0" style={{ originY: 1 }}
+          initial={reduce ? false : { scale: 0.85, rotate: -6, opacity: 0 }}
+          animate={lit && !reduce ? { scale: [1, 1.03, 1], rotate: 0, opacity: 1 } : { scale: 1, rotate: 0, opacity: 1 }}
+          transition={reduce ? { duration: 0 } : lit
+            ? { scale: { duration: 3.2, repeat: Infinity, ease: "easeInOut", delay: 0.8 }, default: { duration: 0.8, ease: [0.16, 1, 0.3, 1] } }
+            : { duration: 0.8, ease: [0.16, 1, 0.3, 1] }}>
+          <EmberIcon name="streak" size={128} dim={!lit} />
+        </motion.span>
+      </div>
+    </section>
+  );
+}
+
+/** Sessions trained so far this week. */
+function WeekCount({ dots }: { dots: WeekDot[] }) {
+  const n = dots.filter((d) => d.trained).length;
+  return <span className="pb-0.5 text-sm text-text-muted">{plural(n, "session")}</span>;
+}
+
+const DOT_LABEL: Record<WeekDot["state"], string> = {
+  trained: "trained", rest: "rest day", missed: "missed", passed: "covered by a streak save", planned: "training planned",
+};
+
+/**
+ * This week, Monday to Sunday: a lit flame for each day trained, a dim dot for a rest day the plan allowed, an ember
+ * ring for a saved day, an open circle for a miss, a dashed ring for a training day still planned. Today is ringed.
+ */
+function WeekStrip({ dots, reduce }: { dots: WeekDot[]; reduce: boolean }) {
+  const todayIndex = dots.findIndex((d) => d.isToday);
+  return (
+    <ol className="card grid grid-cols-7 px-2 py-4" aria-label="This week">
+      {dots.map((d, i) => {
+        const future = todayIndex >= 0 && i > todayIndex;
+        const state = d.trained ? "trained" : d.state;
+        const day = new Date(d.date).toLocaleDateString("en-US", { weekday: "long" });
+        const label = future && state === "rest" ? day : `${day}, ${DOT_LABEL[state]}`;
+        return (
+          <li key={d.date} className="flex flex-col items-center gap-2" aria-label={`${label}${d.isToday ? ", today" : ""}`}>
+            <motion.span aria-hidden="true"
+              className={cn("flex h-10 w-10 items-center justify-center rounded-full",
+                state === "trained" && "bg-ember/15 ring-1 ring-ember/40 shadow-[0_0_12px_var(--color-ember-glow)]",
+                state === "passed" && "border-2 border-ember",
+                state === "missed" && "border border-white/30",
+                state === "planned" && "border border-dashed border-white/30",
+                state === "rest" && (future ? "border border-white/10" : "bg-white/[0.04]"),
+                d.isToday && "ring-2 ring-foreground/70 ring-offset-2 ring-offset-[#141518]")}
+              initial={reduce ? false : { scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+              transition={reduce ? { duration: 0 } : { ...spring.bouncy, delay: 0.15 + i * 0.04 }}>
+              {state === "trained" && <EmberIcon name="streak" size={26} />}
+              {state === "passed" && <EmberIcon name="pass" size={24} />}
+              {state === "rest" && !future && <span className="h-1.5 w-1.5 rounded-full bg-white/25" />}
+            </motion.span>
+            <span aria-hidden="true" className={cn("font-mono text-3xs", d.isToday ? "text-foreground" : "text-text-muted")}>{LETTERS[i]}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** One row: the saves held as round tokens and a count. Tapping opens a small sheet that says what a save does. */
+function SavesRow({ passes, reduce }: { passes: number; reduce: boolean }) {
+  const [open, setOpen] = useState(false);
+  const label = passes > 0 ? `${plural(passes, "streak save")} ready` : "No streak saves yet";
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}
+        className="card mt-6 flex w-full items-center gap-3 px-4 py-3.5 text-left transition-transform duration-150 ease-out active:scale-[0.98]">
+        <span className="flex shrink-0 gap-1.5" aria-hidden="true">
+          {Array.from({ length: PASS_RULE.max }, (_, i) => i < passes ? (
+            <motion.span key={i} className="flex h-10 w-10 items-center justify-center rounded-full bg-ember/10 ring-1 ring-ember/40 shadow-[0_0_12px_var(--color-ember-glow)]"
+              initial={reduce ? false : { scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+              transition={reduce ? { duration: 0 } : { ...spring.bouncy, delay: 0.3 + i * 0.08 }}>
+              <EmberIcon name="pass" size={32} />
+            </motion.span>
+          ) : (
+            <span key={i} className="h-10 w-10 rounded-full border-2 border-dashed border-white/15" />
+          ))}
+        </span>
+        <span className="min-w-0 flex-1 text-base font-semibold">{label}</span>
+        <ChevronRight size={18} className="shrink-0 text-text-muted" aria-hidden="true" />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Streak saves">
+        <p className="text-sm text-text-muted">
+          A save covers a missed training day so your streak lives on, and you earn one every {PASS_RULE.days} streak days, up to {PASS_RULE.max}.
+        </p>
+      </Sheet>
+    </>
   );
 }

@@ -12,7 +12,7 @@ export type Celebration =
   | { kind: "summary"; id: string; xp: number; sets: number; personalBests: number; /** Total XP before the Session, for the level bar. */ xpBefore: number }
   | { kind: "streak"; id: string; from: number; to: number; passesEarned: number; weekDots: WeekDot[] }
   | { kind: "badge"; id: string; badge: BadgeId; tier: number; /** When the tier was earned. */ earnedAt: number | null }
-  | { kind: "level"; id: string; from: number; to: number; /** Unlock ids the new level opened. */ unlocks: string[] };
+  | { kind: "level"; id: string; from: number; to: number; };
 
 export interface ChainInput {
   /** The saved Session's history id. */
@@ -32,22 +32,22 @@ export function celebrationChain({ sessionId, delta, after, sets }: ChainInput, 
     xpBefore: Math.max(0, after.xp.total - delta.xp.gained),
   }];
   if (delta.streak.extended) {
-    // Keyed by the week that grew the streak, so a later rebuild of the same count still celebrates once per week.
-    const week = after.streak.weeks.filter(w => w.status === "perfect").at(-1)?.start ?? delta.streak.to;
-    chain.push({ kind: "streak", id: `streak:${week}`, from: delta.streak.from, to: delta.streak.to,
+    // Keyed by the day that grew the streak, so a later rebuild of the same count still celebrates once per day.
+    const day = after.streak.lastTrained;
+    chain.push({ kind: "streak", id: `streak:${day === null ? delta.streak.to : dayKey(day)}`, from: delta.streak.from, to: delta.streak.to,
       passesEarned: delta.streak.passesEarned, weekDots: after.streak.weekDots });
   }
   for (const b of delta.badges) {
     chain.push({ kind: "badge", id: badgeSeenId(b.id, b.tier), badge: b.id, tier: b.tier,
       earnedAt: after.badges.find(x => x.id === b.id)?.earnedAt ?? null });
   }
-  if (delta.level) chain.push({ kind: "level", id: `level:${delta.level.to}`, from: delta.level.from, to: delta.level.to, unlocks: delta.unlocks });
+  if (delta.level) chain.push({ kind: "level", id: `level:${delta.level.to}`, from: delta.level.from, to: delta.level.to });
   return chain.filter(c => !seen.claimed.includes(c.id));
 }
 
-/** Progress for the app store's current data. */
-export function storeProgress(state: StoreState, now: number): Progress {
-  return progressFor(storeSnapshot(state), now);
+/** Progress for the app store's current data, lesson XP included when the state carries progressSeen. */
+export function storeProgress(state: StoreState & { progressSeen?: Pick<ProgressSeen, "learned"> }, now: number): Progress {
+  return progressFor(storeSnapshot(state), now, state.progressSeen?.learned);
 }
 
 /** How long after a Session its unclaimed celebrations still show when the app opens. */
@@ -74,4 +74,10 @@ export function pendingCelebrations(snapshot: Snapshot, now: number, seen: Progr
   const after = progressFor(snapshot, now);
   const sets = record.exercises.reduce((n, e) => n + e.sets.filter(isLoggedSet).length, 0);
   return celebrationChain({ sessionId: `${record.workoutId}-${record.completedAt}`, delta: progressDelta(before, after), after, sets }, seen);
+}
+
+/** A local calendar date as YYYY-MM-DD, for ids that name a day. */
+export function dayKey(t: number): string {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

@@ -63,7 +63,7 @@ export interface DraftOptions {
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-export const DEFAULT_DRAFT_NAME = "Hypertrophy Block";
+export const DEFAULT_DRAFT_NAME = "Hypertrophy plan";
 export const DEFAULT_DURATION_WEEKS = 5;
 export const DEFAULT_SETS = 3;
 export const MIN_TRAINING_DAYS = 1;
@@ -472,7 +472,7 @@ export function draftSummary(draft: MesocycleDraft, landmarks?: Partial<Record<M
   });
 
   const issues: DraftIssue[] = [];
-  if (!draftName(draft).trim()) issues.push({ code: "no-name", message: "Give your mesocycle a name." });
+  if (!draftName(draft).trim()) issues.push({ code: "no-name", message: "Give your plan a name." });
   if (draft.days.length === 0) issues.push({ code: "no-days", message: "Add at least one training day." });
   if (!ALL_MUSCLE_GROUPS.some((m) => priorities[m] !== "none")) {
     issues.push({ code: "no-muscle", message: "Pick at least one muscle to train." });

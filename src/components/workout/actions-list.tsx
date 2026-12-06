@@ -52,7 +52,7 @@ export function ExerciseActionsList({
             onClose();
             item.action();
           }}
-          className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-left text-[15px] text-foreground active:bg-white/[0.05] disabled:text-text-disabled"
+          className="flex min-h-[48px] w-full items-center gap-3 rounded-[16px] px-3 text-left text-base text-foreground active:bg-white/[0.05] disabled:text-text-disabled"
         >
           <span className="text-text-muted" aria-hidden="true">{item.icon}</span>
           <span className="flex-1">{item.label}</span>
@@ -63,10 +63,10 @@ export function ExerciseActionsList({
       <button
         type="button"
         onClick={onDelete}
-        className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-left text-[15px] text-danger active:bg-white/[0.05]"
+        className="flex min-h-[48px] w-full items-center gap-3 rounded-[16px] px-3 text-left text-base text-danger active:bg-white/[0.05]"
       >
         <Trash2 size={18} aria-hidden="true" />
-        Remove from mesocycle
+        Remove from plan
       </button>
     </div>
   );

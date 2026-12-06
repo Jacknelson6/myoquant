@@ -6,9 +6,10 @@ import { cancelPendingWorkoutSync, useAppStore } from "./store";
 import { getCloudOwner, notifyCloudConflict, setCloudEpoch } from "./cloud-version";
 import { activeWorkoutUpsert, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert } from "./cloud-rows";
 import { hasUnsyncedHistory } from "./training/sync-history";
+import { goalsOf } from "./training/goals";
 import { CloudRefreshError } from "./cloud-refresh-error";
 import { addsToSeen, mergeProgressSeen, progressSeenFrom } from "./progress/seen";
-import { flushOutboxWithin, queueWrites } from "./outbox";
+import { flushOutboxWithin, forgetAcceptedRows, queueWrites } from "./outbox";
 import { reportCloudRefreshed, reportSyncError } from "./sync-status";
 import type { Mesocycle, Split, Workout } from "./store";
 
@@ -64,7 +65,7 @@ export function chooseActiveWorkout(local: Workout | null | undefined, cloud: Wo
 
 const recordKey = (r: { workoutId: string; week: number; completedAt: number }) => `${r.workoutId}|${r.week}|${r.completedAt}`;
 
-type TrainingState = Pick<Mesocycle, "adaptiveSets" | "decidedWeeks" | "recoveryWeeks" | "dismissedProposals">;
+type TrainingState = Pick<Mesocycle, "adaptiveSets" | "decidedWeeks" | "recoveryWeeks" | "dismissedProposals" | "skippedWorkouts">;
 
 /** Map the cloud `training_state` jsonb back onto Mesocycle fields (absent or malformed gives nothing). */
 export function trainingStateFromCloud(raw: unknown): TrainingState {
@@ -75,6 +76,7 @@ export function trainingStateFromCloud(raw: unknown): TrainingState {
   if (Array.isArray(t.decidedWeeks)) out.decidedWeeks = t.decidedWeeks as number[];
   if (Array.isArray(t.recoveryWeeks)) out.recoveryWeeks = t.recoveryWeeks as TrainingState["recoveryWeeks"];
   if (Array.isArray(t.dismissedProposals)) out.dismissedProposals = t.dismissedProposals as string[];
+  if (Array.isArray(t.skippedWorkouts)) out.skippedWorkouts = t.skippedWorkouts as TrainingState["skippedWorkouts"];
   return out;
 }
 
@@ -109,6 +111,8 @@ export function mergeTrainingState(cloud: Mesocycle, local: Mesocycle, durationW
   const decidedWeeks = union(cloud.decidedWeeks, local.decidedWeeks, String)?.filter(inRange);
   const recoveryWeeks = union(cloud.recoveryWeeks, local.recoveryWeeks)?.filter(r => inRange(r.week));
   const dismissedProposals = union(cloud.dismissedProposals, local.dismissedProposals, String);
+  const skippedWorkouts = union(cloud.skippedWorkouts, local.skippedWorkouts, s => `${s.week}:${s.workoutId}`)?.filter(s => s.week <= (durationWeeks ?? Infinity));
+  if ((skippedWorkouts?.length ?? 0) > (cloud.skippedWorkouts?.length ?? 0)) added = true;
   if ((decidedWeeks?.length ?? 0) > (cloud.decidedWeeks?.length ?? 0) || (recoveryWeeks?.length ?? 0) > (cloud.recoveryWeeks?.length ?? 0)
     || (dismissedProposals?.length ?? 0) > (cloud.dismissedProposals?.length ?? 0)) added = true;
   const state: TrainingState = {};
@@ -116,6 +120,7 @@ export function mergeTrainingState(cloud: Mesocycle, local: Mesocycle, durationW
   if (decidedWeeks) state.decidedWeeks = decidedWeeks;
   if (recoveryWeeks) state.recoveryWeeks = recoveryWeeks;
   if (dismissedProposals) state.dismissedProposals = dismissedProposals;
+  if (skippedWorkouts) state.skippedWorkouts = skippedWorkouts;
   return { state, added };
 }
 
@@ -165,6 +170,8 @@ export async function hydrateFromCloud(userId: string, options: { acceptRemote?:
     // The server supplies its authenticated owner. Also reject a sign-out or
     // account switch that happened while the snapshot was in flight.
     if (snapshot.user_id !== userId || getCloudOwner() !== userId) throw new CloudRefreshError("account");
+    // The read may carry another device's writes (they never move the epoch): forget what this device last sent.
+    forgetAcceptedRows(userId);
     const snapshotEpoch: number = snapshot.epoch;
     const profile = snapshot.profile, prefs = snapshot.preferences;
     const cloudMesos: Mesocycle[] = snapshot.mesocycles.map((m: Record<string, unknown>) => ({
@@ -222,7 +229,7 @@ export async function hydrateFromCloud(userId: string, options: { acceptRemote?:
       failureReason = "storage";
       // Data and its epoch persist together in IndexedDB, including crash/reload.
       useAppStore.setState({
-        profile: profile ? { name: profile.name ?? "", trainingAge: profile.training_age ?? "intermediate", goal: profile.goal ?? "hypertrophy", availableDays: profile.available_days ?? 4, volumeLandmarks: landmarksWithDefaults(profile.training_age ?? "intermediate", profile.volume_landmarks), dietPhase: profile.diet_phase ?? "maintenance", weightUnit: profile.weight_unit ?? DEFAULT_WEIGHT_UNIT, autoProgression: profile.auto_progression !== false, recoveryAdjusts: profile.recovery_adjusts !== false } : null,
+        profile: profile ? { name: profile.name ?? "", trainingAge: profile.training_age ?? "intermediate", goal: profile.goal ?? "hypertrophy", goals: goalsOf({ goal: profile.goal ?? "hypertrophy", goals: profile.goals ?? undefined }), availableDays: profile.available_days ?? 4, volumeLandmarks: landmarksWithDefaults(profile.training_age ?? "intermediate", profile.volume_landmarks), dietPhase: profile.diet_phase ?? "maintenance", weightUnit: profile.weight_unit ?? DEFAULT_WEIGHT_UNIT, autoProgression: profile.auto_progression !== false, recoveryAdjusts: profile.recovery_adjusts !== false, ...(profile.notes ? { notes: String(profile.notes) } : {}) } : null,
         mesocycles: merged,
         favoriteExercises: prefs?.favorite_exercises ?? [], customExercises: prefs?.custom_exercises ?? [], customSplits: prefs?.custom_splits ?? [],
         onboardingComplete: prefs?.onboarding_complete ?? false,

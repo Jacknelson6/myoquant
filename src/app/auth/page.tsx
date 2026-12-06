@@ -97,7 +97,7 @@ export default function AuthPage() {
     return (
       <div className="fixed inset-0 z-[var(--z-overlay)] overflow-x-hidden flex flex-col items-center justify-center bg-background">
         <MyoquantMark size={64} />
-        <p className="mt-4 text-sm text-text-muted animate-pulse">Checking session...</p>
+        <p className="mt-4 text-sm text-text-muted">Checking session...</p>
       </div>
     );
   }
@@ -110,7 +110,7 @@ export default function AuthPage() {
       return (
         <div className="fixed inset-0 z-[var(--z-overlay)] overflow-x-hidden flex flex-col items-center justify-center bg-background">
           <MyoquantMark size={64} />
-          <p className="mt-4 text-sm text-text-muted animate-pulse">Redirecting...</p>
+          <p className="mt-4 text-sm text-text-muted">Redirecting...</p>
         </div>
       );
     }
@@ -137,13 +137,13 @@ export default function AuthPage() {
           <p className="text-2xl tracking-tight">
             <span className="font-medium text-foreground">myoquant</span>
           </p>
-          <p className="mt-1 text-sm text-text-muted">Your personal hypertrophy coach</p>
+          <p className="mt-1 hidden text-sm text-text-muted md:block">Your personal hypertrophy coach</p>
         </motion.div>
         <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: 100 }}
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: 1 }}
           transition={{ delay: 0.2, duration: 0.4, ease: "easeInOut" }}
-          className="mt-4 h-0.5 rounded-full bg-accent"
+          className="mt-4 h-0.5 w-[100px] origin-left rounded-full bg-accent"
         />
       </motion.div>
     );
@@ -282,7 +282,7 @@ export default function AuthPage() {
                 transition={{ delay: 0.15, type: "spring", stiffness: 200, damping: 25 }}
                 className="mt-5 flex flex-col items-center"
               >
-                <h1 className="text-[28px] font-normal tracking-[-0.02em]">
+                <h1 className="text-title font-normal tracking-[-0.02em]">
                   <span className="font-normal text-foreground">myoquant</span>
                 </h1>
                 <p className="mt-1.5 text-sm text-accent-text">Train smarter</p>
@@ -337,8 +337,8 @@ export default function AuthPage() {
                 Back
               </button>
 
-              <h1 className="text-[28px] font-normal tracking-[-0.02em] mb-2">Create account</h1>
-              <p className="text-sm text-text-muted mb-8">Set up your profile to start training</p>
+              <h1 className="text-title font-normal tracking-[-0.02em] mb-8 md:mb-2">Create account</h1>
+              <p className="hidden text-sm text-text-muted mb-8 md:block">Set up your profile to start training</p>
 
               <div className="space-y-4">
                 <div>
@@ -355,7 +355,7 @@ export default function AuthPage() {
                       onChange={(e) => setName(e.target.value)}
                       aria-invalid={!!error}
                       aria-describedby={error ? "signup-error" : undefined}
-                      className="w-full min-h-[48px] rounded-xl bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
+                      className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
                     />
                   </div>
                 </div>
@@ -372,7 +372,7 @@ export default function AuthPage() {
                       onChange={(e) => setEmail(e.target.value)}
                       aria-invalid={!!error}
                       aria-describedby={error ? "signup-error" : undefined}
-                      className="w-full min-h-[48px] rounded-xl bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
+                      className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
                     />
                   </div>
                 </div>
@@ -390,7 +390,7 @@ export default function AuthPage() {
                       onKeyDown={(e) => e.key === "Enter" && handleSignUp()}
                       aria-invalid={!!error}
                       aria-describedby={error ? "signup-error" : undefined}
-                      className="w-full min-h-[48px] rounded-xl bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
+                      className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
                     />
                   </div>
                 </div>
@@ -441,10 +441,10 @@ export default function AuthPage() {
                 Back
               </button>
 
-              <h1 className="text-[28px] font-normal tracking-[-0.02em] mb-2">Welcome back</h1>
-              <p className="text-sm text-text-muted mb-8">Sign in to your account</p>
+              <h1 className="text-title font-normal tracking-[-0.02em] mb-8 md:mb-2">Welcome back</h1>
+              <p className="hidden text-sm text-text-muted mb-8 md:block">Sign in to your account</p>
               {addingAccount && (
-                <p className="-mt-4 mb-6 rounded-xl bg-warning/10 px-3 py-2.5 text-xs leading-relaxed text-warning">
+                <p className="-mt-4 mb-6 rounded-[16px] bg-warning/10 px-3 py-2.5 text-xs leading-relaxed text-warning">
                   Signing in replaces the training on this phone with this account&apos;s. Export a backup first if you want to keep it.
                 </p>
               )}
@@ -463,7 +463,7 @@ export default function AuthPage() {
                       onChange={(e) => setEmail(e.target.value)}
                       aria-invalid={!!error}
                       aria-describedby={error ? "signin-error" : undefined}
-                      className="w-full min-h-[48px] rounded-xl bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
+                      className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
                     />
                   </div>
                 </div>
@@ -481,7 +481,7 @@ export default function AuthPage() {
                       onKeyDown={(e) => e.key === "Enter" && handleSignIn()}
                       aria-invalid={!!error}
                       aria-describedby={error ? "signin-error" : undefined}
-                      className="w-full min-h-[48px] rounded-xl bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
+                      className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
                     />
                   </div>
                 </div>
@@ -542,7 +542,7 @@ export default function AuthPage() {
                 <CheckCircle size={40} className="text-accent-text" />
               </motion.div>
 
-              <h1 className="mt-6 text-[28px] font-normal tracking-[-0.02em]">Check your email</h1>
+              <h1 className="mt-6 text-title font-normal tracking-[-0.02em]">Check your email</h1>
               <p className="mt-3 text-sm text-text-muted leading-relaxed">
                 We sent a magic link to{" "}
                 <span className="font-medium text-foreground">{sentEmail}</span>.
@@ -552,7 +552,7 @@ export default function AuthPage() {
 
               <button
                 onClick={() => { resetError(); setView("signin"); }}
-                className="mt-10 flex h-12 w-full items-center justify-center rounded-xl border border-border text-sm font-medium text-foreground transition-colors active:bg-surface"
+                className="mt-10 flex h-12 w-full items-center justify-center rounded-[16px] border border-border text-sm font-medium text-foreground transition-colors active:bg-surface"
               >
                 Back to sign in
               </button>
@@ -578,7 +578,7 @@ export default function AuthPage() {
                 <Mail size={36} className="text-accent-text" />
               </motion.div>
 
-              <h1 className="mt-6 text-[28px] font-normal tracking-[-0.02em]">Confirm your email</h1>
+              <h1 className="mt-6 text-title font-normal tracking-[-0.02em]">Confirm your email</h1>
               <p className="mt-3 text-sm text-text-muted leading-relaxed">
                 Your account is almost ready. We sent a confirmation link to{" "}
                 <span className="font-medium text-foreground">{sentEmail}</span>.
@@ -588,7 +588,7 @@ export default function AuthPage() {
 
               <button
                 onClick={() => { resetError(); setView("signin"); }}
-                className="mt-10 flex h-12 w-full items-center justify-center rounded-xl border border-border text-sm font-medium text-foreground transition-colors active:bg-surface"
+                className="mt-10 flex h-12 w-full items-center justify-center rounded-[16px] border border-border text-sm font-medium text-foreground transition-colors active:bg-surface"
               >
                 Back to sign in
               </button>
@@ -605,7 +605,7 @@ export default function AuthPage() {
                 <ArrowLeft size={18} />
                 Back
               </button>
-              <h1 className="text-[28px] font-normal tracking-[-0.02em] mb-2">Reset your password</h1>
+              <h1 className="text-title font-normal tracking-[-0.02em] mb-2">Reset your password</h1>
               <p className="text-sm text-text-muted mb-8">We&apos;ll email you a link to set a new one.</p>
               <label htmlFor="forgot-email" className="mb-1.5 block text-sm font-medium text-foreground">Email address</label>
               <div className="relative">
@@ -620,7 +620,7 @@ export default function AuthPage() {
                   onKeyDown={(e) => e.key === "Enter" && handleSendReset()}
                   aria-invalid={!!error}
                   aria-describedby={error ? "forgot-error" : undefined}
-                  className="w-full min-h-[48px] rounded-xl bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
+                  className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
                 />
               </div>
               {error && (
@@ -654,13 +654,13 @@ export default function AuthPage() {
               <div className="flex h-20 w-20 items-center justify-center rounded-full bg-accent/20">
                 <Mail size={36} className="text-accent-text" />
               </div>
-              <h1 className="mt-6 text-[28px] font-normal tracking-[-0.02em]">Check your email</h1>
+              <h1 className="mt-6 text-title font-normal tracking-[-0.02em]">Check your email</h1>
               <p className="mt-3 text-sm text-text-muted leading-relaxed">
                 If <span className="font-medium text-foreground">{sentEmail}</span> has an account, a reset link is on its way. It works once and expires in an hour.
               </p>
               <button
                 onClick={() => { resetError(); setView("signin"); }}
-                className="mt-10 flex h-12 w-full items-center justify-center rounded-xl border border-border text-sm font-medium text-foreground transition-colors active:bg-surface"
+                className="mt-10 flex h-12 w-full items-center justify-center rounded-[16px] border border-border text-sm font-medium text-foreground transition-colors active:bg-surface"
               >
                 Back to sign in
               </button>
@@ -670,7 +670,7 @@ export default function AuthPage() {
           {/* ── New password (after opening a reset link) ─────── */}
           {shownView === "new-password" && (
             <motion.div key="new-password" variants={viewVariants} initial="initial" animate="animate" exit="exit" className="w-full max-w-sm">
-              <h1 className="text-[28px] font-normal tracking-[-0.02em] mb-2">Set a new password</h1>
+              <h1 className="text-title font-normal tracking-[-0.02em] mb-2">Set a new password</h1>
               <p className="text-sm text-text-muted mb-8">At least 8 characters.</p>
               <div className="space-y-4">
                 <div>
@@ -679,7 +679,7 @@ export default function AuthPage() {
                     <Lock size={18} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" />
                     <input id="new-password" type="password" autoComplete="new-password" placeholder="New password" value={password}
                       onChange={(e) => setPassword(e.target.value)} aria-invalid={!!error} aria-describedby={error ? "newpw-error" : undefined}
-                      className="w-full min-h-[48px] rounded-xl bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors" />
+                      className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors" />
                   </div>
                 </div>
                 <div>
@@ -689,7 +689,7 @@ export default function AuthPage() {
                     <input id="confirm-password" type="password" autoComplete="new-password" placeholder="Confirm new password" value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleNewPassword()}
                       aria-invalid={!!error} aria-describedby={error ? "newpw-error" : undefined}
-                      className="w-full min-h-[48px] rounded-xl bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors" />
+                      className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors" />
                   </div>
                 </div>
               </div>

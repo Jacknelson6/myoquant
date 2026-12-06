@@ -5,6 +5,7 @@ import { getRIRForWeek, isDeloadWeek } from "../../rir.ts";
 import { exerciseHistory, lastSessionForMuscle } from "./history.ts";
 import { isIsolation, loadStepFor, nextSetTargets, repRangeFor, toPastSessions } from "./progression.ts";
 import { maxSetsPerExercise, sessionCapacity, splitAcross } from "./caps.ts";
+import { PHASE_EFFECTS } from "./phase.ts";
 
 export interface BuildSessionInput {
   meso: Mesocycle;
@@ -42,7 +43,7 @@ export function buildSession(input: BuildSessionInput): Workout {
   const overridden = !!meso.weekWorkouts?.[String(week)];
   const weekWorkouts = workoutsForWeek(meso, week);
   const template = weekWorkouts.find(w => w.id === workoutId);
-  if (!template) throw new Error("Workout does not belong to this mesocycle.");
+  if (!template) throw new Error("Workout does not belong to this plan.");
 
   const rirForWeek = (w: number) => getRIRForWeek(w, meso.durationWeeks, trainingAge);
   const weekRIR = rirForWeek(week);
@@ -96,6 +97,7 @@ export function buildSession(input: BuildSessionInput): Workout {
       previousWeekRIR: week > 1 ? rirForWeek(week - 1) : undefined,
       unit: weightUnit,
       step: loadStepFor(info, weightUnit, dietPhase, ex.loadStep),
+      loadRepBuffer: PHASE_EFFECTS[dietPhase]?.loadRepBuffer ?? 0,
       sets: count,
       isolation: isIsolation(info),
       dumbbell: equipment === "dumbbell",
@@ -132,7 +134,7 @@ export function buildSession(input: BuildSessionInput): Workout {
 export function fixedSession(input: BuildSessionInput): Workout {
   const { meso, workoutId, week, checkIn, readiness, lookup } = input;
   const template = workoutsForWeek(meso, week).find(w => w.id === workoutId);
-  if (!template) throw new Error("Workout does not belong to this mesocycle.");
+  if (!template) throw new Error("Workout does not belong to this plan.");
   const recoveryIn = (muscle: MuscleGroup | undefined, w: number) => !!muscle && !!meso.recoveryWeeks?.some(r => r.muscle === muscle && r.week === w);
 
   const exercises = template.exercises.map((ex): WorkoutExercise => {

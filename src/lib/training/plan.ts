@@ -343,16 +343,16 @@ export type ResizedFields = Pick<Mesocycle,
 
 /** Why the block cannot be `newWeeks` long, in plain words, or null when it can. */
 export function resizeBlocker(meso: Mesocycle, newWeeks: number): string | null {
-  if (!Number.isInteger(newWeeks) || newWeeks < MIN_BLOCK_WEEKS) return `A block needs at least ${MIN_BLOCK_WEEKS} weeks.`;
-  if (newWeeks > MAX_BLOCK_WEEKS) return `A block can be at most ${MAX_BLOCK_WEEKS} weeks.`;
+  if (!Number.isInteger(newWeeks) || newWeeks < MIN_BLOCK_WEEKS) return `A plan needs at least ${MIN_BLOCK_WEEKS} weeks.`;
+  if (newWeeks > MAX_BLOCK_WEEKS) return `A plan can be at most ${MAX_BLOCK_WEEKS} weeks.`;
   const records = meso.completedWorkouts ?? [];
   const trained = lastTrainedWeek(meso);
   if (newWeeks > meso.durationWeeks && records.some((r) => r.week === meso.durationWeeks)) {
-    return `You've already trained the deload week (week ${meso.durationWeeks}), so the block can't be made longer.`;
+    return `You've already trained the deload week (week ${meso.durationWeeks}), so the plan can't be made longer.`;
   }
-  if (newWeeks < trained) return `You've already trained week ${trained}, so the block can't be shorter than that.`;
+  if (newWeeks < trained) return `You've already trained week ${trained}, so the plan can't be shorter than that.`;
   const current = currentTrainingWeek(meso);
-  if (newWeeks < current) return `You're on week ${current}, so the block can't be shorter than that.`;
+  if (newWeeks < current) return `You're on week ${current}, so the plan can't be shorter than that.`;
   return null;
 }
 

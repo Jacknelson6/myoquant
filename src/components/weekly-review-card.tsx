@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, ChevronDown } from "lucide-react";
-import { Button, StatusDot, type Tone } from "@/components/ui";
+import { Button, SkeletonBlock, StatusDot, type Tone } from "@/components/ui";
 import type { VolumeStatus } from "@/lib/review/card-logic";
 import type { WeeklyReviewState } from "@/components/home/use-weekly-review";
 import { plural } from "@/lib/home-summary";
@@ -68,12 +68,12 @@ export function WeeklyReviewCard({ review: r }: { review: WeeklyReviewState }) {
               {r.busy && !r.review && (
                 <div className="space-y-2" aria-label="Reviewing your week">
                   {["w-full", "w-11/12", "w-2/3"].map((w) => (
-                    <div key={w} className={cn("h-3 rounded-full bg-surface", w, !reduceMotion && "animate-pulse")} />
+                    <SkeletonBlock key={w} className={cn("h-3 rounded-full", w)} />
                   ))}
                 </div>
               )}
               {!r.busy && r.error && <p className="text-sm text-text-muted">{r.error}</p>}
-              {r.verdict && <p className="text-[15px] leading-snug">{r.verdict.sentence}</p>}
+              {r.verdict && <p className="text-base leading-snug">{r.verdict.sentence}</p>}
               {notes.length > 0 && (
                 <ul className="mt-2.5 space-y-2">
                   {notes.map((point, i) => (
@@ -112,7 +112,7 @@ export function WeeklyReviewCard({ review: r }: { review: WeeklyReviewState }) {
                   {r.proposals.map(({ proposal: p, index: i }) => {
                     const decision = r.review?.decisions[i];
                     return (
-                      <div key={i} className={cn("rounded-xl border border-border bg-white/[0.03] p-3 transition-opacity duration-200", decision && "opacity-60")}>
+                      <div key={i} className={cn("rounded-[16px] border border-border bg-white/[0.03] p-3 transition-opacity duration-200", decision && "opacity-60")}>
                         <p className="text-sm font-medium">{p.title}</p>
                         <p className="mt-1 text-xs leading-relaxed text-text-muted">{p.rationale}</p>
                         {r.itemErrors[i] && <p className="mt-2 text-xs text-danger">{r.itemErrors[i]}</p>}

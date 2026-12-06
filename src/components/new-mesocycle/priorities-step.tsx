@@ -33,11 +33,11 @@ function Tier({ priority, label, desc, dot, count, children }: {
         <span className="text-xs tabular-nums text-text-muted">{count}</span>
       </div>
       <div
-        className={`min-h-[52px] rounded-2xl border p-1 transition-colors ${
+        className={`min-h-[52px] rounded-[16px] border p-1 transition-colors ${
           isOver ? "border-white/40 bg-white/[0.05]" : count === 0 ? "border-dashed border-white/[0.1]" : "border-white/[0.06] bg-white/[0.02]"
         }`}
       >
-        {count === 0 ? <p className="px-3 py-3 text-center text-xs text-text-muted">{desc}</p> : children}
+        {count === 0 ? <p className="hidden px-3 py-3 text-center text-xs text-text-muted md:block">{desc}</p> : children}
       </div>
     </section>
   );
@@ -98,7 +98,7 @@ export function PrioritiesStep({ h, onNext }: { h: MesocycleDraftState; onNext: 
       footer={
         <>
           {!h.hasAssigned && <p className="mb-2 text-center text-xs text-text-muted">Place at least one muscle to continue.</p>}
-          <Button size="lg" pill block onClick={next} disabled={!h.hasAssigned}>
+          <Button size="lg" block onClick={next} disabled={!h.hasAssigned}>
             Lay out my days
             <ChevronRight size={16} aria-hidden="true" />
           </Button>
@@ -153,8 +153,8 @@ export function PrioritiesStep({ h, onNext }: { h: MesocycleDraftState; onNext: 
         title={h.confirmSkip ? `Skip ${h.confirmSkip.toLowerCase()}?` : undefined}
         footer={
           <div className="flex gap-3">
-            <Button variant="secondary" pill className="flex-1" onClick={() => h.setConfirmSkip(null)}>Keep training</Button>
-            <Button variant="danger" pill className="flex-1" onClick={h.confirmSkipMuscle}>Skip it</Button>
+            <Button variant="secondary" className="flex-1" onClick={() => h.setConfirmSkip(null)}>Keep training</Button>
+            <Button variant="danger" className="flex-1" onClick={h.confirmSkipMuscle}>Skip it</Button>
           </div>
         }
       >
@@ -170,8 +170,8 @@ export function PrioritiesStep({ h, onNext }: { h: MesocycleDraftState; onNext: 
         title="Some muscles are skipped"
         footer={
           <div className="flex gap-3">
-            <Button variant="secondary" pill className="flex-1" onClick={() => h.setConfirmUnassigned(false)}>Go back</Button>
-            <Button pill className="flex-1" onClick={() => { h.setConfirmUnassigned(false); onNext(); }}>Continue anyway</Button>
+            <Button variant="secondary" className="flex-1" onClick={() => h.setConfirmUnassigned(false)}>Go back</Button>
+            <Button className="flex-1" onClick={() => { h.setConfirmUnassigned(false); onNext(); }}>Continue anyway</Button>
           </div>
         }
       >

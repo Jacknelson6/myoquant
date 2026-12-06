@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { MarketingMenu } from '@/components/marketing-menu';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowUpRight, CalendarRange, Dumbbell, HeartPulse, LineChart, Sparkles, Star, Timer, type LucideIcon } from 'lucide-react';
 import { MyoquantMark } from '@/components/brand';
@@ -21,7 +22,7 @@ export function Nav() {
       transition={{ duration: 0.7, ease: EASE, delay: 0.1 }}
       className="glass fixed inset-x-3 top-3 z-[var(--z-nav)] mx-auto flex max-w-3xl items-center justify-between rounded-full px-2 py-1.5"
     >
-      <Link href="/" className="inline-flex min-h-[44px] items-center gap-2 px-3 text-[16px] tracking-tight" aria-label="Myoquant home">
+      <Link href="/" className="inline-flex min-h-[44px] items-center gap-2 px-3 text-md tracking-tight" aria-label="Myoquant home">
         <MyoquantMark size={18} />
         <span className="font-medium">myoquant</span>
       </Link>
@@ -32,15 +33,16 @@ export function Nav() {
           href={REPO_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm text-foreground/70 transition hover:text-foreground"
+          className="hidden min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm text-foreground/70 transition hover:text-foreground md:inline-flex"
           aria-label="Myoquant on GitHub"
         >
           <Star size={15} aria-hidden="true" />
           <span className="hidden sm:inline">GitHub</span>
         </a>
+        <MarketingMenu />
         <Link
           href="/auth"
-          className="ml-1 inline-flex min-h-[44px] min-w-[44px] items-center justify-center whitespace-nowrap rounded-full bg-foreground px-4 text-sm font-medium text-background transition hover:bg-white active:scale-[0.97]"
+          className="ml-1 inline-flex min-h-[44px] min-w-[44px] items-center justify-center whitespace-nowrap rounded-[16px] btn-ember px-4 text-sm font-medium active:scale-[0.97]"
         >
           Start free
         </Link>
@@ -56,7 +58,7 @@ const TILES: Tile[] = [
   { icon: Dumbbell, label: 'Lifting', pos: 'left-[5%] top-[10%]', delay: '0s' },
   { icon: Timer, label: 'Rest timer', pos: 'right-[6%] top-[6%]', delay: '-2s' },
   { icon: LineChart, label: 'Progress', pos: 'left-[14%] bottom-[12%]', delay: '-4s' },
-  { icon: CalendarRange, label: 'Mesocycle plan', pos: 'right-[15%] bottom-[10%]', delay: '-1s' },
+  { icon: CalendarRange, label: 'Training plan', pos: 'right-[15%] bottom-[10%]', delay: '-1s' },
   { icon: Sparkles, label: 'Coach', pos: 'left-[6%] top-[50%]', delay: '-5s' },
   { icon: HeartPulse, label: 'Recovery', pos: 'right-[5%] top-[46%]', delay: '-3s' },
 ];
@@ -91,13 +93,6 @@ export function Hero() {
           ))}
         </div>
 
-        {/* floating tiles, phones */}
-        <div className="mb-8 flex justify-center gap-3 md:hidden" aria-hidden="true">
-          {TILES.slice(0, 5).map((t) => (
-            <GlassTile key={t.label} icon={t.icon} label={t.label} delay={t.delay} className="!h-11 !w-11 !rounded-2xl" />
-          ))}
-        </div>
-
         <div className="relative mx-auto flex max-w-4xl flex-col items-center text-center">
           <motion.h1
             {...rise(0.25)}
@@ -107,23 +102,22 @@ export function Hero() {
             <span className="block">hypertrophy</span>
             <span className="block text-foreground/55">coach.</span>
           </motion.h1>
-          <motion.p {...rise(0.4)} className="mt-7 max-w-[46ch] text-[17px] leading-relaxed text-foreground/75 sm:text-[18px]">
-            Plans every block, coaches every set, and adjusts to how you recover. Built on Renaissance Periodization’s research.
+          <motion.p {...rise(0.4)} className="mt-7 max-w-[46ch] text-md leading-relaxed text-foreground/75 sm:text-lg">
+            Every set planned. Every week adjusted to how you recover.
           </motion.p>
-          <motion.div {...rise(0.52)} className="mt-9 flex flex-col items-center gap-3 sm:flex-row sm:gap-6">
+          <motion.div {...rise(0.52)} className="mt-9 flex flex-col items-center">
             <PillLink href="/auth">Start training free</PillLink>
+          </motion.div>
+          <motion.div {...rise(0.62)} className="mt-4">
             <a
               href={REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] items-center gap-1.5 text-[15px] text-foreground/75 transition hover:text-foreground"
+              className="inline-flex min-h-[44px] items-center gap-1.5 text-base text-foreground/75 transition hover:text-foreground"
             >
               Steal our code (legally) <ArrowUpRight size={16} aria-hidden="true" />
             </a>
           </motion.div>
-          <motion.p {...rise(0.62)} className="mt-5 text-[13px] text-text-muted">
-            No account needed. Works offline and installs from your phone’s browser.
-          </motion.p>
         </div>
       </div>
 
@@ -132,7 +126,7 @@ export function Hero() {
   );
 }
 
-/** Three real phone screens, overlapping, centre one larger. Fades out into the page at the bottom. */
+/** Phones: one large workout screen. Wider: three screens, overlapping, centre one larger. Fades out into the page at the bottom. */
 function DeviceRow() {
   const reduce = useReducedMotion();
   return (
@@ -147,11 +141,11 @@ function DeviceRow() {
         className="absolute inset-x-[10%] top-[10%] h-[60%] rounded-full bg-white/[0.07] blur-[90px]"
       />
       <div
-        className="relative flex max-h-[430px] items-start justify-center overflow-hidden [mask-image:linear-gradient(180deg,black_60%,transparent_100%)] sm:max-h-[720px]"
+        className="relative flex max-h-[520px] items-start justify-center overflow-hidden [mask-image:linear-gradient(180deg,black_60%,transparent_100%)] sm:max-h-[720px]"
       >
-        <DeviceFrame shot={SCREENS.home} priority className="z-0 mt-8 -mr-3 w-[27vw] max-w-[250px] sm:mt-14 sm:-mr-8 sm:w-[30%] lg:-mr-12" />
-        <DeviceFrame shot={SCREENS.workout} priority className="z-10 w-[40vw] max-w-[340px] sm:w-[38%]" />
-        <DeviceFrame shot={SCREENS.progress} priority className="z-0 mt-8 -ml-3 w-[27vw] max-w-[250px] sm:mt-14 sm:-ml-8 sm:w-[30%] lg:-ml-12" />
+        <DeviceFrame shot={SCREENS.home} priority className="z-0 mt-14 -mr-8 hidden w-[30%] max-w-[250px] sm:block lg:-mr-12" />
+        <DeviceFrame shot={SCREENS.workout} priority className="z-10 w-[78vw] max-w-[340px] sm:w-[38%]" />
+        <DeviceFrame shot={SCREENS.progress} priority className="z-0 mt-14 -ml-8 hidden w-[30%] max-w-[250px] sm:block lg:-ml-12" />
       </div>
     </motion.div>
   );

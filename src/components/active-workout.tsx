@@ -3,7 +3,7 @@
 import { motion } from "framer-motion";
 import { CalendarDays, X } from "lucide-react";
 import { IconButton, StatusDot } from "@/components/ui";
-import { spring } from "@/lib/motion";
+import { barFill, spring } from "@/lib/motion";
 import { WorkoutSummary } from "./workout-summary";
 import { useWorkoutSession } from "./workout/use-workout-session";
 import { sessionHeader, trainerCardIndex } from "./workout/flow";
@@ -11,13 +11,12 @@ import { WorkoutExerciseCard } from "./workout/exercise-card";
 import { WorkoutOverlays } from "./workout/overlays";
 import { WorkoutDock } from "./workout/dock";
 import { SetInputAccessory } from "./workout/input-accessory";
-import { TrainerBubbleSlot } from "./trainer/trainer";
 import { useTrainerLesson } from "./trainer/use-trainer-lesson";
 
 export function ActiveWorkout() {
   const session = useWorkoutSession();
   const { activeWorkout, activeMesocycle, isReview, currentWeek, dayNumber, remainingSets, overlay, setOverlay } = session;
-  const lesson = useTrainerLesson(isReview ? null : activeWorkout);
+  useTrainerLesson(isReview ? null : activeWorkout);
 
   if (!activeWorkout) return null;
   if (overlay?.kind === "summary") {
@@ -48,7 +47,7 @@ export function ActiveWorkout() {
             </p>
           </div>
           <IconButton
-            label="Mesocycle calendar"
+            label="Plan calendar"
             tone="subtle"
             onClick={() => setOverlay({ kind: "calendar" })}
             aria-expanded={overlay?.kind === "calendar"}
@@ -72,10 +71,11 @@ export function ActiveWorkout() {
         </div>
 
         {/* Session progress */}
-        <div className="h-[2px] bg-white/[0.04]">
+        <div className="h-[2px] overflow-hidden bg-white/[0.04]">
           <motion.div
-            className="h-full bg-accent-text"
-            animate={{ width: `${allTotalSets > 0 ? (allCompletedSets / allTotalSets) * 100 : 0}%` }}
+            className="h-full w-full bg-accent-text"
+            initial={false}
+            animate={barFill(allTotalSets > 0 ? allCompletedSets / allTotalSets : 0)}
             transition={spring.smooth}
           />
         </div>
@@ -84,14 +84,13 @@ export function ActiveWorkout() {
       {/* Exercise list. Bottom padding clears the floating rest timer / finish bar. */}
       <div className="flex-1 overflow-y-auto pb-[calc(10rem+env(safe-area-inset-bottom,0px))]">
         {/* The trainer's Lesson sits in the flow above the lifts, so it never covers a set row or the rest timer. */}
-        <TrainerBubbleSlot concept={lesson.concept} onDismiss={lesson.dismiss} className="px-4 pt-3" />
         <div className="divide-y divide-border">
           {session.exercises.map((exercise, exerciseIdx) => (
             <WorkoutExerciseCard
               key={`${exercise.exerciseId}-${exerciseIdx}`}
               session={session}
               exerciseIdx={exerciseIdx}
-              trainer={exerciseIdx === trainerCardIndex(!!lesson.concept, session.firstIncompleteExIdx)}
+              trainer={exerciseIdx === trainerCardIndex(false, session.firstIncompleteExIdx)}
             />
           ))}
         </div>

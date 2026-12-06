@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Exercise } from "@/lib/store";
+import { SELECTED_CHIP } from "@/components/ui/chip";
 
 /** Rest length choices offered from the timer. */
 export const REST_PRESETS = [60, 90, 120, 180] as const;
@@ -116,7 +117,7 @@ export function RestTimer({
         <button
           type="button"
           onClick={() => adjust(-15)}
-          className="h-11 min-w-[52px] rounded-full bg-white/[0.06] px-3 text-sm font-semibold tabular-nums text-foreground active:scale-95"
+          className="h-11 min-w-[52px] rounded-[16px] bg-white/[0.06] px-3 text-sm font-semibold tabular-nums text-foreground active:scale-95"
           aria-label="Remove 15 seconds"
         >
           -15s
@@ -126,10 +127,10 @@ export function RestTimer({
           onClick={() => setPicking((p) => !p)}
           aria-expanded={picking}
           aria-label={`${done ? "Rest over" : `${formatClock(remainingMs / 1000)} rest left`}. Change rest length`}
-          className="flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-xl"
+          className="flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-[16px]"
         >
           <span
-            className={cn("num-display text-[34px]", done ? "text-accent-text" : "text-foreground")}
+            className={cn("num-display text-4xl", done ? "text-accent-text" : "text-foreground")}
             aria-live={done ? "assertive" : "off"}
           >
             {done ? "Go" : formatClock(remainingMs / 1000)}
@@ -138,7 +139,7 @@ export function RestTimer({
         <button
           type="button"
           onClick={() => adjust(15)}
-          className="h-11 min-w-[52px] rounded-full bg-white/[0.06] px-3 text-sm font-semibold tabular-nums text-foreground active:scale-95"
+          className="h-11 min-w-[52px] rounded-[16px] bg-white/[0.06] px-3 text-sm font-semibold tabular-nums text-foreground active:scale-95"
           aria-label="Add 15 seconds"
         >
           +15s
@@ -146,7 +147,7 @@ export function RestTimer({
         <button
           type="button"
           onClick={onSkip}
-          className="h-11 rounded-full px-3 text-sm font-semibold text-accent-text active:scale-95"
+          className="h-11 rounded-[16px] px-3 text-sm font-semibold text-accent-text active:scale-95"
         >
           {done ? "Done" : "Skip"}
         </button>
@@ -166,7 +167,7 @@ export function RestTimer({
               }}
               className={cn(
                 "h-11 flex-1 rounded-full text-sm font-semibold tabular-nums",
-                currentLength === sec ? "bg-accent text-background" : "bg-white/[0.06] text-foreground"
+                currentLength === sec ? SELECTED_CHIP : "bg-white/[0.06] text-foreground"
               )}
             >
               {formatClock(sec)}

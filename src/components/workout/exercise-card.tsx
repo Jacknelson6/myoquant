@@ -65,7 +65,7 @@ export function WorkoutExerciseCard({ session, exerciseIdx, trainer }: {
       {/* Exercise name, one target chip, actions */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1 pt-1">
-          <h3 className="text-[17px] font-semibold leading-snug">{exData.name}</h3>
+          <h3 className="text-md font-semibold leading-snug">{exData.name}</h3>
           <div className="mt-1">
             <StatusDot tone="accent" className="normal-case tracking-normal text-xs tabular-nums">
               {chip}

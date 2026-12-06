@@ -29,7 +29,7 @@ const FEATURES = [
   {
     icon: TrendingUp,
     title: 'End-of-block reports',
-    body: 'After each mesocycle, review progressive-overload percentage per muscle, top exercises ranked by pump and progression, and updated volume-landmark estimates for your next block.',
+    body: 'After each plan, review progressive-overload percentage per muscle, top exercises ranked by pump and progression, and updated volume-landmark estimates for your next block.',
   },
 ];
 
@@ -44,8 +44,8 @@ export default function FeaturesPage() {
           transition={{ type: 'spring', stiffness: 100, damping: 20 }}
           className="text-center"
         >
-          <h1 className="text-4xl md:text-6xl font-bold tracking-tighter mb-4">Everything Myoquant can do</h1>
-          <p className="text-text-muted text-lg mb-16 max-w-xl mx-auto">
+          <h1 className="text-4xl md:text-display-xl font-bold tracking-tighter mb-12 md:mb-4">Everything Myoquant can do</h1>
+          <p className="hidden text-text-muted text-lg mb-16 max-w-xl mx-auto md:block">
             The volume-landmark framework and autoregulation, working together across plan, train,
             and progress.
           </p>
@@ -60,14 +60,14 @@ export default function FeaturesPage() {
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ type: 'spring', stiffness: 90, damping: 20, delay: 0.1 + i * 0.06 }}
-                className="flex gap-4 rounded-2xl border border-border bg-surface p-6"
+                className="flex gap-4 rounded-[16px] border border-border bg-surface p-6"
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-muted">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[16px] bg-accent-muted">
                   <Icon size={20} className="text-accent-text" aria-hidden="true" />
                 </div>
                 <div>
                   <h2 className="text-lg font-semibold tracking-tight">{feature.title}</h2>
-                  <p className="mt-1.5 text-sm leading-relaxed text-text-muted">{feature.body}</p>
+                  <p className="mt-1.5 hidden text-sm leading-relaxed text-text-muted md:block">{feature.body}</p>
                 </div>
               </motion.div>
             );
@@ -77,13 +77,13 @@ export default function FeaturesPage() {
         <div className="mt-12 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
           <Link
             href="/auth"
-            className="inline-flex min-h-[44px] h-12 items-center justify-center rounded-xl bg-accent px-8 text-sm font-semibold text-background transition hover:bg-white active:scale-[0.97]"
+            className="inline-flex min-h-[44px] h-12 items-center justify-center rounded-[16px] btn-ember px-8 text-sm font-semibold active:scale-[0.97]"
           >
             Create free account
           </Link>
           <Link
             href="/"
-            className="inline-flex min-h-[44px] h-12 items-center justify-center rounded-xl border border-border-strong px-8 text-sm font-semibold text-foreground transition hover:bg-surface-hover active:scale-[0.97]"
+            className="inline-flex min-h-[44px] h-12 items-center justify-center rounded-[16px] border border-border-strong px-8 text-sm font-semibold text-foreground transition hover:bg-surface-hover active:scale-[0.97]"
           >
             Back to home
           </Link>

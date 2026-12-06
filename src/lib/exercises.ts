@@ -418,7 +418,7 @@ export const EXERCISE_DATABASE: Exercise[] = [
   ex("machine-standing-calf-raise", "Standing Calf Raise", "Calves", [], "machine", "beginner", ["Shoulders under pads, balls of feet on edge.", "Full stretch at bottom, rise to peak contraction."],
     1, "medium", true, "low", "low", { min: 12, max: 20 }, 1,
     "Straight knee targets gastrocnemius; full stretch at bottom is critical for calf hypertrophy"),
-  ex("machine-seated-calf-raise", "Seated Calf Raise", "Calves", [], "machine", "beginner", ["Pad on lower thighs.", "Targets soleus — deep stretch and squeeze."],
+  ex("machine-seated-calf-raise", "Seated Calf Raise", "Calves", [], "machine", "beginner", ["Pad on lower thighs.", "Targets soleus: deep stretch and squeeze."],
     1, "medium", true, "low", "low", { min: 12, max: 20 }, 1,
     "Bent knee isolates soleus; the soleus is the larger calf muscle and responds well to higher reps"),
   ex("smith-calf-raise", "Smith Machine Calf Raise", "Calves", [], "machine", "beginner", ["Bar on back, balls of feet on plate.", "Full range, pause at stretch."],

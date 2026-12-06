@@ -16,6 +16,8 @@ type Sent = { method: string; path: string; search: string; epoch: string | null
 let sent: Sent[];
 let respond: (req: Sent) => Response | Promise<Response>;
 let getUserCalls = 0;
+/** Each time the queue was written to IndexedDB, how many requests had gone out by then. */
+let queueSaves: number[] = [];
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 const offline = () => { throw new TypeError("fetch failed"); };
@@ -27,7 +29,10 @@ before(async () => {
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "synthetic-anon-key";
   const { idbStorage } = await import("../src/lib/idb-storage.ts");
   mock.method(idbStorage, "getItem", async (name: string) => storage.get(name) ?? null);
-  mock.method(idbStorage, "setItem", async (name: string, value: string) => { storage.set(name, value); });
+  mock.method(idbStorage, "setItem", async (name: string, value: string) => {
+    if (name === "myoquant-outbox") queueSaves.push(sent.length);
+    storage.set(name, value);
+  });
   mock.method(idbStorage, "removeItem", async (name: string) => { storage.delete(name); });
   mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init), url = new URL(request.url);
@@ -51,6 +56,7 @@ before(async () => {
 beforeEach(async () => {
   sent = []; respond = ok; getUserCalls = 0;
   await outbox.resetOutboxForTests();
+  queueSaves = [];
   const local = fixtureSnapshot();
   const meso = local.mesocycles[0];
   useAppStore.setState({ ...local.preferences, profile: local.profile, mesocycles: local.mesocycles,
@@ -288,4 +294,80 @@ test("saveDecisions resolves once queued, even offline, and the sync chip shows 
   await outbox.settleOutbox();
   assert.equal(status.useSyncStatus.getState().state, "offline");
   assert.equal(status.useSyncStatus.getState().pending, 1);
+});
+
+test("a row the server already accepted is not sent again when nothing in it changed", async () => {
+  const store = useAppStore.getState();
+  store.updateMesocycle("meso-a", { name: "Same" });
+  await outbox.settleOutbox();
+  assert.equal(writesTo("/rest/v1/mesocycles").length, 1);
+  sent = [];
+  useAppStore.getState().updateMesocycle("meso-a", { name: "Same" });
+  useAppStore.getState().updateWeightUnit(useAppStore.getState().profile!.weightUnit);
+  await outbox.settleOutbox();
+  assert.equal(sent.length, 1, "only the profile row, never sent before, goes out");
+  sent = [];
+  useAppStore.getState().updateWeightUnit(useAppStore.getState().profile!.weightUnit);
+  await outbox.settleOutbox();
+  assert.equal(sent.length, 0, "the unchanged profile field is not re-sent");
+  assert.deepEqual(await outbox.readOutbox(), []);
+  // A real change still goes out.
+  useAppStore.getState().updateMesocycle("meso-a", { name: "Different" });
+  await outbox.settleOutbox();
+  assert.equal(writesTo("/rest/v1/mesocycles").length, 1);
+});
+
+test("after a cloud refresh moves the epoch, an unchanged row is sent again", async () => {
+  useAppStore.getState().updateMesocycle("meso-a", { name: "Same" });
+  await outbox.settleOutbox();
+  sent = [];
+  cloud.setCloudEpoch(OWNER, 2);
+  useAppStore.getState().updateMesocycle("meso-a", { name: "Same" });
+  await outbox.settleOutbox();
+  assert.equal(writesTo("/rest/v1/mesocycles").length, 1, "the cloud may hold something else now, so the row is re-sent");
+  assert.equal(sent[0].epoch, "2");
+});
+
+test("another device's save read back by a refresh (same epoch) does not hide this device's next write of its old value", async () => {
+  // Phone saves X; the server accepts it.
+  useAppStore.getState().updateMesocycle("meso-a", { name: "X" });
+  await outbox.settleOutbox();
+  assert.equal(writesTo("/rest/v1/mesocycles").length, 1);
+  // Desktop saves Y. An app write never moves the agent epoch, so the phone's refresh reads Y under epoch 1.
+  const cloudMeso = { ...structuredClone(useAppStore.getState().mesocycles[0]), name: "Y" };
+  const prefs = useAppStore.getState();
+  respond = req => req.path === "/rest/v1/rpc/app_read_state"
+    ? json({ version: 1, user_id: OWNER, epoch: 1, profile: null, preferences: { user_id: OWNER,
+        favorite_exercises: prefs.favoriteExercises, custom_exercises: prefs.customExercises, custom_splits: prefs.customSplits,
+        onboarding_complete: prefs.onboardingComplete, active_workout: prefs.activeWorkout },
+      mesocycles: [{ id: cloudMeso.id, user_id: OWNER, name: cloudMeso.name, split: cloudMeso.split, active: cloudMeso.active,
+        duration_weeks: cloudMeso.durationWeeks, start_week: cloudMeso.startWeek, workouts: cloudMeso.workouts,
+        week_workouts: cloudMeso.weekWorkouts ?? {}, volume_progression: cloudMeso.volumeProgression, muscle_priorities: null,
+        completed_workouts: cloudMeso.completedWorkouts ?? [], report: null, created_at: new Date(cloudMeso.createdAt).toISOString() }] })
+    : ok();
+  const { hydrateFromCloud } = await import("../src/lib/sync.ts");
+  await hydrateFromCloud(OWNER);
+  await outbox.settleOutbox();
+  assert.equal(useAppStore.getState().mesocycles[0].name, "Y");
+  assert.equal(cloud.getCloudEpoch(), 1);
+  // Phone renames it back to X: the server holds Y, so the write must go out.
+  sent = []; respond = ok;
+  useAppStore.getState().updateMesocycle("meso-a", { name: "X" });
+  await outbox.settleOutbox();
+  const writes = writesTo("/rest/v1/mesocycles");
+  assert.equal(writes.length, 1, "the server no longer holds X, so X is sent again");
+  assert.equal((writes[0].body as { name: string }).name, "X");
+});
+
+test("writes made together are queued with one save and go out in one flush", async () => {
+  const store = useAppStore.getState();
+  store.updateMesocycle("meso-a", { name: "Batch" });
+  store.updateWeightUnit(store.profile!.weightUnit === "kg" ? "lbs" : "kg");
+  store.updateAutoProgression(!store.profile!.autoProgression);
+  store.setOnboardingComplete(true);
+  await outbox.settleOutbox();
+  assert.equal(queueSaves.filter(n => n === 0).length, 1, "the burst is written to IndexedDB once before anything is sent");
+  assert.deepEqual(sent.map(s => s.path).sort(), ["/rest/v1/mesocycles", "/rest/v1/profiles", "/rest/v1/user_preferences"],
+    "the two profile fields fold into one row");
+  assert.deepEqual(await outbox.readOutbox(), []);
 });

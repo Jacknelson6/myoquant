@@ -69,8 +69,8 @@ test("bad backups are refused with a plain message and change nothing", async ()
     ["not json", "this is not json", /isn't a Myoquant backup/],
     ["an array", "[]", /isn't a Myoquant backup/],
     ["no version", JSON.stringify({ mesocycles: [] }), /isn't a Myoquant backup/],
-    ["mesocycles not a list", JSON.stringify({ ...goodBackup(), mesocycles: "nope" }), /training blocks/i],
-    ["block missing its id", JSON.stringify({ ...goodBackup(), mesocycles: [{ ...fixtureMesocycle(), id: undefined }] }), /block 1/i],
+    ["mesocycles not a list", JSON.stringify({ ...goodBackup(), mesocycles: "nope" }), /your plans/i],
+    ["plan missing its id", JSON.stringify({ ...goodBackup(), mesocycles: [{ ...fixtureMesocycle(), id: undefined }] }), /plan 1/i],
     ["a bad weight unit", JSON.stringify({ ...goodBackup(), profile: { ...goodBackup().profile, weightUnit: "stone" } }), /profile/i],
   ];
   for (const [label, json, expected] of cases) {
@@ -111,4 +111,19 @@ test("a good backup is applied through queued writes, deletes before upserts", a
   assert.deepEqual(sent.map(s => `${s.method} ${s.path}`),
     ["DELETE /rest/v1/mesocycles", "POST /rest/v1/mesocycles", "POST /rest/v1/profiles", "POST /rest/v1/user_preferences"]);
   assert.deepEqual(await outbox.readOutbox(), []);
+});
+
+test("backups round trip ranked goals; an older backup without them restores goals = [goal]", async () => {
+  const ranked = goodBackup();
+  const withGoals = { ...ranked, profile: { ...ranked.profile, goal: "strength", goals: ["fat-loss", "strength"] } };
+  assert.equal(backup.importBackup(JSON.stringify(withGoals)).ok, true);
+  assert.deepEqual(useAppStore.getState().profile?.goals, ["fat-loss", "strength"]);
+  const exported = JSON.parse(JSON.stringify(backup.backupData(useAppStore.getState())));
+  assert.deepEqual(exported.profile.goals, ["fat-loss", "strength"]);
+  const legacy = { ...ranked, profile: { ...ranked.profile, goal: "maintenance" } };
+  assert.equal(backup.importBackup(JSON.stringify(legacy)).ok, true);
+  assert.deepEqual(useAppStore.getState().profile?.goals, ["maintenance"]);
+  const bad = { ...ranked, profile: { ...ranked.profile, goals: ["cardio"] } };
+  assert.equal(backup.importBackup(JSON.stringify(bad)).ok, false);
+  await outbox.settleOutbox();
 });

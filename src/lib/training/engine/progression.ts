@@ -120,12 +120,14 @@ export interface ProgressionInput {
   holdLoad?: "mild" | "note" | "readiness";
   /** Recovery session: last time's weights at half the reps. */
   recovery?: boolean;
+  /** Reps a lift may climb past the top of its range before load goes up (cutting favours holding load; phase.ts). */
+  loadRepBuffer?: number;
   muscle?: MuscleGroup;
   suggestedWeight?: number;
 }
 
 export type ProgressionKind = "first" | "reps" | "moreInTank" | "load" | "bigJump" | "repeat" | "bodyweight" | "bodyweightTop"
-  | "holdMild" | "holdNote" | "holdReadiness" | "pain" | "recovery";
+  | "holdMild" | "holdNote" | "holdReadiness" | "pain" | "recovery" | "cutReps";
 
 export interface Progression { targets: SetTarget[]; kind: ProgressionKind; reason: string; firstExposure: boolean }
 
@@ -260,6 +262,11 @@ export function nextSetTargets(input: ProgressionInput): Progression {
   }
 
   const a0 = anchors[0], p0 = projected[0];
+  const buffer = input.loadRepBuffer ?? 0;
+  if (buffer > 0 && p0 > range.max && p0 <= range.max + buffer) {
+    // Cutting: recovery is tighter, so the same weight for a rep or two more before the load goes up.
+    return done("cutReps", anchors.map((a, i) => ({ weight: a.weight, reps: Math.min(projected[i], range.max + buffer) })), { added });
+  }
   let working = a0.weight;
   let kind: ProgressionKind = rose ? "moreInTank" : "reps";
   if (p0 > range.max) {
@@ -330,6 +337,7 @@ export function reasonFor(kind: ProgressionKind, ctx: ReasonContext): string {
     case "reps": return `Same weight, ${moreReps(ctx.added ?? 1)} than last time on each set.${downs}`;
     case "moreInTank": return `You had more left in the tank last time, so aim for ${repSpan(targets)} reps at ${w}.${downs}`;
     case "load": return `You hit the top of the range last time. Try ${w} for ${repSpan(targets)} reps.${downs}`;
+    case "cutReps": return `You are cutting, so stay at ${w} and add reps before adding weight.`;
     case "bigJump": return `The next weight up is a big jump, so stay at ${w} and add reps first.`;
     case "repeat": return "You went harder than planned last time, so repeat the same weight and reps.";
     case "bodyweight": return `${ctx.added === undefined || ctx.added === 1 ? "One more rep" : `${ctx.added} more reps`} than last time on each set.`;

@@ -16,6 +16,12 @@ export interface ReviewInput {
     /** Planned vs logged reps across the sets that had a target. */
     targetVsActual?: { setsPlanned: number; setsDone: number; repsPlanned: number; repsDone: number } | null }[];
   nextWeekWorkouts: { workoutId: string; name: string; exercises: { exerciseId: string; targetSets: number }[] }[];
+  /** The lifter's standing notes from Settings (injuries, preferences, equipment, schedule). Optional for older clients. */
+  lifterNotes?: string;
+  /** The lifter's ranked goals, most important first, as plain labels ("Build muscle"). Optional for older clients. */
+  goals?: string[];
+  /** Notes the lifter wrote on this week's workouts, oldest first. */
+  workoutNotes?: { workout: string; notes: string }[];
 }
 type Why = { title: string; rationale: string };
 export type ReviewProposal =

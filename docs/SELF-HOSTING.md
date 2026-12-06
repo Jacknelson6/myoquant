@@ -69,6 +69,17 @@ A free [Supabase](https://supabase.com) project adds sign-in, backup and sync be
 
    Cloudflare: **Settings > Variables and Secrets** (add them for Production). Netlify: **Site configuration > Environment variables**.
 
+5. Two account safety settings live in the dashboard, not in the migrations. Turn both on:
+   - **Authentication > Providers > Email (or Attack Protection):** turn on **Leaked password protection**, so sign-up and password changes refuse passwords found in known breaches.
+   - **Settings > Database > Connection pooling (Auth server connections):** switch Auth from a fixed number of connections to a **percentage** (10 to 20% suits a small project), so Auth scales with the database size instead of staying at 10.
+
+Notes on what the database advisor (**Advisors > Security / Performance**) may still show after `db push`:
+
+- **RLS enabled, no policy** on `agent_state`, `agent_credentials`, `agent_previews`, `agent_audit`, `weekly_review_attempts`, `wearable_tokens` and `wearable_oauth_states`: intended. Only the service role and the database's own functions reach these tables.
+- **Security definer function executable by authenticated** for `agent_epoch`, `agent_grant_oauth`, `agent_list_keys`, `agent_revoke_key`, `delete_my_data` and `get_plan_share`: intended, the app calls them with the signed-in user's session. `get_plan_share` is also callable without an account; it powers public share links and returns only a live link's snapshot.
+- **Unused index**: only drop one after it has stayed unused under real traffic for a few weeks.
+- The app never uses the GraphQL API. Signed-out visitors have no table access, so nothing shows in its public schema; you can also turn GraphQL off under **Integrations > GraphQL**.
+
 Sign-up now works on your copy, and "Use without an account" is still there for anyone who wants it.
 
 ## 4. Add an AI key (weekly review)

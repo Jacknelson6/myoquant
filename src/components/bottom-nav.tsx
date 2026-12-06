@@ -2,19 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Calendar, Dumbbell, BarChart3, Settings } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { EmberIcon } from "@/components/rewards/ember-icon";
+import type { IconName } from "@/lib/progress/icons";
 import { cn } from "@/lib/utils";
 
-const tabs = [
-  { href: "/dashboard", label: "Home", icon: Home },
-  { href: "/mesocycle", label: "Mesocycle", icon: Calendar },
-  { href: "/workout", label: "Workout", icon: Dumbbell },
-  { href: "/progress", label: "Progress", icon: BarChart3 },
-  { href: "/settings", label: "Settings", icon: Settings },
+const tabs: { href: string; label: string; icon: IconName }[] = [
+  { href: "/dashboard", label: "Home", icon: "home" },
+  { href: "/mesocycle", label: "Plan", icon: "plan" },
+  { href: "/workout", label: "Workout", icon: "workout" },
+  { href: "/progress", label: "Progress", icon: "progress" },
+  { href: "/settings", label: "Settings", icon: "settings" },
 ];
 
 export function BottomNav() {
   const pathname = usePathname();
+  const reduce = useReducedMotion();
   // Always shown on app routes, including during a live workout (the workout dock sits just above it).
   // It stays put while scrolling, like a native tab bar: hiding it on scroll fought iOS momentum scrolling.
   const showOnRoutes = ["/dashboard", "/mesocycle", "/workout", "/progress", "/settings"];
@@ -35,22 +38,29 @@ export function BottomNav() {
       <div className="pointer-events-auto mx-auto flex h-16 max-w-md items-stretch gap-1 glass rounded-[24px] p-1.5">
         {tabs.map((tab) => {
           const isActive = isTabActive(tab.href);
-          const Icon = tab.icon;
           return (
             <Link
               key={tab.href}
               href={tab.href}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "relative flex min-h-[44px] min-w-[44px] flex-1 flex-col items-center justify-center gap-1 rounded-2xl",
-                "text-xs font-medium transition-colors",
-                isActive
-                  ? "bg-white/[0.08] text-foreground"
-                  : "text-text-muted pointer-fine:hover:text-foreground/80",
+                "relative flex min-h-[44px] min-w-[44px] flex-1 flex-col items-center justify-center gap-1 rounded-[16px]",
+                "text-xs font-medium transition-[color,transform] duration-150 active:scale-[0.94]",
+                isActive ? "text-foreground" : "text-text-muted pointer-fine:hover:text-foreground/80",
               )}
             >
-              <Icon size={20} strokeWidth={isActive ? 2 : 1.6} className={cn(isActive && "text-accent-text")} />
-              <span>{tab.label}</span>
+              {/* One glass lens that slides between tabs, like the iOS tab bar. */}
+              {isActive && (
+                <motion.span
+                  layoutId="nav-lens"
+                  aria-hidden="true"
+                  className="nav-lens absolute inset-0 rounded-[16px]"
+                  transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 38, mass: 0.9 }}
+                />
+              )}
+              {/* Ember art: lit on the current tab, dimmed on the rest. */}
+              <EmberIcon name={tab.icon} size={24} dim={!isActive} className="relative transition-[filter,opacity] duration-200" />
+              <span className="relative">{tab.label}</span>
             </Link>
           );
         })}

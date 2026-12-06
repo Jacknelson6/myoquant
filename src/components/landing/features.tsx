@@ -14,10 +14,10 @@ function Split({
         <h3 className="text-[clamp(1.9rem,3.6vw,2.8rem)] font-light leading-[1.08] tracking-[-0.03em] [text-wrap:balance]">
           {title} <span className="text-foreground/50">{soft}</span>
         </h3>
-        <p className="mt-5 max-w-[46ch] text-[16px] leading-relaxed text-text-muted">{body}</p>
+        <p className="mt-5 hidden max-w-[46ch] md:block text-md leading-relaxed text-text-muted">{body}</p>
         <ul className="mt-7 space-y-3.5">
           {bullets.map((b) => (
-            <li key={b} className="flex gap-3 text-[15px]">
+            <li key={b} className="flex gap-3 text-base">
               <Check size={18} className="mt-0.5 shrink-0 text-foreground/80" aria-hidden="true" />
               {b}
             </li>

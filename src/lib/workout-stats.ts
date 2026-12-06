@@ -21,7 +21,7 @@ export function getWeekRange(now: number = Date.now()): { start: number; end: nu
   return calendarWeek(now);
 }
 
-// Estimated 1RM — average of Epley and Brzycki. Reps are capped at 15 inside
+// Estimated 1RM: average of Epley and Brzycki. Reps are capped at 15 inside
 // the formula (estimates degrade at very high reps) so the result stays
 // continuous and non-decreasing in reps: more reps at the same weight can
 // never lower the estimate.
@@ -80,7 +80,7 @@ export function setsPerMuscleThisWeek(mesocycles: Mesocycle[]): Record<MuscleGro
   ALL_MUSCLE_GROUPS.forEach((m) => (counts[m] = 0));
 
   // Resolve custom exercises straight from the store rather than relying on
-  // the module-global lookup registered in a useEffect — that registration
+  // the module-global lookup registered in a useEffect; that registration
   // runs after the render that computes these stats, so freshly hydrated
   // custom exercises would otherwise be silently dropped.
   const customExercises = useAppStore.getState().customExercises;

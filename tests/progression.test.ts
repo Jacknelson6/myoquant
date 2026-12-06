@@ -72,6 +72,21 @@ test("reps-left dropping too far too early repeats the same weight and reps", ()
 
 // --- (c) top of range adds load ---
 
+test("(c) cutting holds the load while reps climb up to 2 past the top, then adds it", () => {
+  const hist = [session(2, [[60, 10], [60, 9], [60, 8]], 2)];
+  const cut = nextSetTargets(input({ range: { min: 5, max: 10 }, weekRIR: 1, history: hist, loadRepBuffer: 2 }));
+  assert.equal(cut.kind, "cutReps");
+  assert.ok(cut.targets.every(t => t.weight === 60), JSON.stringify(cut.targets));
+  assert.equal(cut.targets[0].reps, 11);
+  assert.doesNotMatch(cut.reason, JARGON);
+  assert.ok(!cut.reason.includes("\u2014"));
+  assert.match(cut.reason, /cutting/i);
+  const past = nextSetTargets(input({ range: { min: 5, max: 10 }, weekRIR: 1, history: [session(2, [[60, 12], [60, 11], [60, 10]], 2)], loadRepBuffer: 2 }));
+  assert.equal(past.kind, "load", "13 reps is past the buffer, so the load goes up");
+  const maintain = nextSetTargets(input({ range: { min: 5, max: 10 }, weekRIR: 1, history: hist }));
+  assert.equal(maintain.kind, "load", "maintaining adds load as soon as reps pass the top");
+});
+
 test("(c) passing the top of the range adds one load step, reps land in range, reason names the weight", () => {
   const p = nextSetTargets(input({ range: { min: 5, max: 10 }, weekRIR: 1, history: [session(2, [[60, 10], [60, 9], [60, 8]], 2)] }));
   assert.equal(p.kind, "load");

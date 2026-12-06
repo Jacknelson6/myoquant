@@ -17,7 +17,6 @@ export function AboutSection() {
       {!standalone && (
         <SettingsRow
           label="Add to Home Screen"
-          hint="Open Myoquant like an app, full screen and offline."
           onClick={() => setInstallOpen(true)}
         />
       )}

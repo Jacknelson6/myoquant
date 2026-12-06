@@ -11,7 +11,7 @@ import { buildSession } from "@/lib/training/engine/session";
 import { explainWeek } from "@/lib/training/lifecycle";
 import { getRIRForWeek, isDeloadWeek } from "@/lib/rir";
 import { Button, SectionTitle, Stat, StatusDot, type Tone } from "@/components/ui";
-import { TermText, TrainerSays } from "@/components/trainer/trainer";
+import { MyoCard } from "@/components/trainer/trainer";
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 
 interface WorkoutSummaryProps {
@@ -189,7 +189,7 @@ export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps)
     if (!meso || !week || !profile) return [];
     try {
       const trained = new Set(workout.exercises.filter((e) => e.sets.some(isLoggedSet)).map((e) => getExerciseById(e.exerciseId)?.primaryMuscle));
-      const { decided, muscles } = explainWeek({ meso, week, profile, lookup: getExerciseById, activeWorkout: workout });
+      const { decided, muscles } = explainWeek({ meso, week, profile, lookup: getExerciseById, activeWorkout: workout, mesocycles });
       if (!decided) return [];
       return muscles
         .filter((m) => trained.has(m.muscle) && m.action !== undefined)
@@ -199,7 +199,7 @@ export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps)
     } catch {
       return [];
     }
-  }, [meso, week, profile, workout]);
+  }, [meso, week, profile, workout, mesocycles]);
 
   // What happens next, from the progression engine.
   const coach = useMemo(() => {
@@ -225,7 +225,7 @@ export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps)
 
       const lines: string[] = [];
       if (!next) {
-        lines.push("That was the last session of this mesocycle. Take a few easy days, then set up the next block.");
+        lines.push("That was the last session of this plan. Take a few easy days, then set up the next plan.");
         return lines;
       }
       lines.push(`Next up: ${next.name}${nextWeek !== week ? `, week ${nextWeek}` : ""}.`);
@@ -286,7 +286,7 @@ export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps)
       <div className="mx-auto w-full max-w-md flex-1 px-4 pb-6 pt-[max(env(safe-area-inset-top),28px)]">
         <motion.header {...fade(0)} className="mb-5">
           <p className="text-sm text-text-muted">{dateLabel}</p>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight">{title}</h1>
+          <h1 className="mt-1 text-title font-semibold leading-tight">{title}</h1>
         </motion.header>
 
         <motion.div {...fade(0.05)} className="mb-7 grid grid-cols-3 gap-2">
@@ -311,7 +311,7 @@ export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps)
                     {w.icon}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-medium">{w.exercise}</p>
+                    <p className="truncate text-base font-medium">{w.exercise}</p>
                     <p className="text-sm text-text-muted tabular-nums">{w.change}</p>
                   </div>
                   <StatusDot tone={w.tone} className="shrink-0">
@@ -321,7 +321,7 @@ export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps)
               ))}
             </ul>
           ) : (
-            <p className="card px-4 py-3.5 text-[15px] leading-relaxed text-foreground/85">{emptyMessage}</p>
+            <p className="card px-4 py-3.5 text-base leading-relaxed text-foreground/85">{emptyMessage}</p>
           )}
         </motion.section>
 
@@ -344,21 +344,21 @@ export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps)
                     <SectionTitle>
                       <span id="sets-title">Your sets this week</span>
                     </SectionTitle>
-                    <div className="card space-y-2 px-4 py-3.5 text-[15px] leading-relaxed text-foreground/85">
+                    <div className="card space-y-2 px-4 py-3.5 text-base leading-relaxed text-foreground/85">
                       {setLines.map((line, i) => (
-                        <p key={i}><TermText text={line} /></p>
+                        <p key={i}>{line}</p>
                       ))}
                     </div>
                   </section>
                 )}
                 {coach && coach.length > 0 && (
-                  <TrainerSays pose="thinking" className="mt-3">
+                  <MyoCard flat pose="thinking" size={44} className="mt-3">
                     <div className="space-y-2">
                       {coach.map((line, i) => (
-                        <p key={i}><TermText text={line} /></p>
+                        <p key={i}>{line}</p>
                       ))}
                     </div>
-                  </TrainerSays>
+                  </MyoCard>
                 )}
               </div>
             )}

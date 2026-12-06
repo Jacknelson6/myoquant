@@ -1,45 +1,12 @@
 import type { Mesocycle } from "../training/types.ts";
-import { AgentError } from "../agents/types.ts";
-import { exerciseCatalog, prepareChange } from "../agents/domain.ts";
-import { isDeloadWeek } from "../rir.ts";
-import { canDeloadAt, deloadNow, workoutsForWeek } from "../training/weeks.ts";
-import { proposalToOperation } from "./proposals.ts";
+import { AgentError, type Snapshot } from "../agents/types.ts";
+import { prepareChange } from "../agents/domain.ts";
+import type { Decision, DecidableReview, DecisionChoice } from "./decide.ts";
 import { storeSnapshot, type StoreState } from "./snapshot.ts";
 import type { ReviewProposal } from "./types.ts";
 import type { Verdict } from "../home-summary.ts";
 
-/** Most recent fully completed week that is not the deload week, or null. */
-export function reviewableWeek(meso: Mesocycle): number | null {
-  for (let w = meso.durationWeeks; w >= 1; w--) {
-    if (isDeloadWeek(w, meso.durationWeeks)) continue;
-    const slots = workoutsForWeek(meso, w);
-    const done = (meso.completedWorkouts ?? []).filter(r => r.week === w);
-    if (slots.length && slots.every(s => done.some(r => r.workoutId === s.id))) return w;
-  }
-  return null;
-}
-
-/** Proposals apply to week + 1. When that is the deload or past the block, undecided proposals are not actionable.
- * deload_now is also hidden when deloadNow would refuse it (the block would be under 3 weeks).
- * Decided proposals always stay visible, so an applied deload_now (which shortens the block) still shows "Applied".
- * Each entry keeps its index in the stored list: decisions are keyed by that index. */
-export function visibleProposals(meso: Mesocycle, week: number, proposals: ReviewProposal[],
-  decisions: Record<string, unknown> = {}): { proposal: ReviewProposal; index: number }[] {
-  const actionable = week + 1 < meso.durationWeeks;
-  const shown = proposals.map((proposal, index) => ({ proposal, index })).filter(({ proposal, index }) =>
-    decisions[index] !== undefined ||
-    (actionable && (proposal.type !== "deload_now" || canDeloadAt(meso, week + 1))));
-  // A deload that is still on the table (shown and not dismissed) wins: an undecided
-  // "add sets" suggestion would contradict it, so it is not offered alongside.
-  const deloading = shown.some(({ proposal, index }) => proposal.type === "deload_now" && decisions[index] !== "dismissed");
-  if (!deloading) return shown;
-  const baseline = workoutsForWeek(meso, week + 1);
-  return shown.filter(({ proposal: p, index }) => {
-    if (decisions[index] !== undefined || p.type !== "set_sets") return true;
-    const current = baseline.find(w => w.id === p.workoutId)?.exercises.find(e => e.exerciseId === p.exerciseId)?.targetSets;
-    return current !== undefined && p.targetSets < current;
-  });
-}
+export { reviewableWeek, visibleProposals } from "./decide.ts";
 
 /**
  * The week's verdict, derived from data so the headline can never disagree with a
@@ -79,27 +46,23 @@ export function showReviewCard(s: { signedIn: boolean; hasMeso: boolean; week: n
   return s.signedIn && s.hasMeso && s.week !== null;
 }
 
-const PROPOSAL_ERRORS: Record<string, string> = {
-  unknown_target: "That exercise is no longer in next week's plan.",
-  no_change: "Next week already has that change.",
-  invalid_swap: "That swap isn't possible in this workout.",
-  deload_too_early: "It's too early in the block to deload.",
-  deload_not_earlier: "Your deload is already next week.",
-  unknown_exercise: "That replacement exercise isn't available.",
-};
+/** A review as the card holds it (src/lib/review/client.ts StoredReview) with the plan and week it reviews. */
+export type CardReview = DecidableReview & { id: string };
 
-/** Resolves a proposal into a mesocycle update. Throws an Error with a user-facing message. */
-export function planApply(state: StoreState, meso: Mesocycle, week: number, p: ReviewProposal, now = Date.now()): Partial<Mesocycle> {
+/**
+ * The card's Apply or Dismiss: the connector's decide_review_suggestion run on the store's state (ADR 0002), so the app
+ * and an AI make the same plan change and record the same decisions. fields is the plan update an Apply makes.
+ * Throws an Error with a user-facing message.
+ */
+export function decideOnCard(state: StoreState, review: CardReview, index: number, choice: DecisionChoice, now = Date.now()):
+  { fields?: Pick<Mesocycle, "durationWeeks" | "weekWorkouts">; decisions: Record<string, Decision> } {
+  const snapshot: Snapshot = { ...storeSnapshot(state), weeklyReviews: [{ ...review, summary: "", createdAt: 0 }] };
   try {
-    const snapshot = storeSnapshot(state);
-    const op = proposalToOperation(meso, week + 1, p, id => exerciseCatalog(snapshot).find(e => e.id === id));
-    if ("kind" in op) { const next = deloadNow(meso, week + 1); return { durationWeeks: next.durationWeeks, weekWorkouts: next.weekWorkouts }; }
-    const weekWorkouts = prepareChange(snapshot, op, now, undefined, { allowAboveMrv: true }).patch.mesocycles?.[0]?.weekWorkouts;
-    if (!weekWorkouts) throw new Error("no_change");
-    return { weekWorkouts };
+    const { patch } = prepareChange(snapshot, { action: "decide_review_suggestion", reviewId: review.id, suggestionId: index, decision: choice }, now);
+    const meso = patch.mesocycles?.find(m => m.id === review.mesocycleId);
+    return { ...(meso ? { fields: { durationWeeks: meso.durationWeeks, weekWorkouts: meso.weekWorkouts } } : {}), decisions: patch.reviewDecisions![0].decisions };
   } catch (e) {
-    if (e instanceof AgentError) throw new Error(e.message);
-    throw new Error(PROPOSAL_ERRORS[(e as Error).message] ?? "That change couldn't be applied.");
+    throw new Error(e instanceof AgentError ? e.message : "That change couldn't be applied.");
   }
 }
 

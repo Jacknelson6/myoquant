@@ -79,7 +79,7 @@ test("edits reject past weeks, weeks beyond the block, and completed blocks", ()
   rejectsChange(state, weekEdit(state, 1), /current or a future week/);
   rejectsChange(state, weekEdit(state, 5), /current or a future week/);
   completeThroughWeek(state, 4);
-  rejectsChange(state, weekEdit(state, 4), /mesocycle is complete/);
+  rejectsChange(state, weekEdit(state, 4), /plan is complete/);
 });
 
 test("week edits preserve workout identities, number of sessions, and schedule", () => {
@@ -104,11 +104,14 @@ test("week edits reject excess recoverable volume and warn above adaptive volume
   const state = fixtureSnapshot();
   state.profile!.volumeLandmarks.Chest = { mv: 1, mev: 2, mav: 4, mrv: 6 };
   const operation = weekEdit(state); operation.workouts[0].exercises[0].targetSets = 7;
-  rejectsChange(state, operation, /exceeds your MRV/);
+  assert.throws(() => prepareChange(state, operation, NOW), (e: unknown) => e instanceof AgentError && e.code === "over_limit" && /over its Limit of 6/.test(e.message) && !/MRV/.test(e.message));
   operation.workouts[0].exercises[0].targetSets = 5;
-  assert.match(prepareChange(state, operation, NOW).warnings.join(" "), /Chest is above MAV/);
+  // The lifter reads these in the app (Apply on a weekly review): Sweet spot and Limit, never MAV or MRV.
+  const sweet = prepareChange(state, operation, NOW).warnings.join(" ");
+  assert.match(sweet, /Chest is above its Sweet spot/); assert.doesNotMatch(sweet, /MAV|MRV/);
   operation.workouts[0].exercises[0].targetSets = 7;
-  assert.match(prepareChange(state, operation, NOW, undefined, { allowAboveMrv: true }).warnings.join(" "), /Chest is above MRV/);
+  const limit = prepareChange(state, operation, NOW, undefined, { allowAboveMrv: true }).warnings.join(" ");
+  assert.match(limit, /Chest is above its Limit: 7 weighted sets \(Limit 6\)/); assert.doesNotMatch(limit, /MAV|MRV/);
 });
 
 test("an in-progress session blocks routine edits and activation changes", () => {
@@ -288,7 +291,7 @@ test("schema rejects malformed landmarks, invalid numeric targets, and hidden ex
 
 test("every mutation has the corresponding write scope", () => {
   const expected = {
-    "plans:write": ["create_routine", "edit_week", "rename_routine", "set_routine_active", "delete_unused_routine"],
+    "plans:write": ["create_routine", "edit_week", "rename_routine", "set_routine_active", "delete_unused_routine", "skip_week", "duplicate_plan", "end_plan", "rename_plan", "delete_plan"],
     "settings:write": ["update_settings"],
     "library:write": ["set_favorite", "save_custom_exercise", "remove_custom_exercise", "save_custom_split", "remove_custom_split"],
     "workouts:write": ["start_workout", "log_set", "edit_active_workout", "set_workout_feedback", "set_exercise_feedback", "finish_workout", "cancel_workout"],
@@ -350,7 +353,7 @@ test("activating a second routine and deleting trained routines cannot erase the
   const state = fixtureSnapshot(); state.mesocycles.push({ ...structuredClone(state.mesocycles[0]), id: "meso-b", active: false });
   rejectsChange(state, { action: "set_routine_active", mesocycleId: "meso-b", active: true }, /End the active routine/);
   state.mesocycles[0].active = false; completeSlot(state, 1);
-  rejectsChange(state, { action: "delete_unused_routine", mesocycleId: "meso-a" }, /unused, inactive routines/);
+  assert.throws(() => prepareChange(state, { action: "delete_unused_routine", mesocycleId: "meso-a" }, NOW), (e: unknown) => e instanceof AgentError && e.code === "plan_has_sessions");
 });
 
 test("creating a routine requires a profile, unique days, and catalog exercises", () => {

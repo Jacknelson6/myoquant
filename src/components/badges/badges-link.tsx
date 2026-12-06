@@ -15,10 +15,19 @@ export function BadgesLink() {
   const fresh = earned.filter((b) => !opened.includes(badgeSeenId(b.id, b.tier))).length;
   const shown = [...badges].sort((a, b) => b.tier - a.tier || b.toNext - a.toNext).slice(0, 3);
   return (
-    <Link href="/progress/badges" className="card-flat flex items-center gap-3 px-4 py-3.5"
+    <Link href="/progress/badges" className="card flex items-center gap-3 px-4 py-3.5"
       aria-label={`Badges and records, ${earned.length} of ${badges.length} earned${fresh > 0 ? `, ${fresh} new` : ""}`}>
-      <span className="flex -space-x-3">
-        {shown.map((b) => <BadgeArt key={b.id} id={b.id} tier={b.tier} size={44} />)}
+      {/* Stacked like a hand of tokens: each badge on its own dark disc, the best one on top. */}
+      <span className="flex shrink-0 -space-x-4">
+        {shown.map((b, i) => (
+          <span
+            key={b.id}
+            style={{ zIndex: shown.length - i }}
+            className="relative flex h-12 w-12 items-center justify-center rounded-full bg-[#1d1e22] ring-2 ring-[#141518]"
+          >
+            <BadgeArt id={b.id} tier={b.tier} size={40} />
+          </span>
+        ))}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm text-foreground">Badges and records</span>

@@ -66,7 +66,7 @@ function getCompletedRecords(meso: Mesocycle): WorkoutRecord[] {
 function ChartTooltipWithUnit({ active, payload, label, unit }: CustomTooltipProps & { unit?: string }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-sm bg-surface border border-border-strong p-2 text-xs shadow-lg">
+    <div className="rounded-[16px] bg-surface border border-border-strong p-2 text-xs shadow-lg">
       <p className="text-text-muted mb-0.5">{typeof label === "number" ? formatDay(label) : label}</p>
       <p className="text-accent-text font-medium tabular-nums">{payload[0].value} {unit ?? DEFAULT_WEIGHT_UNIT}</p>
     </div>

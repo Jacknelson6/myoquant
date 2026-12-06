@@ -1,9 +1,9 @@
 import { z } from "zod";
 import type { MuscleGroup, NoteFlag } from "../training/types.ts";
+import { NOTE_MAX_CHARS } from "./basics.ts";
 
 export const NOTE_PAIN_THRESHOLD = 0.7;
 export const NOTE_LOCATION_MIN_CONFIDENCE = 0.5;
-export const NOTE_MAX_CHARS = 2000;
 
 const MUSCLE_DESCRIPTIONS: Record<MuscleGroup, string> = {
   Chest: "Chest: pecs, front of the shoulder joint during pressing or flies",
@@ -18,9 +18,7 @@ const MUSCLE_DESCRIPTIONS: Record<MuscleGroup, string> = {
   Abs: "Abs: abdominal wall and core during crunches or leg raises",
 };
 
-export function shouldCheckNote(note: string | undefined): boolean {
-  return (note ?? "").replace(/\s/g, "").length >= 3;
-}
+export { NOTE_MAX_CHARS, shouldCheckNote } from "./basics.ts";
 
 export interface NoteCheckRequest {
   model: string;

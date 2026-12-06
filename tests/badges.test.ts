@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { progressDelta, progressFor } from "../src/lib/progress/engine.ts";
-import { celebrationChain } from "../src/lib/progress/celebrations.ts";
+import { celebrationChain, dayKey } from "../src/lib/progress/celebrations.ts";
 import { EMPTY_PROGRESS_SEEN } from "../src/lib/progress/seen.ts";
 import { BADGES, badgeDef, type BadgeId } from "../src/lib/progress/badges.ts";
 import { calendarWeek } from "../src/lib/home-summary.ts";
@@ -83,17 +83,18 @@ test("perfect weeks: tier 1 at the first, tier 2 at 4", () => {
   assert.deepEqual([badge(state, "perfect-weeks").value, badge(state, "perfect-weeks").tier], [4, 2]);
 });
 
-test("streak length counts the longest streak, so a broken streak keeps its badge", () => {
+test("streak length counts the longest day streak, so a broken streak keeps its badge", () => {
   const state = longBlock();
   fullWeek(state, 1, 6);
-  assert.equal(badge(state, "streak").tier, 0, "1 week is not a streak badge yet");
+  assert.equal(badge(state, "streak", at(5, 0)).tier, 0, "6 days is not a streak badge yet");
   fullWeek(state, 2, 5);
-  assert.equal(badge(state, "streak").tier, 1);
-  fullWeek(state, 3, 4); fullWeek(state, 4, 3);
-  assert.equal(badge(state, "streak").tier, 2);
-  fullWeek(state, 5, 0); // two missed weeks with no pass broke it
-  assert.equal(progressFor(state, NOW).streak.current, 1);
-  assert.deepEqual([badge(state, "streak").value, badge(state, "streak").tier], [4, 2]);
+  assert.equal(badge(state, "streak").tier, 1, "7 days");
+  for (let w = 3; w <= 6; w++) fullWeek(state, w, 7 - w);
+  assert.equal(badge(state, "streak").tier, 2, "30 days");
+  const kept = badge(state, "streak").value;
+  assert.ok(kept >= 30);
+  // Weeks of nothing after it: the streak breaks once the passes run out, the badge stays.
+  assert.equal(badge(state, "streak", at(-4, 0)).tier, 2);
 });
 
 test("personal bests: tier 1 at the first beaten best, tier 2 at 10", () => {
@@ -163,7 +164,7 @@ test("badge unlocks join the celebration chain after the streak, keyed badge:<id
   const after = progressFor(state, NOW);
   const input = { sessionId: "s1", sets: 2, delta: progressDelta(before, after), after };
   const chain = celebrationChain(input, EMPTY_PROGRESS_SEEN);
-  assert.deepEqual(chain.map(c => c.id), ["session:s1", `streak:${calendarWeek(NOW).start}`, "badge:first-session:1", "badge:perfect-weeks:1"]);
+  assert.deepEqual(chain.map(c => c.id), ["session:s1", `streak:${dayKey(at(0, 3))}`, "badge:first-session:1", "badge:perfect-weeks:1"]);
   const badgeStep = chain[2];
   assert.ok(badgeStep.kind === "badge" && badgeStep.badge === "first-session" && badgeStep.tier === 1);
   const seen = { ...EMPTY_PROGRESS_SEEN, claimed: ["badge:first-session:1"] };
@@ -180,11 +181,11 @@ test("each earned badge knows when it was earned: the Session that crossed its c
   assert.equal(badge(state, "mesocycles").earnedAt, null, "locked badges have no date");
 });
 
-test("the streak badge date is the week the streak reached its tier, not a later Session", () => {
+test("the streak badge date is the Session on which the streak reached its tier, not a later one", () => {
   const state = longBlock();
   fullWeek(state, 1, 6); fullWeek(state, 2, 5);
   fullWeek(state, 3, 0);
-  assert.equal(badge(state, "streak").earnedAt, at(5, 3));
+  assert.equal(badge(state, "streak").earnedAt, at(5, 1), "day 8, the first Session after 7 days");
 });
 
 test("every badge has a line about what the lifter did, never an instruction", () => {

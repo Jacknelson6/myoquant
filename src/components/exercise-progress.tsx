@@ -1,16 +1,21 @@
 "use client";
 
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
+import dynamic from "next/dynamic";
 import { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronDown, Dumbbell } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { EmberIcon } from "@/components/rewards/ember-icon";
 import { useAppStore } from "@/lib/store";
 import { getExerciseById } from "@/lib/exercises";
 import { estimate1RM, isLoggedSet } from "@/lib/workout-stats";
-import { StatusDot } from "@/components/ui";
+import { EmptyState, StatusDot } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { spring } from "@/lib/motion";
-import { LiftTrendChart } from "./exercise-progress-chart";
+import { expandCollapse } from "@/lib/motion";
+
+// The chart library loads only when a lift is expanded.
+const LiftTrendChart = dynamic(() => import("./exercise-progress-chart").then((m) => m.LiftTrendChart), { ssr: false });
 
 interface ExerciseRecord {
   id: string;
@@ -25,6 +30,7 @@ interface ExerciseRecord {
 }
 
 export function ExerciseProgress() {
+  const router = useRouter();
   const mesocycles = useAppStore((s) => s.mesocycles);
   const customExercises = useAppStore((s) => s.customExercises);
   const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
@@ -113,10 +119,8 @@ export function ExerciseProgress() {
 
   if (exercises.length === 0) {
     return (
-      <div className="card p-6 text-center">
-        <Dumbbell size={28} className="mx-auto mb-3 text-text-muted opacity-50" aria-hidden="true" />
-        <p className="text-sm text-text-muted">Your lifts show up after your first workout</p>
-      </div>
+      <EmptyState art={<EmberIcon name="workout" size={36} />} title="No lifts yet" body="Your lifts show up after your first workout."
+        action={{ label: "Start a workout", onClick: () => router.push("/workout") }} />
     );
   }
 
@@ -177,10 +181,7 @@ export function ExerciseProgress() {
             <AnimatePresence>
               {isExpanded && (
                 <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={spring.snappy}
+                  {...expandCollapse}
                   className="overflow-hidden"
                 >
                   <div className="px-4 pb-4 border-t border-border">

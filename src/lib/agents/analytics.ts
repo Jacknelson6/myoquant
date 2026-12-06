@@ -20,7 +20,7 @@ export function engineSummary(state: Snapshot, meso: Mesocycle) {
   const exerciseIds = [...new Set(records.flatMap(r => r.exercises.map(e => e.exerciseId)))];
   return {
     mesocycleId: meso.id, currentWeek,
-    weekDecisions: weeks.map(week => explainWeek({ meso, week, profile: state.profile, lookup, activeWorkout: state.preferences.activeWorkout })),
+    weekDecisions: weeks.map(week => explainWeek({ meso, week, profile: state.profile, lookup, activeWorkout: state.preferences.activeWorkout, mesocycles: state.mesocycles })),
     recentRepsInReserve: records.flatMap(r => r.exercises.filter(e => e.repsInReserve !== undefined)
       .map(e => ({ completedAt: r.completedAt, week: r.week, exerciseId: e.exerciseId, repsInReserve: e.repsInReserve!, targetRIR: e.targetRIR ?? null }))).slice(0, 20),
     performance: exerciseIds.map(exerciseId => {

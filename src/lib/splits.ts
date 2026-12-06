@@ -51,17 +51,17 @@ export const SPLIT_TEMPLATES: SplitTemplate[] = [
     daysPerWeek: 3,
     dayLabels: ["Full Body A", "Full Body B", "Full Body C"],
     muscleGroupsPerDay: [
-      // Day A — squat pattern emphasis
+      // Day A: squat pattern emphasis
       [
         "Quads", "Chest", "Back",
         "Shoulders", "Biceps", "Calves", "Abs",
       ],
-      // Day B — hinge pattern emphasis
+      // Day B: hinge pattern emphasis
       [
         "Hamstrings", "Glutes", "Shoulders", "Back",
         "Triceps", "Calves", "Abs",
       ],
-      // Day C — balanced
+      // Day C: balanced
       [
         "Quads", "Chest", "Back",
         "Shoulders", "Hamstrings", "Biceps", "Abs",

@@ -2,13 +2,13 @@
 // the live Workout, so the path view stays a thin renderer.
 import type { Mesocycle, Workout } from "../training/types.ts";
 import { isDeloadWeek } from "../rir.ts";
-import { workoutsForWeek } from "../training/weeks.ts";
+import { isSlotClosed, isSlotSkipped, workoutsForWeek } from "../training/weeks.ts";
 import { startTarget } from "../home-summary.ts";
 import { XP_TABLE } from "./engine.ts";
 import { STAGE_GATE, type ConceptId, type Stage } from "./curriculum.ts";
 
-/** done: logged. current: the next step. open: this week, not next. locked: a week still ahead. */
-export type PathNodeState = "done" | "current" | "open" | "locked";
+/** done: logged. skipped: closed with "Skip this week". current: the next step. open: this week, not next. locked: a week still ahead. */
+export type PathNodeState = "done" | "skipped" | "current" | "open" | "locked";
 
 export interface PathNode { workoutId: string; name: string; week: number; deload: boolean; state: PathNodeState }
 
@@ -61,7 +61,7 @@ export function mesocyclePath(meso: Mesocycle, activeWorkout: Workout | null): M
 
   const weekCount = meso.durationWeeks;
   const firstOpen = Array.from({ length: weekCount }, (_, i) => i + 1)
-    .find(week => workoutsForWeek(meso, week).some(w => !isDone(week, w.id))) ?? weekCount + 1;
+    .find(week => workoutsForWeek(meso, week).some(w => !isSlotClosed(meso, week, w.id))) ?? weekCount + 1;
   const frontier = current?.week ?? firstOpen;
 
   const weeks: PathWeek[] = Array.from({ length: weekCount }, (_, i) => {
@@ -70,11 +70,12 @@ export function mesocyclePath(meso: Mesocycle, activeWorkout: Workout | null): M
     const nodes: PathNode[] = workoutsForWeek(meso, week).map(w => ({
       workoutId: w.id, name: w.name, week, deload,
       state: isDone(week, w.id) ? "done"
+        : isSlotSkipped(meso, week, w.id) ? "skipped"
         : current?.week === week && current.workoutId === w.id ? "current"
         : week > frontier ? "locked" : "open",
     }));
     const stage = stageForWeek(week, weekCount);
-    const state = nodes.length > 0 && nodes.every(n => n.state === "done") ? "done" : week > frontier ? "future" : "current";
+    const state = nodes.length > 0 && nodes.every(n => n.state === "done" || n.state === "skipped") ? "done" : week > frontier ? "future" : "current";
     return { week, deload, state, stage, guide: STAGE_GUIDE[stage], nodes };
   });
 

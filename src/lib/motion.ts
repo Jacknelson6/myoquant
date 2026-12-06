@@ -1,4 +1,5 @@
-// Shared spring configs and animation variants for consistent motion throughout the app.
+// Shared spring configs and animation variants for consistent motion throughout the app. Every preset moves only
+// transform and opacity (tests/motion.test.ts); MotionConfig reducedMotion="user" drops the transforms on request.
 // Springs feel more natural than duration-based easing and handle interruption gracefully.
 
 // ── Spring Configs ───────────────────────────────────────────────────────────
@@ -6,7 +7,7 @@
 export const spring = {
   /** Buttons, toggles, small interactive elements */
   snappy: { type: "spring" as const, stiffness: 500, damping: 30 },
-  /** Cards, panels, modals — the workhorse */
+  /** Cards, panels, modals: the workhorse */
   smooth: { type: "spring" as const, stiffness: 300, damping: 25 },
   /** Page transitions, large elements */
   gentle: { type: "spring" as const, stiffness: 200, damping: 20 },
@@ -16,7 +17,7 @@ export const spring = {
 
 // ── Shared Variants ──────────────────────────────────────────────────────────
 
-/** Fade in + rise from below — the bread-and-butter entrance */
+/** Fade in + rise from below: the bread-and-butter entrance */
 export const fadeRise = {
   initial: { opacity: 0, y: 20 },
   animate: { opacity: 1, y: 0 },
@@ -24,14 +25,14 @@ export const fadeRise = {
   transition: spring.smooth,
 };
 
-/** Slide from left — for headers, titles */
+/** Slide from left: for headers, titles */
 export const fadeSlide = {
   initial: { opacity: 0, x: -16 },
   animate: { opacity: 1, x: 0 },
   transition: spring.smooth,
 };
 
-/** Scale + fade — modals, popups, overlays */
+/** Scale + fade: modals, popups, overlays */
 export const scaleFade = {
   initial: { opacity: 0, scale: 0.95 },
   animate: { opacity: 1, scale: 1 },
@@ -39,7 +40,7 @@ export const scaleFade = {
   transition: spring.smooth,
 };
 
-/** Stagger container — wrap children in StaggerItem */
+/** Stagger container: wrap children in StaggerItem */
 export const staggerContainer = (staggerDelay = 0.06, startDelay = 0.1) => ({
   hidden: { opacity: 0 },
   visible: {
@@ -51,7 +52,7 @@ export const staggerContainer = (staggerDelay = 0.06, startDelay = 0.1) => ({
   },
 });
 
-/** Stagger child — used inside staggerContainer */
+/** Stagger child: used inside staggerContainer */
 export const staggerItem = {
   hidden: { opacity: 0, y: 16 },
   visible: {
@@ -61,15 +62,19 @@ export const staggerItem = {
   },
 };
 
-/** Expand/collapse — for accordions, expandable sections */
+/**
+ * Expand/collapse for accordions: the content fades and settles into place while the space it takes opens at once.
+ * Animating height would run layout every frame (and stall at the end of a collapse), so only opacity and a short
+ * slide move. Under reduced motion the slide drops and it is a plain fade.
+ */
+const COLLAPSE_EASE = [0.32, 0.72, 0, 1] as const;
 export const expandCollapse = {
-  initial: { height: 0, opacity: 0 },
-  animate: { height: "auto" as const, opacity: 1 },
-  exit: { height: 0, opacity: 0 },
-  transition: spring.smooth,
+  initial: { opacity: 0, y: -6 },
+  animate: { opacity: 1, y: 0, transition: { duration: 0.22, ease: COLLAPSE_EASE } },
+  exit: { opacity: 0, y: -6, transition: { duration: 0.14, ease: COLLAPSE_EASE } },
 };
 
-/** Slide transitions — for multi-step wizards */
+/** Slide transitions: for multi-step wizards */
 export const slideVariants = {
   enter: (dir: number) => ({
     x: dir > 0 ? 300 : -300,
@@ -115,12 +120,14 @@ export const chevronRotate = (isOpen: boolean) => ({
   transition: spring.snappy,
 });
 
-/** Progress bar fill animation */
-export const progressFill = (delay = 0.3) => ({
-  initial: { width: 0 },
-  animate: (pct: string) => ({ width: pct }),
-  transition: { ...spring.smooth, delay },
-});
+/**
+ * A progress bar's fill for `fraction` (0 to 1): the bar is full width (`w-full`) and slides in from the left, so only
+ * transform moves. The track must clip it (`overflow-hidden`).
+ */
+export function barFill(fraction: number): { x: string } {
+  const f = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;
+  return { x: `${Math.round((f - 1) * 1000) / 10}%` };
+}
 
 // ── Toast animation ──────────────────────────────────────────────────────────
 

@@ -33,16 +33,6 @@ function finish(state: Snapshot, week: number, slot: number, t: number): void {
   state.mesocycles[0].completedWorkouts!.at(-1)!.completedAt = t;
 }
 
-test("rest days never break the streak: a week counts once its planned Sessions are done, whatever the days", () => {
-  const state = fixtureSnapshot();
-  finish(state, 1, 0, at(3, 0)); finish(state, 1, 1, at(3, 6)); // Monday and Sunday
-  finish(state, 2, 0, at(2, 2)); finish(state, 2, 1, at(2, 3)); // back to back midweek
-  finish(state, 3, 0, at(1, 4)); finish(state, 3, 1, at(1, 5));
-  const p = progressFor(state, NOW);
-  assert.equal(p.streak.current, 3);
-  assert.equal(p.streak.longest, 3);
-});
-
 /** Both Sessions of block week `week`, `weeksAgo` calendar weeks before NOW (Tuesday and Thursday). */
 function fullWeek(state: Snapshot, week: number, weeksAgo: number): void {
   finish(state, week, 0, at(weeksAgo, 1)); finish(state, week, 1, at(weeksAgo, 3));
@@ -55,63 +45,94 @@ function longBlock(weeks = 16): Snapshot {
   return state;
 }
 
-test("the in-progress week never breaks the streak and adds once its Sessions are done", () => {
-  const state = fixtureSnapshot();
-  fullWeek(state, 1, 3); fullWeek(state, 2, 2); fullWeek(state, 3, 1);
-  const thisWeek = at(0, 0);
-  assert.equal(progressFor(state, thisWeek).streak.current, 3, "nothing logged yet this week");
-  finish(state, 4, 0, thisWeek);
-  assert.equal(progressFor(state, thisWeek + 1000).streak.current, 3, "half the week done");
-  finish(state, 4, 1, thisWeek + 2000);
-  assert.equal(progressFor(state, thisWeek + 3000).streak.current, 4);
-});
-
-test("a finished week with missing Sessions breaks the streak; the longest streak remembers it", () => {
+test("the streak counts days: training days and rest days both keep it alive and count", () => {
   const state = longBlock();
-  fullWeek(state, 1, 5); fullWeek(state, 2, 4); fullWeek(state, 3, 3);
-  finish(state, 4, 0, at(2, 1)); // only half of week 4
-  fullWeek(state, 5, 1);
-  const p = progressFor(state, NOW);
-  assert.equal(p.streak.current, 1);
-  assert.equal(p.streak.longest, 3);
+  // Two planned Sessions a week. Last week: Tuesday and Thursday; the other five days are rest days.
+  fullWeek(state, 1, 1);
+  const monday = at(0, 0);
+  const p = progressFor(state, monday);
+  // Tuesday (trained) through Sunday: 6 days, today (Monday) not counted until something happens.
+  assert.equal(p.streak.current, 6);
+  assert.equal(p.streak.longest, 6);
 });
 
-test("a completed Deload week counts toward the streak", () => {
+test("training today adds today; an untrained today never breaks or adds", () => {
+  const state = longBlock();
+  fullWeek(state, 1, 1);
+  const monday = at(0, 0);
+  assert.equal(progressFor(state, monday).streak.current, 6);
+  finish(state, 2, 0, monday);
+  assert.equal(progressFor(state, monday + 1000).streak.current, 7);
+});
+
+test("a rest day before the streak has started does not start it", () => {
+  const state = longBlock();
+  finish(state, 1, 0, at(1, 4)); finish(state, 1, 1, at(1, 6)); // first ever Sessions: last Friday and Sunday
+  // Monday to Thursday came before the first Session and count for nothing; Friday, Saturday (rest), Sunday: 3 days.
+  assert.equal(progressFor(state, at(0, 0)).streak.current, 3);
+});
+
+test("missing a planned training day breaks the streak; the longest streak remembers it", () => {
+  const state = longBlock();
+  finish(state, 1, 0, at(1, 1)); // last week only one of two Sessions: Sunday became a missed planned day
+  const p = progressFor(state, at(0, 0));
+  assert.equal(p.streak.passes, 0, "5 days is too short to earn a pass");
+  assert.equal(p.streak.current, 0);
+  assert.equal(p.streak.longest, 5, "Tuesday through Saturday");
+});
+
+test("a held pass covers one missed planned day and the streak keeps going", () => {
+  const state = longBlock();
+  fullWeek(state, 1, 3); fullWeek(state, 2, 2); // 13 days by the end of week 2: one pass earned at day 7
+  finish(state, 3, 0, at(1, 1)); // last week one Session short: Sunday missed, the pass covers it
+  const p = progressFor(state, at(0, 0));
+  assert.equal(p.streak.passes, 1, "earned at day 7 and day 14, one spent on Sunday");
+  assert.ok(p.streak.current > 13, "the streak survived the missed day");
+  assert.equal(p.streak.current, 13 + 6, "the covered day holds the streak but does not add");
+});
+
+test("passes: one per 7 streak days, never more than 2", () => {
+  const state = longBlock();
+  for (let w = 1; w <= 6; w++) fullWeek(state, w, 7 - w);
+  const p = progressFor(state, at(0, 0));
+  assert.equal(p.streak.passes, 2);
+  assert.equal(p.streak.towardPass, p.streak.current % 7);
+});
+
+test("the streak calendar marks each week perfect, passed, missed or open", () => {
+  const state = longBlock();
+  fullWeek(state, 1, 3); fullWeek(state, 2, 2);
+  finish(state, 3, 0, at(1, 1)); // covered by a pass
+  const weeks = progressFor(state, at(0, 0)).streak.weeks;
+  assert.deepEqual(weeks.map(w => w.status), ["perfect", "perfect", "passed", "open"]);
+  assert.equal(weeks.at(-1)!.start, calendarWeek(at(0, 0)).start);
+  assert.deepEqual(progressFor(fixtureSnapshot(), NOW).streak.weeks, []);
+});
+
+test("a perfect week means every planned Session: one of two on a first Sunday is not perfect", () => {
+  // QA found the Perfect week badge after 1 of 2 Sessions, logged on the Sunday a plan started.
+  const state = longBlock();
+  finish(state, 1, 0, at(0, 6));
+  const p = progressFor(state, at(0, 6));
+  assert.equal(p.badges.find(b => b.id === "perfect-weeks")!.tier, 0, "no Perfect week badge");
+  assert.equal(p.xp.bySource.perfectWeek, 0);
+  assert.equal(p.streak.weeks.at(-1)!.status, "open");
+  assert.equal(p.streak.current, 1, "the streak still counts the trained day");
+});
+
+test("a missed week with no pass shows as missed", () => {
+  const state = longBlock();
+  fullWeek(state, 1, 3);
+  fullWeek(state, 2, 0);
+  const weeks = progressFor(state, NOW).streak.weeks;
+  assert.deepEqual(weeks.map(w => w.status), ["perfect", "missed", "missed", "perfect"]);
+});
+
+test("a completed Deload week keeps the streak going", () => {
   const state = fixtureSnapshot(); // week 4 is the Deload
   fullWeek(state, 1, 4); fullWeek(state, 2, 3); fullWeek(state, 3, 2); fullWeek(state, 4, 1);
-  assert.equal(progressFor(state, NOW).streak.current, 4);
-});
-
-test("every 4 perfect weeks earn a pass, spent automatically on a missed week", () => {
-  const state = longBlock();
-  for (let w = 1; w <= 4; w++) fullWeek(state, w, 7 - w); // 6, 5, 4 and 3 weeks ago
-  // 2 weeks ago: missed
-  fullWeek(state, 5, 1);
-  const p = progressFor(state, NOW);
-  assert.equal(p.streak.current, 5, "the pass bridges the missed week, which itself adds nothing");
-  assert.equal(p.streak.passes, 0, "the pass was spent");
-});
-
-test("without a pass a missed week resets the streak", () => {
-  const state = longBlock();
-  for (let w = 1; w <= 3; w++) fullWeek(state, w, 6 - w);
-  fullWeek(state, 4, 1);
-  assert.equal(progressFor(state, NOW).streak.current, 1);
-});
-
-test("passes cap at 2", () => {
-  const state = longBlock();
-  for (let w = 1; w <= 12; w++) fullWeek(state, w, 13 - w);
-  const p = progressFor(state, NOW);
-  assert.equal(p.streak.current, 12);
-  assert.equal(p.streak.passes, 2);
-});
-
-test("a fourth perfect week at the pass cap earns no pass and is not marked as earning one", () => {
-  const state = longBlock();
-  for (let w = 1; w <= 12; w++) fullWeek(state, w, 13 - w);
-  const weeks = progressFor(state, NOW).streak.weeks;
-  assert.deepEqual(weeks.flatMap((w, i) => (w.earnedPass ? [i + 1] : [])), [4, 8], "the 12th week found the cap full");
+  const p = progressFor(state, at(0, 0));
+  assert.equal(p.streak.current, 4 * 7 - 1, "Tuesday four weeks ago through last Sunday");
 });
 
 test("each finished Session with a logged set earns Session XP", () => {
@@ -215,6 +236,20 @@ test("this week's dots run Monday to Sunday and mark the days trained", () => {
   assert.equal(new Date(dots[0].date).getDay(), 1);
 });
 
+test("week dots say what each day was: trained, rest, missed, or still planned", () => {
+  const state = longBlock();
+  fullWeek(state, 1, 1);
+  finish(state, 2, 0, at(0, 0)); // Monday trained
+  // Wednesday: one Session still needed with days to spare.
+  const dots = progressFor(state, at(0, 2)).streak.weekDots;
+  assert.deepEqual(dots.map(d => d.state), ["trained", "rest", "planned", "rest", "rest", "rest", "rest"]);
+  const late = longBlock();
+  finish(late, 1, 0, at(3, 4)); // one Session three weeks ago; the streak broke long since and no pass is held
+  // Sunday with nothing done: Saturday's end left too few days, so Saturday was a missed planned day.
+  const sunday = progressFor(late, at(0, 6)).streak.weekDots;
+  assert.deepEqual(sunday.map(d => d.state), ["rest", "rest", "rest", "rest", "rest", "missed", "planned"]);
+});
+
 test("progressDelta says what one Session changed: XP by source, level crossed, streak extended", () => {
   const state = fixtureSnapshot();
   fullWeek(state, 1, 3); fullWeek(state, 2, 2); fullWeek(state, 3, 1);
@@ -231,7 +266,8 @@ test("progressDelta says what one Session changed: XP by source, level crossed, 
   assert.equal(delta.xp.bySource.finishedMesocycle, 250);
   assert.equal(delta.xp.bySource.hardSet, 0);
   assert.deepEqual(delta.level, { from: 2, to: 3 });
-  assert.deepEqual(delta.streak, { from: 3, to: 4, extended: true, passesEarned: 0 });
+  assert.equal(delta.streak.to, delta.streak.from + 1, "training today adds today");
+  assert.equal(delta.streak.extended, true);
 });
 
 test("progressDelta reports nothing when nothing changed", () => {
@@ -242,34 +278,4 @@ test("progressDelta reports nothing when nothing changed", () => {
   assert.equal(delta.xp.gained, 0);
   assert.equal(delta.level, null);
   assert.equal(delta.streak.extended, false);
-});
-
-test("the streak calendar lists each training week from the first Session to this week with how it went", () => {
-  const state = longBlock();
-  for (let w = 1; w <= 4; w++) fullWeek(state, w, 7 - w); // 6, 5, 4 and 3 weeks ago
-  // 2 weeks ago: missed, bridged by the pass the fourth perfect week earned
-  fullWeek(state, 5, 1); // last week
-  const weeks = progressFor(state, NOW).streak.weeks;
-  assert.deepEqual(weeks.map(w => w.status), ["perfect", "perfect", "perfect", "perfect", "passed", "perfect", "open"]);
-  assert.deepEqual(weeks.map(w => w.earnedPass), [false, false, false, true, false, false, false]);
-  assert.equal(weeks.at(-1)!.start, calendarWeek(NOW).start);
-  assert.equal(weeks[0].start, calendarWeek(at(6, 0)).start);
-});
-
-test("a missed week with no pass shows as missed, and a counted open week shows as perfect", () => {
-  const state = longBlock();
-  fullWeek(state, 1, 3); // 3 weeks ago
-  // 2 weeks ago: missed, no pass held
-  fullWeek(state, 2, 0); // this week
-  const weeks = progressFor(state, NOW).streak.weeks;
-  assert.deepEqual(weeks.map(w => w.status), ["perfect", "missed", "missed", "perfect"]);
-});
-
-test("the calendar is empty before any Session, and counts perfect weeks toward the next pass", () => {
-  assert.deepEqual(progressFor(fixtureSnapshot(), NOW).streak.weeks, []);
-  const state = longBlock();
-  for (let w = 1; w <= 6; w++) fullWeek(state, w, 7 - w);
-  const s = progressFor(state, NOW).streak;
-  assert.equal(s.passes, 1);
-  assert.equal(s.towardPass, 2, "two perfect weeks since the pass was earned");
 });

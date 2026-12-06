@@ -3,7 +3,6 @@
 import { useAppStore, type WeightUnit } from "@/lib/store";
 import { autoProgressionOn } from "@/lib/training/types";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Button, Segmented, Sheet } from "@/components/ui";
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 import { SettingsGroup, SettingsRow } from "./settings-row";
@@ -27,10 +26,10 @@ export function TrainingSection() {
   const [pendingUnit, setPendingUnit] = useState<WeightUnit | null>(null);
   const tipsOn = useAppStore((s) => s.progressSeen.tips.on);
   const setTrainerTips = useAppStore((s) => s.setTrainerTips);
-  const router = useRouter();
   return (
     <SettingsGroup
       title="Training"
+      icon="workout"
       overlays={
         <Sheet
           open={pendingUnit !== null}
@@ -60,11 +59,10 @@ export function TrainingSection() {
       }
     >
       <SettingsRow label="Weight">
-        <Segmented id="weight-unit" label="Weight unit" value={unit} onChange={(v) => v !== unit && setPendingUnit(v)} options={UNITS} className="w-28" />
+        <Segmented id="weight-unit" label="Weight unit" value={unit} onChange={(v) => v !== unit && setPendingUnit(v)} options={UNITS} size="sm" className="w-[104px]" />
       </SettingsRow>
       <SettingsRow
         label="Automatic progression"
-        hint={on ? "Weights, reps and weekly sets adjust to how you're doing." : "Fixed numbers: each workout repeats your last weights and reps."}
       >
         <Segmented
           id="auto-progression"
@@ -72,23 +70,21 @@ export function TrainingSection() {
           value={on ? "on" : "off"}
           onChange={(mode: Mode) => updateAutoProgression(mode === "on")}
           options={MODES}
-          className="w-28"
+          size="sm" className="w-[104px]"
         />
       </SettingsRow>
       <SettingsRow
-        label="Trainer tips"
-        hint={tipsOn ? "The trainer teaches one thing at a time, when it first matters." : "No tips. Train in silence."}
+        label="Tips from Ember"
       >
         <Segmented
           id="trainer-tips"
-          label="Trainer tips"
+          label="Tips from Ember"
           value={tipsOn ? "on" : "off"}
           onChange={(mode: Mode) => setTrainerTips(mode === "on")}
           options={MODES}
-          className="w-28"
+          size="sm" className="w-[104px]"
         />
       </SettingsRow>
-      <SettingsRow label="Guidebook" hint="Every lesson the trainer has shown you" onClick={() => router.push("/guidebook")} />
     </SettingsGroup>
   );
 }

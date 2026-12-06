@@ -421,9 +421,12 @@ suite("ending or deleting a mesocycle while a workout is in progress", () => {
     assert.equal(meso().active, true);
   });
 
-  test("with no workout open, ending and deleting both go through", () => {
+  test("with no workout open, ending goes through; deleting needs a plan with no logged sessions", () => {
+    useAppStore.getState().updateMesocycle(meso().id, { completedWorkouts: [{ workoutId: "workout-a", week: 1, completedAt: NOW, exercises: [] }] });
     assert.deepEqual(useAppStore.getState().endMesocycle(meso().id), { ok: true });
     assert.equal(meso().active, false);
+    assert.match(String((useAppStore.getState().deleteMesocycle(meso().id) as { reason?: string }).reason), /logged sessions/);
+    useAppStore.getState().updateMesocycle(meso().id, { completedWorkouts: [] });
     assert.deepEqual(useAppStore.getState().deleteMesocycle(meso().id), { ok: true });
     assert.equal(useAppStore.getState().mesocycles.length, 0);
   });
@@ -435,6 +438,7 @@ suite("ending or deleting a mesocycle while a workout is in progress", () => {
 
   test("a workout that belongs to a different mesocycle does not block deleting this one", () => {
     useAppStore.setState({ activeWorkout: { ...fixtureWorkout("workout-a"), mesocycleId: "some-other-meso" } });
+    useAppStore.getState().updateMesocycle(meso().id, { completedWorkouts: [] });
     assert.deepEqual(useAppStore.getState().deleteMesocycle(meso().id), { ok: true });
   });
 });

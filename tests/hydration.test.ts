@@ -108,7 +108,8 @@ test("one snapshot RPC restores pinned plan metadata, completed history, units a
   const localActive = structuredClone(useAppStore.getState().activeWorkout);
   assert.equal(await hydrateFromCloud(OWNER, { acceptRemote: true }), true);
   const state = useAppStore.getState();
-  assert.deepEqual(state.profile, remote.profile);
+  // A cloud row without ranked goals reads as [goal].
+  assert.deepEqual(state.profile, { ...remote.profile!, goals: [remote.profile!.goal] });
   assert.deepEqual(state.mesocycles, [{ ...remote.mesocycles[0], musclePriorities: undefined, report: undefined }]);
   assert.deepEqual(state.customExercises, remote.preferences.customExercises);
   assert.deepEqual(state.favoriteExercises, ["custom-curl"]);

@@ -5,6 +5,9 @@ import { workoutsForWeek } from "../src/lib/training/weeks.ts";
 import { VOLUME_DEFAULTS } from "../src/lib/volume-defaults.ts";
 
 export const NOW = 1_800_000_000_000;
+/** The connector fixture's weekly reviews: meso-a's current week 1 review and one of the older plan. */
+export const FIXTURE_REVIEW_ID = "3f0c8d2e-5b7a-4c1e-9a6d-2b4f8e1c7a90";
+export const OLD_REVIEW_ID = "7a1d0c3b-2e4f-4a5b-8c6d-9e0f1a2b3c4d";
 
 export function fixtureWorkout(id = "workout-a", exerciseId = "bb-flat-bench", dayOfWeek = 1): Workout {
   return { id, name: id === "workout-a" ? "Push" : "Pull", dayOfWeek, completed: false,
@@ -61,6 +64,16 @@ export function applyPatch(state: Snapshot, patch: Patch): Snapshot {
   }
   next.mesocycles = next.mesocycles.filter(m => !patch.deleteMesocycleIds?.includes(m.id));
   next.history.push(...structuredClone(patch.history ?? []));
+  for (const { id, feedback } of patch.historyFeedback ?? []) {
+    const row = next.history.find(h => h.id === id);
+    if (row) { if (feedback) row.feedback = structuredClone(feedback); else delete row.feedback; }
+  }
+  for (const share of patch.shares ?? []) {
+    next.shares = [{ slug: share.slug, mesocycleId: share.mesocycleId, createdAt: NOW, revokedAt: null }, ...(next.shares ?? []).filter(s => s.slug !== share.slug)];
+  }
+  for (const slug of patch.revokeShares ?? []) { const s = next.shares?.find(x => x.slug === slug); if (s) s.revokedAt = NOW; }
+  for (const slug of patch.restoreShares ?? []) { const s = next.shares?.find(x => x.slug === slug); if (s) s.revokedAt = null; }
+  for (const { id, decisions } of patch.reviewDecisions ?? []) { const r = next.weeklyReviews?.find(x => x.id === id); if (r) r.decisions = structuredClone(decisions); }
   return next;
 }
 
@@ -69,4 +82,41 @@ export function fixtureCustomExercise(): Exercise {
     equipment: "cable", difficulty: "beginner", cues: ["Keep upper arms still."], tier: 2,
     mechanicalTension: "medium", stretchPosition: true, stabilityDemand: "low", fatigueRatio: "low",
     recommendedRepRange: { min: 8, max: 15 }, recommendedRIR: 2, notes: "Personal setup" };
+}
+
+/**
+ * A lifter with a long history (#69): week 1 trained and week 2 started on meso-a, an older plan with a legacy
+ * completed template, history rows that mirror plan slots plus 30 standalone rows (some with notes), and two share
+ * links. Used to hold scoped connector reads to the full snapshot's answers.
+ */
+export function connectorFixture(start: (state: Snapshot) => Snapshot = s => s): Snapshot {
+  const DAY = 86_400_000;
+  let state = fixtureSnapshot(); completeThroughWeek(state, 1);
+  state.mesocycles[0].completedWorkouts![0].exercises[0].repsInReserve = 2;
+  state = start(state);
+  const old: Mesocycle = { ...fixtureMesocycle(), id: "meso-old", name: "Older block", active: false, createdAt: NOW - 90 * DAY, completedWorkouts: [],
+    workouts: [{ ...fixtureWorkout("legacy-a"), completed: true, completedAt: NOW - 70 * DAY - 7,
+      exercises: [{ exerciseId: "bb-flat-bench", targetSets: 3, targetReps: 8, sets: [{ weight: 50, reps: 8, completed: true }] }] }] };
+  state.mesocycles.push(old);
+  const logged = (exerciseId: string, weight: number) => [{ exerciseId, targetSets: 3, targetReps: 10, sets: [{ weight, reps: 10, completed: true }, { weight, reps: 9, completed: true }] }];
+  state.history.push({ id: "mirror-a", mesocycleId: "meso-a", name: "Push", dayOfWeek: 1, completed: true, startedAt: NOW - 3_600_000, completedAt: NOW - 1000, exercises: logged("bb-flat-bench", 60) });
+  for (let i = 1; i <= 30; i++) {
+    const mesocycleId = i % 3 === 0 ? null : i % 3 === 1 ? "meso-a" : "meso-old";
+    state.history.push({ id: `h-${i}`, mesocycleId, name: i % 2 ? "Push" : "Pull", dayOfWeek: i % 7, completed: true,
+      startedAt: NOW - i * DAY - 3_600_000, completedAt: NOW - i * DAY, exercises: logged(i % 2 ? "bb-flat-bench" : "lat-pulldown", 40 + i),
+      ...(i % 4 === 0 ? { feedback: { jointIssues: "none" as const, notes: `Note ${i}` } } : i % 5 === 0 ? { feedback: { jointIssues: "mild" as const } } : {}) });
+  }
+  state.history.sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
+  state.shares = [{ slug: "ShareLinkNew1", mesocycleId: "meso-a", createdAt: NOW - DAY, revokedAt: null },
+    { slug: "ShareLinkOld1", mesocycleId: "meso-old", createdAt: NOW - 60 * DAY, revokedAt: NOW - 30 * DAY }];
+  const why = { title: "t", rationale: "r" };
+  state.weeklyReviews = [
+    { id: FIXTURE_REVIEW_ID, mesocycleId: "meso-a", week: 1, summary: "Week one.", createdAt: NOW - DAY, decisions: { "2": "dismissed" }, proposals: [
+      { type: "set_sets", workoutId: "workout-a", exerciseId: "bb-flat-bench", targetSets: 5, ...why },
+      { type: "swap_exercise", workoutId: "workout-b", exerciseId: "lat-pulldown", newExerciseId: "close-grip-pulldown", ...why },
+      { type: "deload_now", ...why }] },
+    { id: OLD_REVIEW_ID, mesocycleId: "meso-old", week: 1, summary: "An older plan.", createdAt: NOW - 70 * DAY, decisions: {},
+      proposals: [{ type: "set_sets", workoutId: "legacy-a", exerciseId: "bb-flat-bench", targetSets: 4, ...why }] },
+  ];
+  return state;
 }

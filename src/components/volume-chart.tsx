@@ -1,14 +1,16 @@
 "use client";
 
 import { useMemo } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { barFill } from "@/lib/motion";
 import type { MuscleGroup, VolumeLandmarks } from "@/lib/store";
 import { getRIRForWeek } from "@/lib/rir";
 import { getVolumeZoneLabel } from "@/lib/volume-calc";
 
 import { StatusDot, type Tone } from "@/components/ui";
 
-/** Volume zone to a status dot tone. Color stays in the small dot; bars are neutral. */
-const ZONE_TONE: Record<string, Tone> = {
+/** Volume zone to a status tone. Shared by the chart, the muscle tiles and the editor. */
+export const ZONE_TONE: Record<string, Tone> = {
   "Too little": "neutral",
   Maintain: "ok",
   Growing: "good",
@@ -16,65 +18,72 @@ const ZONE_TONE: Record<string, Tone> = {
   "Too much": "bad",
 };
 
+/** Tone for one week of a plan: the deload week is always neutral. */
+export function weekTone(sets: number, landmarks: VolumeLandmarks, isDeload: boolean): Tone {
+  return isDeload ? "neutral" : ZONE_TONE[getVolumeZoneLabel(sets, landmarks)] ?? "neutral";
+}
+
+const BAR_EASE = [0.32, 0.72, 0, 1] as const;
+
 interface VolumeChartProps {
   muscle: MuscleGroup;
   progression: number[];
   landmarks: VolumeLandmarks;
-  onWeekTap?: (weekIdx: number) => void;
+  /** 1-based week to mark as this week. */
+  currentWeek?: number;
 }
 
-export function VolumeChart({
-  muscle,
-  progression,
-  landmarks,
-}: VolumeChartProps) {
+/** Week-by-week sets for one muscle, then the Keep / Grow / Sweet spot / Limit scale. Bare: the caller owns the surface. */
+export function VolumeChart({ muscle, progression, landmarks, currentWeek }: VolumeChartProps) {
+  const reduce = useReducedMotion();
   const safeProgression = progression ?? [];
   const weeks = safeProgression.length;
 
   // RIR per week, same targets the workout screen enforces (counts down
-  // from the end of the meso; deload week returns 8).
+  // from the end of the plan; deload week returns 8).
   const rirPerWeek = useMemo(
     () => Array.from({ length: weeks }, (_, i) => getRIRForWeek(i + 1, weeks)),
     [weeks]
   );
 
   const maxSets = Math.max(...safeProgression, landmarks.mrv, 1);
+  const pct = (v: number) => `${Math.min(100, (v / maxSets) * 100)}%`;
 
   return (
-    <div className="card p-4">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-base font-normal">{muscle}</h3>
-        <div className="flex items-center gap-3 text-xs text-text-muted tabular-nums">
-          <span title="Minimum sets to grow">Grow {landmarks.mev}+</span>
-          <span title="Most you can recover from">Limit {landmarks.mrv}</span>
-        </div>
-      </div>
-
-      {/* Week-by-week breakdown */}
-      <ul className="space-y-2">
+    <div aria-label={`${muscle} sets by week`} role="group">
+      <ul className="space-y-2.5">
         {safeProgression.map((sets, i) => {
           const isDeload = i === weeks - 1;
+          const isNow = currentWeek === i + 1;
           const rir = rirPerWeek[i];
           const zone = getVolumeZoneLabel(sets, landmarks);
           const barWidth = Math.max(4, (sets / maxSets) * 100);
 
           return (
-            <li key={i} className="flex items-center gap-2" aria-label={`${isDeload ? "Deload week" : `Week ${i + 1}`}: ${sets} ${sets === 1 ? "set" : "sets"}, ${zone}, ${rir} reps in reserve`}>
-              <span aria-hidden="true" className={`w-8 shrink-0 text-right text-xs tabular-nums ${isDeload ? "text-text-muted" : "text-foreground"}`}>
+            <li
+              key={i}
+              className="flex items-center gap-2"
+              aria-label={`${isDeload ? "Deload week" : `Week ${i + 1}`}${isNow ? ", this week" : ""}: ${sets} ${sets === 1 ? "set" : "sets"}, ${zone}, ${rir} reps in reserve`}
+            >
+              <span
+                aria-hidden="true"
+                className={`w-7 shrink-0 text-right text-xs tabular-nums ${isNow ? "text-ember" : isDeload ? "text-text-muted" : "text-foreground"}`}
+              >
                 {isDeload ? "DL" : `W${i + 1}`}
               </span>
               <div aria-hidden="true" className="flex-1 h-2 rounded-full bg-white/[0.06] overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-[width] duration-300 ${isDeload ? "bg-text-muted/60" : "bg-accent-text/80"}`}
-                  style={{ width: `${barWidth}%` }}
+                <motion.div
+                  className={`h-full w-full rounded-full ${isDeload ? "bg-text-muted/60" : isNow ? "bg-foreground" : "bg-accent-text/70"}`}
+                  initial={reduce ? false : barFill(0)}
+                  animate={barFill(barWidth / 100)}
+                  transition={reduce ? { duration: 0 } : { duration: 0.5, ease: BAR_EASE, delay: 0.08 + i * 0.04 }}
                 />
               </div>
-              <span aria-hidden="true" className="w-7 shrink-0 text-right text-sm tabular-nums">{sets}</span>
-              <span aria-hidden="true" className="w-[88px] shrink-0 truncate">
-                <StatusDot tone={isDeload ? "neutral" : ZONE_TONE[zone] ?? "neutral"}>{isDeload ? "Deload" : zone}</StatusDot>
+              <span aria-hidden="true" className="w-6 shrink-0 text-right text-sm tabular-nums">{sets}</span>
+              <span aria-hidden="true" className="w-[84px] shrink-0 truncate">
+                <StatusDot tone={weekTone(sets, landmarks, isDeload)}>{isDeload ? "Deload" : zone}</StatusDot>
               </span>
-              <span aria-hidden="true" className="w-12 shrink-0 text-right text-xs tabular-nums text-text-muted">
+              <span aria-hidden="true" className="w-11 shrink-0 text-right text-xs tabular-nums text-text-muted">
                 {rir >= 8 ? "easy" : `${rir} left`}
               </span>
             </li>
@@ -83,30 +92,25 @@ export function VolumeChart({
       </ul>
 
       {/* Landmark scale */}
-      <div className="mt-4 pt-3 border-t border-border">
+      <div className="mt-5 pt-4 border-t border-border">
         <div className="relative h-1.5 rounded-full bg-white/[0.06]" aria-hidden="true">
-          <div
-            className="absolute top-0 h-full rounded-full bg-accent-text/35"
-            style={{
-              left: `${(landmarks.mev / maxSets) * 100}%`,
-              width: `${((landmarks.mav - landmarks.mev) / maxSets) * 100}%`,
-            }}
+          <motion.div
+            className="absolute top-0 h-full rounded-full bg-accent-text/35 origin-left"
+            style={{ left: pct(landmarks.mev), width: pct(landmarks.mav - landmarks.mev) }}
+            initial={reduce ? false : { scaleX: 0, opacity: 0 }}
+            animate={{ scaleX: 1, opacity: 1 }}
+            transition={reduce ? { duration: 0 } : { duration: 0.6, ease: BAR_EASE, delay: 0.2 }}
           />
           {[landmarks.mv, landmarks.mev, landmarks.mav, landmarks.mrv].map((v, i) => (
-            <span key={i} className="absolute -top-0.5 h-2.5 w-px bg-foreground/50" style={{ left: `${(v / maxSets) * 100}%` }} />
+            <span key={i} className="absolute -top-0.5 h-2.5 w-px bg-foreground/50" style={{ left: pct(v) }} />
           ))}
         </div>
-        <div className="flex justify-between mt-1.5 text-xs text-text-muted tabular-nums">
+        <div className="flex justify-between mt-2 text-xs text-text-muted tabular-nums">
           <span>Keep {landmarks.mv}</span>
           <span>Grow {landmarks.mev}</span>
           <span>Sweet spot {landmarks.mav}</span>
           <span>Limit {landmarks.mrv}</span>
         </div>
-        <p className="mt-1 text-xs text-text-muted">The lighter band is the growth range (Grow to Sweet spot).</p>
-      </div>
-
-      <div className="mt-3 pt-3 border-t border-border">
-        <VolumeZoneLegend />
       </div>
     </div>
   );

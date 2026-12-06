@@ -4,30 +4,32 @@ import { useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, ChevronRight, LayoutGrid, PencilRuler, Sparkles } from "lucide-react";
 import { SPLIT_TEMPLATES, type SplitTemplate } from "@/lib/split-templates";
-import { spring } from "@/lib/motion";
+import { expandCollapse } from "@/lib/motion";
 import { StepLayout } from "./step-layout";
-import { PRIORITY_LABEL, plural } from "./labels";
 import type { MesocycleDraftState } from "./use-mesocycle-draft";
 
 interface StartStepProps {
   h: MesocycleDraftState;
   initialTemplatesOpen: boolean;
+  /** Opened from the page's "Use a template" choice: show only the template list. */
+  templatesOnly?: boolean;
   onAuto: () => void;
   onManual: () => void;
   onTemplate: (template: SplitTemplate) => void;
 }
 
+/** One row in the grouped choice list: icon and title only. */
 function Choice({
   icon,
   title,
-  desc,
+  badge,
   onClick,
   open,
   controls,
 }: {
   icon: ReactNode;
   title: string;
-  desc: string;
+  badge?: string;
   onClick: () => void;
   /** Set for the expanding template choice. */
   open?: boolean;
@@ -40,14 +42,14 @@ function Choice({
       onClick={onClick}
       aria-expanded={expands ? open : undefined}
       aria-controls={controls}
-      className="card flex w-full items-center gap-4 p-4 text-left transition-transform duration-150 active:scale-[0.98]"
+      className="flex min-h-[64px] w-full items-center gap-4 px-4 text-left transition-colors active:bg-white/[0.04]"
     >
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/[0.07]" aria-hidden="true">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.07]" aria-hidden="true">
         {icon}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-medium">{title}</span>
-        <span className="mt-0.5 block text-[13px] leading-snug text-text-muted">{desc}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="truncate text-md font-medium">{title}</span>
+        {badge && <span className="shrink-0 rounded-full bg-white/[0.1] px-2 py-0.5 text-2xs text-foreground">{badge}</span>}
       </span>
       {expands ? (
         <ChevronDown
@@ -63,10 +65,6 @@ function Choice({
 }
 
 function TemplateCard({ template, fits, onPick }: { template: SplitTemplate; fits: boolean; onPick: () => void }) {
-  const focus = (Object.entries(template.suggestedPriorities) as [string, string][])
-    .filter(([, p]) => p === "top" || p === "high")
-    .sort(([, a], [, b]) => (a === "top" ? 0 : 1) - (b === "top" ? 0 : 1))
-    .slice(0, 3);
   return (
     <button
       type="button"
@@ -79,18 +77,10 @@ function TemplateCard({ template, fits, onPick }: { template: SplitTemplate; fit
       >
         {template.daysPerWeek}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="truncate text-sm font-medium">{template.name}</span>
-          {fits && (
-            <span className="shrink-0 rounded-full bg-white/[0.1] px-2 py-0.5 text-[11px] text-foreground">Fits your week</span>
-          )}
-        </span>
-        <span className="mt-0.5 block truncate text-xs text-text-muted">{template.subtitle}</span>
-        {focus.length > 0 && (
-          <span className="mt-1 block truncate text-xs text-foreground/75">
-            {focus.map(([m, p]) => `${m} ${PRIORITY_LABEL[p as "top" | "high"].toLowerCase()}`).join(", ")}
-          </span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <span className="truncate text-base font-medium">{template.name}</span>
+        {fits && (
+          <span className="shrink-0 rounded-full bg-white/[0.1] px-2 py-0.5 text-2xs text-foreground">Fits your week</span>
         )}
       </span>
       <ChevronRight size={16} className="shrink-0 text-text-muted" aria-hidden="true" />
@@ -98,26 +88,45 @@ function TemplateCard({ template, fits, onPick }: { template: SplitTemplate; fit
   );
 }
 
-/** Step one: build it for me, start from a template (list shown inline), or build it myself. */
-export function StartStep({ h, initialTemplatesOpen, onAuto, onManual, onTemplate }: StartStepProps) {
+/** Step one: Myo builds it, start from a template (list shown inline), or build it myself. */
+export function StartStep({ h, initialTemplatesOpen, templatesOnly, onAuto, onManual, onTemplate }: StartStepProps) {
   const reduce = useReducedMotion();
   const [templatesOpen, setTemplatesOpen] = useState(initialTemplatesOpen);
+
+  const templateList = (
+    <>
+      <ul className="space-y-2 px-3 pb-3" aria-label="Templates">
+        {SPLIT_TEMPLATES.map((t) => (
+          <li key={t.id}>
+            <TemplateCard template={t} fits={t.daysPerWeek === h.availableDays} onPick={() => onTemplate(t)} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+
+  if (templatesOnly) {
+    return (
+      <StepLayout title="Use a template">
+        {templateList}
+      </StepLayout>
+    );
+  }
 
   const auto = (
     <Choice
       key="auto"
       icon={<Sparkles size={20} className="text-foreground/85" />}
-      title="Build it for me"
-      desc="Choose which muscles matter most and how many days you train. The coach lays out the rest."
+      title="Ember builds it"
+      badge="Recommended"
       onClick={onAuto}
     />
   );
   const templates = (
-    <div key="templates" className="space-y-3">
+    <div key="templates">
       <Choice
         icon={<LayoutGrid size={20} className="text-foreground/85" />}
-        title="Start from a template"
-        desc="A ready-made split you can still edit."
+        title="Use a template"
         onClick={() => setTemplatesOpen((o) => !o)}
         open={templatesOpen}
         controls="template-list"
@@ -126,22 +135,10 @@ export function StartStep({ h, initialTemplatesOpen, onAuto, onManual, onTemplat
         {templatesOpen && (
           <motion.div
             id="template-list"
-            initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
-            animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
-            exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
-            transition={reduce ? { duration: 0.12 } : spring.smooth}
+            {...(reduce ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.12 } } : expandCollapse)}
             className="overflow-hidden"
           >
-            <ul className="space-y-2 pb-1" aria-label="Templates">
-              {SPLIT_TEMPLATES.map((t) => (
-                <li key={t.id}>
-                  <TemplateCard template={t} fits={t.daysPerWeek === h.availableDays} onPick={() => onTemplate(t)} />
-                </li>
-              ))}
-            </ul>
-            <p className="px-1 pt-1 text-xs text-text-muted">
-              {plural(SPLIT_TEMPLATES.length, "template")}. You can change days and exercises next.
-            </p>
+            {templateList}
           </motion.div>
         )}
       </AnimatePresence>
@@ -152,15 +149,14 @@ export function StartStep({ h, initialTemplatesOpen, onAuto, onManual, onTemplat
       key="manual"
       icon={<PencilRuler size={20} className="text-foreground/85" />}
       title="Build it myself"
-      desc="Name your days and pick every exercise."
       onClick={onManual}
     />
   );
 
   return (
-    <StepLayout title="New mesocycle" subtitle="How do you want to build it?">
-      {/* Opened from "Use a template": the template list comes first. */}
-      <div className="space-y-3">{initialTemplatesOpen ? [templates, auto, manual] : [auto, templates, manual]}</div>
+    <StepLayout title="New plan">
+      {/* One grouped list. Opened from "Use a template": the template list comes first. */}
+      <div className="card divide-y divide-white/[0.08] overflow-hidden p-0">{initialTemplatesOpen ? [templates, auto, manual] : [auto, templates, manual]}</div>
     </StepLayout>
   );
 }

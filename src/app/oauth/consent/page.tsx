@@ -8,8 +8,8 @@ import { MyoquantMark } from "@/components/brand";
 import { Button } from "@/components/ui";
 
 const LABELS: Record<Scope, string> = {
-  "data:read": "Read your profile, mesocycles and workout history",
-  "plans:write": "Create and edit mesocycles",
+  "data:read": "Read your profile, plans and workout history",
+  "plans:write": "Create and edit plans",
   "workouts:write": "Start, log and finish workouts",
   "settings:write": "Change your settings and volume landmarks",
   "library:write": "Manage custom exercises and splits",
@@ -113,7 +113,7 @@ export default function OAuthConsentPage() {
         <p className="mt-2 text-sm text-text-muted">{error}</p>
         <Link
           href="/"
-          className="mt-6 inline-flex h-12 items-center justify-center rounded-xl bg-white/[0.06] px-6 text-sm font-semibold text-foreground border border-border"
+          className="mt-6 inline-flex h-12 items-center justify-center rounded-[16px] bg-white/[0.06] px-6 text-sm font-semibold text-foreground border border-border"
         >
           Back to home
         </Link>

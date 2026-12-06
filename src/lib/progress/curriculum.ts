@@ -5,15 +5,17 @@ import type { Snapshot } from "../agents/types.ts";
 import type { ProgressSeen } from "./seen.ts";
 import type { CompletedWorkoutRecord, Mesocycle, MuscleGroup, WorkoutExercise } from "../training/types.ts";
 import { landmarksFor } from "../training/engine/volume.ts";
+import { baseLandmarks } from "../training/landmarks.ts";
 import { isDeloadWeek } from "../rir.ts";
 import { workoutsForWeek } from "../training/weeks.ts";
+import { lessonLines, type MyoPose } from "./myo-voice.ts";
 
 export type ConceptId =
   | "pain-pause" | "soreness" | "picking-weight" | "reps-left" | "stimulus" | "overload" | "down-sets"
   | "keep" | "grow" | "sweet-spot" | "limit" | "deload" | "mesocycle-planning";
 
-/** Trainer art, one image per pose under public/trainer/. */
-export type TrainerPose = "neutral" | "cheering" | "thinking" | "resting" | "concerned";
+/** Myo's pose for a Lesson (art under public/myo/). */
+export type TrainerPose = MyoPose;
 
 /** How deep a Lesson goes: basics first, then the volume landmarks, then the block as a whole. */
 export type Stage = "basics" | "progress" | "landmarks" | "block";
@@ -29,7 +31,7 @@ export interface Concept {
   term: string;
   stage: Stage;
   pose: TrainerPose;
-  /** The trainer's bubble: one or two short lines. */
+  /** Myo's line when the Lesson first shows: one or two short lines, from myo-voice. */
   bubble: string;
   /** The Guidebook entry, one paragraph per item. */
   guide: string[];
@@ -41,7 +43,7 @@ export interface Concept {
 export const CURRICULUM: readonly Concept[] = [
   {
     id: "pain-pause", title: "Joint pain pause", term: "Paused", stage: "basics", pose: "concerned",
-    bubble: "Your joint hurt last time, so I paused progress on this lift. Swap it if it still feels off.",
+    bubble: lessonLines["pain-pause"],
     guide: [
       "Muscles should burn and tire; joints should not hurt. When a lift hurts a joint, its weight and reps stop going up until it feels fine again.",
       "If it still hurts, swap the exercise for one that trains the same muscle. Growth comes from the muscle working, not from any one lift.",
@@ -49,8 +51,8 @@ export const CURRICULUM: readonly Concept[] = [
     unlock: "The first time joint pain pauses a lift.",
   },
   {
-    id: "soreness", title: "Soreness and recovery", term: "Check-in", stage: "basics", pose: "neutral",
-    bubble: "Before each workout, tell me how sore you are. Sore muscles get fewer sets; fresh ones can do more.",
+    id: "soreness", title: "Soreness and recovery", term: "Check-in", stage: "basics", pose: "idle",
+    bubble: lessonLines["soreness"],
     guide: [
       "Soreness is your body telling you it is still repairing. Training a muscle hard before it has healed slows growth instead of speeding it up.",
       "The check-in asks one thing per muscle you are about to train: any soreness? Fresh means none, Okay means a little, Sore means it still aches.",
@@ -60,7 +62,7 @@ export const CURRICULUM: readonly Concept[] = [
   },
   {
     id: "picking-weight", title: "Picking a weight", term: "First exposure", stage: "basics", pose: "thinking",
-    bubble: "New lift, so you pick the weight. Choose one you could lift a few more times than the target.",
+    bubble: lessonLines["picking-weight"],
     guide: [
       "The first time you do an exercise there is nothing to go on yet, so you choose the weight. Pick one you could lift for the target reps with a few reps left.",
       "It does not need to be perfect. After this first time, the weights and reps are set for you from what you logged.",
@@ -69,7 +71,7 @@ export const CURRICULUM: readonly Concept[] = [
   },
   {
     id: "reps-left", title: "Reps left", term: "Reps left", stage: "basics", pose: "thinking",
-    bubble: "Reps left is how many more you could have done. Be honest: it sets your next targets.",
+    bubble: lessonLines["reps-left"],
     guide: [
       "Count the reps you stopped short of failure. 3 left is comfortable; 0 left is all-out.",
       "Sets close to failure build the most muscle. Effort climbs week by week, so early weeks leave more in the tank than late ones.",
@@ -79,16 +81,16 @@ export const CURRICULUM: readonly Concept[] = [
   },
   {
     id: "stimulus", title: "Stimulus check", term: "Stimulus check", stage: "basics", pose: "thinking",
-    bubble: "Week 1, I ask how hard each muscle worked and how big the pump was. It sets your sets for week 2.",
+    bubble: lessonLines["stimulus"],
     guide: [
       "In week 1 you rate effort and pump for each muscle after its last exercise. Together with your soreness, that shows how much work the muscle needs.",
       "A muscle that barely felt it gets more sets next week. One that got plenty stays where it is.",
     ],
-    unlock: "Week 1 of a mesocycle.",
+    unlock: "Week 1 of a plan.",
   },
   {
     id: "overload", title: "Progressive overload", term: "Target", stage: "progress", pose: "cheering",
-    bubble: "Your target went up. Doing a little more each week is how muscle grows.",
+    bubble: lessonLines["overload"],
     guide: [
       "Muscles grow when they are asked to do a bit more than last time: more weight, or more reps at the same weight.",
       "Your targets climb from what you logged, in small steps you can recover from. Hit them and they climb again.",
@@ -96,8 +98,8 @@ export const CURRICULUM: readonly Concept[] = [
     unlock: "The first time a target goes up.",
   },
   {
-    id: "down-sets", title: "Down sets", term: "Down set", stage: "progress", pose: "neutral",
-    bubble: "The arrow means a lighter set. It keeps your reps in range as you tire.",
+    id: "down-sets", title: "Down sets", term: "Down set", stage: "progress", pose: "idle",
+    bubble: lessonLines["down-sets"],
     guide: [
       "As you tire, reps drop. When a set would fall below your rep range, it goes lighter so the reps stay in range.",
       "A down set is still a hard set. It is planned, not a step back.",
@@ -105,8 +107,8 @@ export const CURRICULUM: readonly Concept[] = [
     unlock: "Your first down set.",
   },
   {
-    id: "keep", title: "Keep", term: "Keep", stage: "landmarks", pose: "resting",
-    bubble: "Keep is enough sets to hold the muscle you have. Handy when a muscle needs a break.",
+    id: "keep", title: "Keep", term: "Keep", stage: "landmarks", pose: "sleepy",
+    bubble: lessonLines["keep"],
     guide: [
       "Sets per week means hard sets for a muscle across the whole week. A hard set is one you take close to failure.",
       "Keep is the fewest weekly sets that hold the muscle you already have. Below it, you slowly lose size.",
@@ -114,49 +116,49 @@ export const CURRICULUM: readonly Concept[] = [
     unlock: "The first time a muscle's sets sit at Keep.",
   },
   {
-    id: "grow", title: "Grow", term: "Grow", stage: "landmarks", pose: "neutral",
-    bubble: "Grow is the fewest weekly sets that still build muscle. Blocks start here.",
+    id: "grow", title: "Grow", term: "Grow", stage: "landmarks", pose: "idle",
+    bubble: lessonLines["grow"],
     guide: [
-      "Grow is the least work that still builds muscle. Every block starts each muscle at about this many weekly sets.",
+      "Grow is the least work that still builds muscle. Every plan starts each muscle at about this many weekly sets.",
       "Starting low leaves room to add sets week by week, which keeps you growing for longer.",
     ],
     unlock: "The first time a muscle's sets change because of Grow.",
   },
   {
     id: "sweet-spot", title: "Sweet spot", term: "Sweet spot", stage: "landmarks", pose: "cheering",
-    bubble: "This muscle hit its Sweet spot: the weekly sets where most people grow best.",
+    bubble: lessonLines["sweet-spot"],
     guide: [
-      "The Sweet spot is the range of weekly sets where most people grow best. Sets climb toward it across a block.",
+      "The Sweet spot is the range of weekly sets where most people grow best. Sets climb toward it across a plan.",
       "Your own Sweet spot moves over time. Your check-ins and performance show where it is for each muscle.",
     ],
     unlock: "The first time a muscle's sets reach the Sweet spot.",
   },
   {
     id: "limit", title: "Limit", term: "Limit", stage: "landmarks", pose: "concerned",
-    bubble: "This muscle is at its Limit: the most sets you can recover from. More would make you weaker.",
+    bubble: lessonLines["limit"],
     guide: [
       "Limit is the most weekly sets you can recover from. Going past it makes you weaker, not bigger.",
-      "Near the Limit, sets stop going up. Usually that means the block is ready for a deload.",
+      "Near the Limit, sets stop going up. Usually that means the plan is ready for a deload.",
     ],
     unlock: "The first time a muscle's sets reach its Limit.",
   },
   {
-    id: "deload", title: "Deload", term: "Deload", stage: "block", pose: "resting",
-    bubble: "Next week is a deload: fewer, easier sets so you recover and come back stronger.",
+    id: "deload", title: "Deload", term: "Deload", stage: "block", pose: "sleepy",
+    bubble: lessonLines["deload"],
     guide: [
-      "Hard training builds up fatigue faster than you can clear it. The last week of a block is a deload: fewer, easier sets so your body catches up.",
-      "You keep the muscle you built and start the next block fresh, ready to push again.",
+      "Hard training builds up fatigue faster than you can clear it. The last week of a plan is a deload: fewer, easier sets so your body catches up.",
+      "You keep the muscle you built and start the next plan fresh, ready to push again.",
     ],
     unlock: "The week before your first deload.",
   },
   {
-    id: "mesocycle-planning", title: "Planning the next mesocycle", term: "Mesocycle", stage: "block", pose: "cheering",
-    bubble: "Block done! Plan the next mesocycle: keep the lifts that grew you and swap the ones that did not.",
+    id: "mesocycle-planning", title: "Setting up the next plan", term: "Plan", stage: "block", pose: "cheering",
+    bubble: lessonLines["mesocycle-planning"],
     guide: [
-      "A mesocycle is a block of weeks that climbs in sets and effort, then ends with a deload.",
+      "A plan (coaches call it a mesocycle) is a run of weeks that climbs in sets and effort, then ends with a deload.",
       "For the next one, keep the exercises that felt good and kept progressing, and swap the ones that stalled or hurt. Your sets start from Grow again.",
     ],
-    unlock: "Your first finished mesocycle.",
+    unlock: "Your first finished plan.",
   },
 ];
 
@@ -184,12 +186,13 @@ function landmarksCited(snapshot: Snapshot): Set<ConceptId> {
   const cited = new Set<ConceptId>();
   const profile = snapshot.profile;
   if (!profile) return cited;
+  const lifter = baseLandmarks({ profile, mesocycles: snapshot.mesocycles });
   for (const meso of snapshot.mesocycles) {
     for (const week of meso.decidedWeeks ?? []) {
       if (isDeloadWeek(week, meso.durationWeeks)) continue;
       for (const [muscle, row] of Object.entries(meso.adaptiveSets ?? {}) as [MuscleGroup, number[]][]) {
         const sets = row[week - 1];
-        const base = profile.volumeLandmarks?.[muscle];
+        const base = lifter[muscle];
         if (!sets || !base) continue;
         const l = landmarksFor(base, profile.dietPhase);
         const at = sets >= l.mrv ? "limit" : sets >= l.mav ? "sweet-spot" : sets <= l.mv ? "keep" : sets <= l.mev ? "grow" : null;

@@ -8,6 +8,7 @@ import { useAppStore } from "@/lib/store";
 import type { Exercise, MuscleGroup } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { spring } from "@/lib/motion";
+import { Sheet, SELECTED_CHIP } from "@/components/ui";
 
 const EQUIPMENT_TYPES = ["barbell", "dumbbell", "cable", "machine", "bodyweight"] as const;
 
@@ -17,7 +18,7 @@ const MUSCLE_GROUPS: MuscleGroup[] = [
 ];
 
 const TIER_CONFIG: Record<number, { label: string; bg: string; text: string }> = {
-  1: { label: "Top pick", bg: "bg-accent", text: "text-background" },
+  1: { label: "Top pick", bg: "bg-ember/15", text: "text-ember" },
   2: { label: "Great", bg: "bg-white/[0.1]", text: "text-accent-text" },
   // Tiers 3 and 4 show no badge.
 };
@@ -91,7 +92,7 @@ function CreateCustomExerciseForm({
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g., Smith Machine Incline Press"
           autoFocus
-          className="w-full h-11 rounded-sm bg-surface border border-border px-4 text-sm text-foreground placeholder:text-text-muted  focus:border-accent"
+          className="w-full h-11 rounded-[16px] bg-surface border border-border px-4 text-sm text-foreground placeholder:text-text-muted  focus:border-accent"
         />
       </div>
 
@@ -106,7 +107,7 @@ function CreateCustomExerciseForm({
                 className={cn(
                   "h-11 px-3.5 rounded-full text-sm font-medium transition-colors",
                   muscle === m
-                    ? "bg-accent text-background"
+                    ? SELECTED_CHIP
                     : "bg-white/[0.06] text-text-muted"
                 )}
                 
@@ -128,7 +129,7 @@ function CreateCustomExerciseForm({
               className={cn(
                 "flex-1 h-11 rounded-full text-sm font-medium transition-colors capitalize",
                 equipment === equip
-                  ? "bg-accent text-background"
+                  ? SELECTED_CHIP
                   : "bg-white/[0.06] text-text-muted"
               )}
             >
@@ -141,7 +142,7 @@ function CreateCustomExerciseForm({
       <div className="flex gap-3 pt-2">
         <button
           onClick={onCancel}
-          className="flex-1 h-11 rounded-sm bg-surface border border-border text-sm font-medium"
+          className="flex-1 h-11 rounded-[16px] bg-surface border border-border text-sm font-medium"
         >
           Cancel
         </button>
@@ -150,10 +151,8 @@ function CreateCustomExerciseForm({
           onClick={handleCreate}
           disabled={!name.trim()}
           className={cn(
-            "flex-1 h-11 min-h-[44px] rounded-sm text-sm font-bold transition-colors flex items-center justify-center gap-2",
-            name.trim()
-              ? "bg-accent text-background"
-              : "bg-surface border border-border text-text-muted"
+            "flex-1 h-11 min-h-[44px] rounded-[16px] text-sm font-bold transition-colors flex items-center justify-center gap-2",
+            name.trim() ? "btn-ember" : "bg-surface border border-border text-text-muted"
           )}
         >
           <Plus size={16} />
@@ -290,7 +289,7 @@ export function ExercisePicker({
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search exercises..."
-                    className="w-full h-11 rounded-sm bg-surface border border-border pl-10 pr-4 text-sm text-foreground placeholder:text-text-muted  focus:border-accent"
+                    className="w-full h-11 rounded-[16px] bg-surface border border-border pl-10 pr-4 text-sm text-foreground placeholder:text-text-muted  focus:border-accent"
                   />
                 </div>
               </div>
@@ -304,7 +303,7 @@ export function ExercisePicker({
                   className={cn(
                     "shrink-0 h-11 px-3.5 rounded-full text-sm font-medium transition-colors",
                     !selectedMuscle
-                      ? "bg-accent text-background"
+                      ? SELECTED_CHIP
                       : "bg-white/[0.06] text-text-muted"
                   )}
                 >
@@ -320,7 +319,7 @@ export function ExercisePicker({
                       className={cn(
                         "shrink-0 h-11 px-3.5 rounded-full text-sm font-medium transition-colors flex items-center gap-1.5",
                         selectedMuscle === muscle
-                          ? "bg-accent text-background"
+                          ? SELECTED_CHIP
                           : "bg-white/[0.06] text-text-muted"
                       )}
                       
@@ -340,7 +339,7 @@ export function ExercisePicker({
                   className={cn(
                     "shrink-0 h-11 px-3.5 rounded-full text-sm font-medium transition-colors",
                     !selectedEquipment
-                      ? "bg-white/[0.1] text-foreground"
+                      ? SELECTED_CHIP
                       : "bg-white/[0.06] text-text-muted"
                   )}
                 >
@@ -357,7 +356,7 @@ export function ExercisePicker({
                     className={cn(
                       "shrink-0 h-11 px-3.5 rounded-full text-sm font-medium transition-colors capitalize",
                       selectedEquipment === equip
-                        ? "bg-white/[0.1] text-foreground"
+                        ? SELECTED_CHIP
                         : "bg-white/[0.06] text-text-muted"
                     )}
                   >
@@ -391,7 +390,7 @@ export function ExercisePicker({
                     <button
                       key={exercise.id}
                       onClick={() => handleSelect(exercise)}
-                      className="w-full card p-3 text-left active:scale-[0.98] transition-transform"
+                      className="list-row w-full card p-3 text-left active:scale-[0.98] transition-transform"
                     >
                       <div className="flex items-start gap-3">
                         {/* Radio button (RP style) */}
@@ -428,7 +427,7 @@ export function ExercisePicker({
                                 setInfoExercise(exercise);
                               }}
                               className={cn(
-                                "flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium",
+                                "flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium",
                                 tier.bg, tier.text
                               )}
                             >
@@ -446,68 +445,35 @@ export function ExercisePicker({
         )}
 
         {/* Tier info sheet */}
-        <AnimatePresence>
-        {infoExercise && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[var(--z-modal)] flex items-end justify-center bg-black/60"
-            onClick={() => setInfoExercise(null)}
-          >
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={spring.smooth}
-              className="w-full max-w-md bg-background rounded-t-sm p-6 pb-[max(env(safe-area-inset-bottom),2rem)]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center gap-3 mb-4">
-                {(() => {
-                  const tier = TIER_CONFIG[infoExercise.tier];
-                  return tier ? (
-                    <div className={cn("flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", tier.bg, tier.text)}>
-                      {tier.label}
-                    </div>
-                  ) : null;
-                })()}
-                <div>
-                  <h3 className="text-lg font-bold">{infoExercise.name}</h3>
-                  <p className="text-xs text-text-muted">{infoExercise.primaryMuscle}</p>
-                </div>
+        <Sheet open={!!infoExercise} onClose={() => setInfoExercise(null)} title={infoExercise?.name} description={infoExercise?.primaryMuscle}>
+          {infoExercise && (
+            <div className="space-y-3">
+              {(() => {
+                const tier = TIER_CONFIG[infoExercise.tier];
+                return tier ? (
+                  <span className={cn("inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", tier.bg, tier.text)}>
+                    {tier.label}
+                  </span>
+                ) : null;
+              })()}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-text-muted">Stretch position</span>
+                <span className="text-xs font-medium">{infoExercise.stretchPosition ? "Yes" : "No"}</span>
               </div>
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-text-muted">Stretch position</span>
-                  <span className="text-xs font-medium">{infoExercise.stretchPosition ? "Yes" : "No"}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-text-muted">Mechanical tension</span>
-                  <span className="text-xs font-medium capitalize">{infoExercise.mechanicalTension}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-text-muted">Fatigue ratio</span>
-                  <span className="text-xs font-medium capitalize">{infoExercise.fatigueRatio}</span>
-                </div>
-                {infoExercise.notes && (
-                  <div className="pt-2 border-t border-border">
-                    <p className="text-xs text-text-muted leading-relaxed">{infoExercise.notes}</p>
-                  </div>
-                )}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-text-muted">Mechanical tension</span>
+                <span className="text-xs font-medium capitalize">{infoExercise.mechanicalTension}</span>
               </div>
-              <motion.button
-                whileTap={{ scale: 0.98 }}
-                transition={spring.snappy}
-                onClick={() => setInfoExercise(null)}
-                className="w-full h-11 mt-4 rounded-sm bg-surface border border-border text-sm font-medium"
-              >
-                Close
-              </motion.button>
-            </motion.div>
-          </motion.div>
-        )}
-        </AnimatePresence>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-text-muted">Fatigue ratio</span>
+                <span className="text-xs font-medium capitalize">{infoExercise.fatigueRatio}</span>
+              </div>
+              {infoExercise.notes && (
+                <p className="border-t border-border pt-3 text-xs leading-relaxed text-text-muted">{infoExercise.notes}</p>
+              )}
+            </div>
+          )}
+        </Sheet>
       </motion.div>
     </AnimatePresence>
   );

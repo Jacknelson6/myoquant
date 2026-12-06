@@ -7,7 +7,7 @@ export const TIERS: { priority: MusclePriority; label: string; desc: string; dot
   { priority: "high", label: "Grow", desc: "Above-average sets", dot: "bg-foreground/75" },
   { priority: "normal", label: "Train", desc: "Standard sets, still growing week to week", dot: "bg-foreground/50" },
   { priority: "maintenance", label: "Maintain", desc: "Just enough to keep what you have", dot: "bg-foreground/25" },
-  { priority: "none", label: "Skip", desc: "Not trained this block", dot: "bg-text-disabled" },
+  { priority: "none", label: "Skip", desc: "Not trained this plan", dot: "bg-text-disabled" },
 ];
 
 export const PRIORITY_LABEL: Record<MusclePriority, string> = {

@@ -21,7 +21,7 @@ export function LogButton({ checked, onCheck, disabled, setNumber }: { checked: 
       aria-label={checked ? `Set${setNumber ? ` ${setNumber}` : ""} logged. Tap to unlog.` : "Log set"}
       aria-pressed={checked}
       className={cn(
-        "flex h-11 w-11 min-w-[44px] items-center justify-center rounded-full border transition-colors disabled:opacity-100",
+        "flex h-11 w-11 min-w-[44px] items-center justify-center rounded-[16px] border transition-colors disabled:opacity-100",
         checked ? "border-success bg-success" : "border-border-strong bg-transparent pointer-fine:hover:border-text-muted"
       )}
       whileTap={reduce ? undefined : { scale: 1.1 }}
@@ -40,10 +40,10 @@ export function LogButton({ checked, onCheck, disabled, setNumber }: { checked: 
   );
 }
 
-const PILL =
-  "h-11 w-full min-w-0 rounded-full border text-center text-base tabular-nums outline-none transition-colors placeholder:font-normal placeholder:text-text-muted/70 focus:border-border-strong disabled:opacity-100 disabled:[-webkit-text-fill-color:currentColor]";
+const FIELD =
+  "h-11 w-full min-w-0 rounded-[16px] border text-center text-base tabular-nums outline-none transition-colors placeholder:font-normal placeholder:text-text-muted/70 focus:border-border-strong disabled:opacity-100 disabled:[-webkit-text-fill-color:currentColor]";
 
-function pillTone(opts: { shake: boolean; locked: boolean; isTarget: boolean }) {
+function fieldTone(opts: { shake: boolean; locked: boolean; isTarget: boolean }) {
   if (opts.shake) return "border-2 border-danger bg-background text-danger animate-[shake_0.4s_ease-in-out]";
   if (opts.locked) return "border-transparent bg-white/[0.06] font-semibold text-foreground";
   if (opts.isTarget) return "border-border bg-white/[0.04] font-normal text-text-muted";
@@ -140,7 +140,7 @@ export function SetRow(p: SetRowProps) {
       <div
         ref={rowRef}
         className={cn(
-          "grid grid-cols-[32px_minmax(0,1fr)_minmax(0,1fr)_44px] items-center gap-2 rounded-full p-0.5",
+          "grid grid-cols-[32px_minmax(0,1fr)_minmax(0,1fr)_44px] items-center gap-2 rounded-[16px] p-0.5",
           skippedSet ? "" : set.completed ? "bg-success/[0.08]" : p.current && "bg-white/[0.04] ring-1 ring-inset ring-white/25"
         )}
       >
@@ -178,7 +178,7 @@ export function SetRow(p: SetRowProps) {
               placeholder={p.weightPlaceholder}
               aria-label={`Set ${p.index + 1} weight in ${p.unit}. Enter 0 for bodyweight.`}
               disabled={p.locked}
-              className={cn(PILL, pillTone({ shake: p.shakeWeight, locked: p.locked || set.completed, isTarget: p.weightIsTarget }))}
+              className={cn(FIELD, fieldTone({ shake: p.shakeWeight, locked: p.locked || set.completed, isTarget: p.weightIsTarget }))}
             />
             <input
               type="text"
@@ -192,7 +192,7 @@ export function SetRow(p: SetRowProps) {
               placeholder={p.repsPlaceholder}
               aria-label={`Set ${p.index + 1} reps`}
               disabled={p.locked}
-              className={cn(PILL, pillTone({ shake: p.shakeReps, locked: p.locked || set.completed, isTarget: p.repsIsTarget }))}
+              className={cn(FIELD, fieldTone({ shake: p.shakeReps, locked: p.locked || set.completed, isTarget: p.repsIsTarget }))}
             />
             <div className="flex justify-center">
               <LogButton checked={set.completed} onCheck={log} disabled={p.locked} setNumber={p.index + 1} />

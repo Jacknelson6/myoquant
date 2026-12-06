@@ -18,28 +18,34 @@ type Step = "start" | "priorities" | "days" | "review";
 const fadeVariants = { enter: { opacity: 0 }, center: { opacity: 1 }, exit: { opacity: 0 } };
 
 interface NewMesocycleFlowProps {
-  /** "templates" opens with the template list showing (the page's "Use a template" card). */
-  initial?: "start" | "templates";
+  /**
+   * Which path the page's chooser picked. "auto" (Myo builds it) opens on priorities, "manual" on days,
+   * "templates" on the template list. "start" shows the in-flow chooser.
+   */
+  initial?: "start" | "templates" | "auto" | "manual";
   onClose: () => void;
   onCreated: (id: string) => void;
 }
 
 /**
  * The one way to create a Mesocycle. Every path builds the same MesocycleDraft:
- * - Build it for me: start, priorities, days, review
+ * - Myo builds it: start, priorities, days, review
  * - Start from a template: start (template list), days, review
  * - Build it myself: start, days, review
  */
 export function NewMesocycleFlow({ initial = "start", onClose, onCreated }: NewMesocycleFlowProps) {
-  const h = useMesocycleDraft();
+  const direct = initial === "auto" || initial === "manual";
+  const h = useMesocycleDraft(direct ? initial : undefined);
   const { showToast } = useToast();
   const reduce = useReducedMotion();
-  const [step, setStep] = useState<Step>("start");
+  const [step, setStep] = useState<Step>(initial === "auto" ? "priorities" : initial === "manual" ? "days" : "start");
   const [direction, setDirection] = useState(1);
   const [confirmClose, setConfirmClose] = useState(false);
 
   const source = h.draft?.source;
-  const steps: Step[] = source === "auto" || !source ? ["start", "priorities", "days", "review"] : ["start", "days", "review"];
+  const pathSteps: Step[] = source === "auto" || !source ? ["start", "priorities", "days", "review"] : ["start", "days", "review"];
+  // Opened straight into a path: the page's chooser was the start, so back from the first step closes.
+  const steps = direct ? pathSteps.filter((s) => s !== "start") : pathSteps;
   const index = steps.indexOf(step);
 
   function go(to: Step) {
@@ -83,7 +89,7 @@ export function NewMesocycleFlow({ initial = "start", onClose, onCreated }: NewM
 
   return (
     <div className="fixed inset-0 z-[var(--z-overlay)] flex flex-col overflow-hidden bg-background">
-      <h1 className="sr-only">New mesocycle</h1>
+      <h1 className="sr-only">New plan</h1>
       <header className="flex items-center gap-3 px-4 pb-2 pt-[max(env(safe-area-inset-top),12px)]">
         {index > 0 ? (
           <IconButton label="Back" onClick={back}>
@@ -129,6 +135,7 @@ export function NewMesocycleFlow({ initial = "start", onClose, onCreated }: NewM
               <StartStep
                 h={h}
                 initialTemplatesOpen={initial === "templates"}
+                templatesOnly={initial === "templates"}
                 onAuto={() => { h.startAuto(); forward("priorities"); }}
                 onManual={() => { h.startManual(); forward("days"); }}
                 onTemplate={(t) => { h.startTemplate(t); forward("days"); }}
@@ -149,16 +156,16 @@ export function NewMesocycleFlow({ initial = "start", onClose, onCreated }: NewM
         title="Leave without creating?"
         footer={
           <div className="flex gap-3">
-            <Button variant="secondary" pill className="flex-1" onClick={() => setConfirmClose(false)}>
+            <Button variant="secondary" className="flex-1" onClick={() => setConfirmClose(false)}>
               Keep editing
             </Button>
-            <Button variant="danger" pill className="flex-1" onClick={onClose}>
+            <Button variant="danger" className="flex-1" onClick={onClose}>
               Leave
             </Button>
           </div>
         }
       >
-        <p className="text-sm text-text-muted">The mesocycle you started will not be saved.</p>
+        <p className="text-sm text-text-muted">The plan you started will not be saved.</p>
       </Sheet>
     </div>
   );

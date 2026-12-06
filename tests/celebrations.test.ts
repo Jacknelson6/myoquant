@@ -1,22 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { celebrationChain, PENDING_WINDOW_MS, pendingCelebrations } from "../src/lib/progress/celebrations.ts";
+import { celebrationChain, dayKey, PENDING_WINDOW_MS, pendingCelebrations } from "../src/lib/progress/celebrations.ts";
 import { EMPTY_PROGRESS_SEEN, mergeProgressSeen, progressSeenFrom } from "../src/lib/progress/seen.ts";
 import { progressDelta, progressFor } from "../src/lib/progress/engine.ts";
 import type { Progress, ProgressDelta } from "../src/lib/progress/engine.ts";
 import { completeSlot, fixtureSnapshot, NOW } from "./fixtures.ts";
 
-const noXp = { session: 0, hardSet: 0, personalBest: 0, perfectWeek: 0, finishedDeload: 0, finishedMesocycle: 0 };
+const noXp = { session: 0, hardSet: 0, personalBest: 0, perfectWeek: 0, finishedDeload: 0, finishedMesocycle: 0, lesson: 0 };
 const WEEK = Date.UTC(2026, 10, 30);
 
 function after(streakCurrent: number): Progress {
   return {
-    streak: { current: streakCurrent, longest: streakCurrent, passes: 0, towardPass: streakCurrent, weekDots: [],
+    streak: { current: streakCurrent, longest: streakCurrent, passes: 0, towardPass: streakCurrent, weekDots: [], lastTrained: WEEK,
       weeks: [{ start: WEEK - 7 * 864e5, status: "perfect", earnedPass: false }, { start: WEEK, status: "perfect", earnedPass: false }] },
     xp: { total: 400, level: 2, intoLevel: 100, toNextLevel: 300, bySource: noXp },
     lessonsDue: [],
     badges: [], records: { heaviestLift: null },
-    unlocks: { earned: [], next: null },
   };
 }
 
@@ -26,7 +25,6 @@ function delta(over: Partial<ProgressDelta> = {}): ProgressDelta {
     level: null,
     streak: { from: 2, to: 2, extended: false, passesEarned: 0 },
     badges: [],
-    unlocks: [],
     ...over,
   };
 }
@@ -44,11 +42,11 @@ test("a plain session gives one summary screen with XP, sets and personal bests"
 test("a grown streak and a crossed level follow the summary, in that order", () => {
   const chain = celebrationChain({ sessionId: "s1", sets: 8, after: after(3),
     delta: delta({ level: { from: 1, to: 2 }, streak: { from: 2, to: 3, extended: true, passesEarned: 0 } }) }, EMPTY_PROGRESS_SEEN);
-  assert.deepEqual(chain.map(c => `${c.kind}:${c.id}`), ["summary:session:s1", `streak:streak:${WEEK}`, "level:level:2"]);
+  assert.deepEqual(chain.map(c => `${c.kind}:${c.id}`), ["summary:session:s1", `streak:streak:${dayKey(WEEK)}`, "level:level:2"]);
 });
 
 test("celebrations already claimed, on this device or another, are left out", () => {
-  const seen = { ...EMPTY_PROGRESS_SEEN, claimed: ["level:2", `streak:${WEEK}`] };
+  const seen = { ...EMPTY_PROGRESS_SEEN, claimed: ["level:2", `streak:${dayKey(WEEK)}`] };
   const chain = celebrationChain({ sessionId: "s1", sets: 8, after: after(3),
     delta: delta({ level: { from: 1, to: 2 }, streak: { from: 2, to: 3, extended: true, passesEarned: 0 } }) }, seen);
   assert.deepEqual(chain.map(c => c.kind), ["summary"]);
@@ -65,11 +63,11 @@ test("the chain is built from a real before and after", () => {
 });
 
 test("merging two devices' seen state unions every id list and keeps the later tips choice", () => {
-  const a = { claimed: ["level:2", "session:a"], lessons: ["reps-left"], opened: [], tips: { on: false, at: 10 }, look: EMPTY_PROGRESS_SEEN.look };
-  const b = { claimed: ["session:b", "level:2"], lessons: ["deload"], opened: ["guidebook"], tips: { on: true, at: 5 }, look: EMPTY_PROGRESS_SEEN.look };
+  const a = { claimed: ["level:2", "session:a"], lessons: ["reps-left"], opened: [], insights: ["pb:bench:1"], learned: ["keep-grow"], tips: { on: false, at: 10 } };
+  const b = { claimed: ["session:b", "level:2"], lessons: ["deload"], opened: ["guidebook"], insights: ["deload:m:w4", "pb:bench:1"], learned: ["deload", "keep-grow"], tips: { on: true, at: 5 } };
   assert.deepEqual(mergeProgressSeen(a, b), {
-    claimed: ["level:2", "session:a", "session:b"], lessons: ["reps-left", "deload"], opened: ["guidebook"], tips: { on: false, at: 10 },
-    look: EMPTY_PROGRESS_SEEN.look,
+    claimed: ["level:2", "session:a", "session:b"], lessons: ["reps-left", "deload"], opened: ["guidebook"],
+    insights: ["pb:bench:1", "deload:m:w4"], learned: ["keep-grow", "deload"], tips: { on: false, at: 10 },
   });
 });
 
@@ -77,6 +75,8 @@ test("a missing or malformed cloud value reads as nothing seen, tips on", () => 
   for (const raw of [null, undefined, "x", [], { claimed: "nope", lessons: [1, "ok"], tips: { on: "yes" } }]) {
     const seen = progressSeenFrom(raw);
     assert.deepEqual(seen.claimed, []);
+    assert.deepEqual(seen.insights, []);
+    assert.deepEqual(seen.learned, []);
     assert.equal(seen.tips.on, true);
   }
   assert.deepEqual(progressSeenFrom({ lessons: [1, "ok"] }).lessons, ["ok"]);
@@ -104,8 +104,8 @@ test("claimed steps stay claimed on reopen; only the unclaimed rest shows", () =
   const id = finishAt(state, 1, 0, NOW - 3600_000);
   const seen = { ...EMPTY_PROGRESS_SEEN, claimed: [`session:${id}`] };
   const chain = pendingCelebrations(state, NOW, seen);
-  assert.deepEqual(chain.map(c => c.kind), ["badge"]);
-  const all = { ...EMPTY_PROGRESS_SEEN, claimed: [`session:${id}`, "badge:first-session:1"] };
+  assert.deepEqual(chain.map(c => c.kind), ["streak", "badge"], "a first training day starts a 1 day streak");
+  const all = { ...EMPTY_PROGRESS_SEEN, claimed: [`session:${id}`, `streak:${dayKey(NOW - 3600_000)}`, "badge:first-session:1"] };
   assert.deepEqual(pendingCelebrations(state, NOW, all), []);
 });
 

@@ -80,7 +80,7 @@ export function SetInputAccessory() {
           onPointerDown={keepFocus}
           onMouseDown={keepFocus}
           onClick={() => focusNextSetInput(focused)}
-          className="h-11 min-w-[64px] rounded px-3 text-base text-foreground"
+          className="h-11 min-w-[64px] rounded-[16px] px-3 text-base text-foreground"
         >
           Next
         </button>
@@ -90,7 +90,7 @@ export function SetInputAccessory() {
         onPointerDown={keepFocus}
         onMouseDown={keepFocus}
         onClick={() => focused.blur()}
-        className="h-11 min-w-[64px] rounded px-3 text-base font-semibold text-foreground"
+        className="h-11 min-w-[64px] rounded-[16px] px-3 text-base font-semibold text-foreground"
       >
         Done
       </button>

@@ -1,22 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Eye, Play } from "lucide-react";
-import { Button, IconButton, Sheet } from "@/components/ui";
+import { useMemo } from "react";
+import { Button, Sheet } from "@/components/ui";
 import { useAppStore, type Mesocycle, type Workout, type WorkoutExercise, type WeightUnit, type CompletedWorkoutRecord } from "@/lib/store";
 import type { UserProfile } from "@/lib/training/types";
-import { useNow } from "@/lib/use-now";
-import { currentTrainingWeek, workoutsForWeek } from "@/lib/training/weeks";
 import { buildSession } from "@/lib/training/engine/session";
 import { getExerciseById } from "@/lib/exercises";
-import { getRIRForWeek } from "@/lib/rir";
 import { cn } from "@/lib/utils";
-import { spring } from "@/lib/motion";
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 import { plannedSetText } from "@/components/workout/flow";
-
-type Stamped = Workout & { targetWeek?: number };
 
 export interface DayInfo {
   workout: Workout;
@@ -48,7 +40,7 @@ function SetChip({ weight, reps, bodyweight, count, unit, muted }: { weight: num
   const bw = !!bodyweight && weight === 0;
   return (
     <span
-      className={cn("rounded-md bg-white/[0.05] px-1.5 py-0.5 text-xs tabular-nums", muted ? "text-foreground/70" : "text-foreground")}
+      className={cn("rounded-full bg-white/[0.05] px-1.5 py-0.5 text-xs tabular-nums", muted ? "text-foreground/70" : "text-foreground")}
       aria-label={`${count > 1 ? `${count} sets of ` : ""}${bw ? "bodyweight for " : weight > 0 ? `${weight} ${unit} for ` : ""}${reps} reps`}
     >
       {plannedSetText(weight, reps, bodyweight)}
@@ -98,156 +90,6 @@ export function DayExercises({ day, unit }: { day: DayInfo; unit: string }) {
         );
       })}
     </ul>
-  );
-}
-
-function musclesOf(exercises: WorkoutExercise[]) {
-  return [...new Set(exercises.map((e) => getExerciseById(e.exerciseId)?.primaryMuscle).filter((m): m is NonNullable<typeof m> => !!m))];
-}
-
-/** Short effort label for the week, shown as a pill under the title. */
-function effortLabel(week: number, total: number) {
-  if (week === total) return "Deload · lighter and easier";
-  const rir = getRIRForWeek(week, total);
-  if (rir === 0) return "Effort · close to failure";
-  return `Effort · ~${rir} rep${rir === 1 ? "" : "s"} left in the tank`;
-}
-
-/**
- * The whole week at a glance. Opening it never asks for a soreness check-in;
- * that only appears when you press Start.
- */
-export function WeekOverview({ initialWeek }: { initialWeek?: number }) {
-  const meso = useAppStore((s) => s.mesocycles.find((m) => m.active));
-  const unit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
-  const profile = useAppStore((s) => s.profile);
-  const requestStart = useAppStore((s) => s.requestStart);
-  const viewCompletedWorkout = useAppStore((s) => s.viewCompletedWorkout);
-  useNow(); // re-render on return to the app so "this week" rolls over
-  const thisWeek = meso ? currentTrainingWeek(meso) : 1;
-  const [week, setWeek] = useState(() => Math.min(Math.max(initialWeek ?? thisWeek, 1), meso?.durationWeeks ?? 1));
-  const [openIds, setOpenIds] = useState<Set<string> | null>(null);
-
-  const days = useMemo(() => {
-    if (!meso) return [];
-    return workoutsForWeek(meso, week).map((w, i) => resolveDay(meso, w, i + 1, week, unit, profile));
-  }, [meso, week, unit, profile]);
-
-  const nextUp = week === thisWeek ? days.find((d) => !d.record) : undefined;
-  // Default: the next workout is expanded; everything else is one tap away.
-  const isOpen = (id: string) => (openIds ? openIds.has(id) : nextUp?.workout.id === id);
-  const toggle = (id: string) =>
-    setOpenIds((prev) => {
-      const next = new Set(prev ?? (nextUp ? [nextUp.workout.id] : []));
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  const goToWeek = (w: number) => {
-    setWeek(w);
-    setOpenIds(null);
-  };
-
-  if (!meso) return null;
-  const total = meso.durationWeeks;
-  const doneCount = days.filter((d) => d.record).length;
-
-  return (
-    <div className="px-4 pb-4 pt-6">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <IconButton label="Previous week" onClick={() => goToWeek(Math.max(1, week - 1))} disabled={week <= 1} className="disabled:opacity-30">
-          <ChevronLeft size={18} />
-        </IconButton>
-        <div className="text-center">
-          <h1 className="text-xl font-semibold">
-            {week === total ? "Deload week" : `Week ${week}`}
-            <span className="font-normal text-text-muted"> of {total}</span>
-          </h1>
-          <p className="text-xs text-text-muted">
-            {week === thisWeek ? "This week" : week < thisWeek ? "Past week" : "Coming up"} · {doneCount}/{days.length} done
-          </p>
-        </div>
-        <IconButton label="Next week" onClick={() => goToWeek(Math.min(total, week + 1))} disabled={week >= total} className="disabled:opacity-30">
-          <ChevronRight size={18} />
-        </IconButton>
-      </div>
-      <div className="mb-4 mt-2 flex justify-center">
-        <span className="rounded-full bg-white/[0.06] px-3 py-1 text-xs text-text-muted">{effortLabel(week, total)}</span>
-      </div>
-      {week !== thisWeek && (
-        <button type="button" onClick={() => goToWeek(thisWeek)} className="mx-auto mb-2 flex min-h-[44px] items-center px-3 text-sm font-semibold text-accent-text">
-          Back to this week
-        </button>
-      )}
-
-      <div className="space-y-2">
-        {days.map((day) => {
-          const id = day.workout.id;
-          const open = isOpen(id);
-          const done = !!day.record;
-          const isNext = nextUp?.workout.id === id;
-          const stamped: Stamped = { ...day.workout, targetWeek: week };
-          const muscles = musclesOf(day.exercises);
-          return (
-            <div key={id} className={cn("card overflow-hidden", isNext && "ring-1 ring-accent-text/40")}>
-              <button
-                type="button"
-                onClick={() => toggle(id)}
-                aria-expanded={open}
-                className="flex min-h-[56px] w-full items-center gap-3 px-3 py-2.5 text-left"
-              >
-                <div
-                  className={cn(
-                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
-                    done ? "bg-white/[0.06] text-success" : isNext ? "bg-accent text-background" : "bg-white/[0.06] text-text-muted"
-                  )}
-                >
-                  {done ? <Check size={16} /> : `D${day.dayNumber}`}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{day.workout.name}</p>
-                  <p className="truncate text-xs text-text-muted">
-                    {done && day.record
-                      ? `Done ${new Date(day.record.completedAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}`
-                      : isNext
-                        ? "Up next"
-                        : `${day.exercises.length} exercise${day.exercises.length === 1 ? "" : "s"}`}
-                    {muscles.length > 0 && ` · ${muscles.slice(0, 3).join(", ")}${muscles.length > 3 ? "…" : ""}`}
-                  </p>
-                </div>
-                <ChevronDown size={16} className={cn("shrink-0 text-text-muted transition-transform", open && "rotate-180")} aria-hidden="true" />
-              </button>
-              <AnimatePresence initial={false}>
-                {open && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={spring.snappy}
-                    className="overflow-hidden"
-                  >
-                    <div className="border-t border-border px-3 pb-3">
-                      <DayExercises day={day} unit={unit} />
-                      <div className="pt-1" />
-                      {done ? (
-                        <Button variant="secondary" block onClick={() => viewCompletedWorkout(stamped, week)}>
-                          <Eye size={16} aria-hidden="true" /> Open workout
-                        </Button>
-                      ) : (
-                        <Button variant={isNext ? "primary" : "secondary"} block onClick={() => requestStart(stamped)}>
-                          <Play size={16} aria-hidden="true" /> {isNext ? "Start workout" : "Start this workout"}
-                        </Button>
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          );
-        })}
-      </div>
-    </div>
   );
 }
 

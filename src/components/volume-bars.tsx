@@ -1,11 +1,13 @@
 "use client";
 
-import { useAppStore, ALL_MUSCLE_GROUPS, type MuscleGroup } from "@/lib/store";
-import type { VolumeLandmarks } from "@/lib/training/types";
+import { ALL_MUSCLE_GROUPS, type MuscleGroup } from "@/lib/store";
+import { useEffectiveLandmarks } from "@/components/use-landmarks";
 import type { weeklyVolume } from "@/lib/workout-stats";
 import { getVolumeZoneLabel } from "@/lib/volume-calc";
-import { Card, TONE_DOT, type Tone } from "@/components/ui";
+import { Card, EmptyState, TONE_DOT, type Tone } from "@/components/ui";
+import { EmberIcon } from "@/components/rewards/ember-icon";
 import { cn } from "@/lib/utils";
+import { useRouter } from "next/navigation";
 
 const SHORT_LABELS: Record<MuscleGroup, string> = {
   Chest: "Chest",
@@ -37,15 +39,15 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
  * where those sets land for that muscle. Untrained muscles collapse into one line.
  */
 export function VolumeBars({ volume }: { volume: ReturnType<typeof weeklyVolume> }) {
-  const landmarks = useAppStore((s) => s.profile?.volumeLandmarks) as Record<MuscleGroup, VolumeLandmarks> | undefined;
+  const landmarks = useEffectiveLandmarks();
+  const router = useRouter();
   const { perMuscle, logged } = volume;
   const maxSets = Math.max(...Object.values(perMuscle), 1);
 
   if (logged === 0) {
     return (
-      <Card className="p-4">
-        <p className="py-6 text-center text-sm text-text-muted">Finish a workout to see your sets</p>
-      </Card>
+      <EmptyState art={<EmberIcon name="progress" size={36} />} title="No sets yet" body="Finish a workout to see your sets."
+        action={{ label: "Start a workout", onClick: () => router.push("/workout") }} />
     );
   }
 

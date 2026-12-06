@@ -2,19 +2,20 @@
 
 import { currentTrainingWeek, workoutsForWeek } from "@/lib/training/weeks";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { Dumbbell, Calendar } from "lucide-react";
 import { useAppStore, type Workout } from "@/lib/store";
 import { useToast } from "@/components/toast";
 import { startTarget } from "@/lib/home-summary";
 import { ActiveWorkout } from "@/components/active-workout";
-import { WeekOverview } from "@/components/week-overview";
+import { TodayCard } from "@/components/workout/today";
 import { RecoveryCheckInSheet } from "@/components/recovery-checkin";
 import { ProposalCards } from "@/components/proposal-card";
 import { PageTransition } from "@/components/page-transition";
 import { AuthGuard } from "@/components/auth-guard";
-import { Button, Card } from "@/components/ui";
+import { EmptyState, PageSkeleton } from "@/components/ui";
+import { EmberIcon } from "@/components/rewards/ember-icon";
+import { Myo } from "@/components/myo/myo";
 
 const emptySubscribe = () => () => {};
 
@@ -41,36 +42,29 @@ function WorkoutContent() {
   // Subscribe to the data, not the stable getter, otherwise mesocycle edits
   // (e.g. adding/removing weeks) never re-render this page.
   const activeMeso = useAppStore((s) => s.mesocycles.find((m) => m.active));
-  const workouts = activeMeso ? workoutsForWeek(activeMeso, currentTrainingWeek(activeMeso)) : [];
+  const hasWorkouts = !!activeMeso && workoutsForWeek(activeMeso, currentTrainingWeek(activeMeso)).length > 0;
 
-  // The page opens on the week overview; nothing starts (and no soreness
-  // check-in appears) until you press Start. The dashboard's Start Workout
-  // button links here with ?start=1 to skip straight to the next session.
-  const [initialWeek, setInitialWeek] = useState<number | undefined>(undefined);
+  // The page opens on Today; nothing starts (and no soreness check-in appears)
+  // until you press Start. Home and the plan link here with ?start=1 to skip
+  // straight to the next session.
   const handledParams = useRef(false);
   useEffect(() => {
     if (handledParams.current || !storeHydrated || !activeMeso) return;
     handledParams.current = true;
     const params = new URLSearchParams(window.location.search);
-    const week = Number(params.get("week"));
-    if (week > 0) setInitialWeek(week);
     if (params.get("start") === "1" && !activeWorkout && !pendingStart) {
       const target = startTarget(activeMeso);
       if (target.kind === "workout") requestStart({ ...target.workout, targetWeek: target.week } as Workout & { targetWeek?: number });
-      else showToast("Every workout in this mesocycle is already logged.", "success");
+      else showToast("Every workout in this plan is already logged.", "success");
     }
-    if (params.has("start") || params.has("week")) window.history.replaceState(null, "", window.location.pathname);
+    if (params.has("start")) window.history.replaceState(null, "", window.location.pathname);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeHydrated, activeMeso]);
 
   // SSR + async data hydration guard
   if (!ssrHydrated || !storeHydrated) {
     return (
-      <div className="px-4 pb-4 pt-6 animate-pulse">
-        <div className="mb-6 h-8 w-32 rounded-xl bg-white/[0.05]" />
-        <div className="card mb-3 h-40 p-5" />
-        <div className="card h-20 p-5" />
-      </div>
+      <PageSkeleton title="w-32" blocks={["h-40", "h-20"]} />
     );
   }
 
@@ -84,35 +78,30 @@ function WorkoutContent() {
     );
   }
 
-  // No active mesocycle: empty state
-  if (!activeMeso || workouts.length === 0) {
+  // No active plan: empty state
+  if (!activeMeso || !hasWorkouts) {
     return (
       <PageTransition>
         <div className="px-4 pb-4 pt-6">
-          <h1 className="mb-6 text-2xl font-semibold">Workout</h1>
-          <Card className="flex flex-col items-center p-8 text-center">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.06]">
-              <Dumbbell size={26} className="text-accent-text" aria-hidden="true" />
-            </div>
-            <h2 className="mb-2 text-lg font-semibold">No active mesocycle</h2>
-            <p className="mb-6 max-w-[260px] text-[15px] text-text-muted">
-              Create a mesocycle first and your workouts show up here.
-            </p>
-            <Button onClick={() => router.push("/mesocycle")}>
-              <Calendar size={18} aria-hidden="true" />
-              Create mesocycle
-            </Button>
-          </Card>
+          <h1 className="mb-6 flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="workout" size={30} />Today</h1>
+          <EmptyState
+            art={<Myo pose="idle" size={88} />}
+            title="No plan yet"
+            action={{ label: "Create plan", onClick: () => router.push("/mesocycle") }}
+          />
         </div>
       </PageTransition>
     );
   }
 
-  // No workout open: show the week at a glance.
+  // No workout open: the next workout, nothing else. Weeks live on the plan.
   return (
     <PageTransition>
-      <ProposalCards className="px-4 pt-4" />
-      <WeekOverview key={initialWeek ?? 0} initialWeek={initialWeek} />
+      <div className="px-4 pb-4 pt-6">
+        <h1 className="mb-6 flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="workout" size={30} />Today</h1>
+        <ProposalCards className="mb-4" />
+        <TodayCard meso={activeMeso} />
+      </div>
       <RecoveryCheckInSheet />
     </PageTransition>
   );

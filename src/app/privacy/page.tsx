@@ -20,7 +20,7 @@ export default function PrivacyPage() {
       <Section title="What we collect">
         <ul>
           <li><strong>Account:</strong> your email address and sign-in details, if you create an account. You can also use Myoquant without one; then your training data stays on your device.</li>
-          <li><strong>Training data:</strong> your profile (name, training age, goal, diet phase, weight unit, volume landmarks), mesocycles, workouts, sets, weights, reps, soreness check-ins, notes and settings.</li>
+          <li><strong>Training data:</strong> your profile (name, training age, goal, diet phase, weight unit, volume landmarks), plans, workouts, sets, weights, reps, soreness check-ins, notes and settings.</li>
           <li><strong>Wearable data, only if you connect Oura:</strong> see the next section.</li>
         </ul>
         <p>We do not use advertising trackers or sell analytics about you.</p>
@@ -91,7 +91,7 @@ export default function PrivacyPage() {
       <Section title="Disconnecting and deleting">
         <ul>
           <li><strong>Disconnect Oura</strong> in Settings: we revoke our access at Oura and immediately delete the tokens and every stored daily reading.</li>
-          <li><strong>Delete my data</strong> in Settings: we immediately delete your training data, profile, settings, wearable connection, tokens and readings from our servers and your device.</li>
+          <li><strong>Delete my data</strong> in Settings: we immediately delete your training data, profile, settings, plan share links, AI app change history, wearable connection, tokens and readings from our servers and your device. Connected AI apps stay connected until you revoke them.</li>
           <li>You can also email us to delete your data. We complete every deletion request within 72 hours.</li>
           <li>Removing Myoquant inside the Oura app also stops our access. We then stop using any stored data, and Disconnect deletes it.</li>
         </ul>

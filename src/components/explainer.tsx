@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { HelpCircle } from "lucide-react";
-import Link from "next/link";
 import { Sheet } from "@/components/ui";
 import { TrainerAvatar } from "@/components/trainer/trainer";
 import { cn } from "@/lib/utils";
@@ -41,12 +40,9 @@ export function Explainer({
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={title}>
         <div className="flex gap-3 pb-2">
-          <TrainerAvatar pose="thinking" size={56} />
+          <TrainerAvatar pose="thinking" size={48} />
           <div className="min-w-0 flex-1 space-y-3 text-sm leading-relaxed text-text-muted">
             {children}
-            <Link href="/guidebook" className="inline-flex min-h-[44px] items-center font-medium text-accent-text">
-              Open the Guidebook
-            </Link>
           </div>
         </div>
       </Sheet>

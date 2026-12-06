@@ -17,8 +17,8 @@ export function StepLayout({
   return (
     <>
       <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-4">
-        <h2 className="text-[28px] font-normal leading-tight tracking-[-0.02em] [text-wrap:balance]">{title}</h2>
-        {subtitle && <p className="mt-1.5 text-sm text-text-muted">{subtitle}</p>}
+        <h2 className="text-title font-normal leading-tight tracking-[-0.02em] [text-wrap:balance]">{title}</h2>
+        {subtitle && <p className="mt-1.5 hidden text-sm text-text-muted md:block">{subtitle}</p>}
         <div className="mt-6">{children}</div>
       </div>
       {footer && (

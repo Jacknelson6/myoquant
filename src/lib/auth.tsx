@@ -78,14 +78,14 @@ async function reconcileOnSignIn(userId: string) {
   setCloudOwner(userId, store.ownerId === userId ? store.cloudEpoch : 0);
   const persistedOwner = store.ownerId;
 
-  // A different user previously used this device — wipe their cached data first,
+  // A different user previously used this device: wipe their cached data first,
   // otherwise it would leak into this session.
   if (persistedOwner && persistedOwner !== userId) {
     store.clearUserData();
   }
 
   // Anonymous local data (e.g. a profile/mesocycle built during onboarding before
-  // the account existed) should be claimed — but only if this account has no cloud
+  // the account existed) should be claimed, but only if this account has no cloud
   // data yet, so we never clobber a returning user's cloud state.
   const s = useAppStore.getState();
   const hasAnonData =
@@ -122,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [recovering, setRecovering] = useState(
     () => typeof window !== "undefined" && /type=recovery/.test(window.location.hash)
   );
-  // Which user we've already reconciled this session — SIGNED_IN re-fires on tab
+  // Which user we've already reconciled this session: SIGNED_IN re-fires on tab
   // refocus / token refresh, and re-hydrating then would clobber in-progress local
   // state (e.g. a workout being logged) with stale cloud data.
   const reconciledUidRef = useRef<string | null>(null);
@@ -156,7 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
     // Listen for auth state changes. IMPORTANT: the callback must not await
-    // Supabase calls — the client holds an internal auth lock while callbacks run,
+    // Supabase calls: the client holds an internal auth lock while callbacks run,
     // and awaiting queries inside it deadlocks on tab/PWA refocus. Defer real work.
     const {
       data: { subscription },

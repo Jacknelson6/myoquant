@@ -107,7 +107,7 @@ export function DataSection() {
   return (
     <SettingsGroup
       title="Data"
-      intro="Save a copy of everything, restore one you saved earlier, or start over."
+      icon="progress"
       overlays={
         <>
           <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleFileSelect} className="hidden" />
@@ -131,7 +131,7 @@ export function DataSection() {
             <div className="flex items-start gap-3">
               <AlertTriangle size={20} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
               <p className="text-sm text-text-muted">
-                Your current profile, mesocycles, workout history, and custom exercises, splits, and favorites will be replaced with the contents of this backup. This can&rsquo;t be undone.
+                Your current profile, plans, workout history, and custom exercises, splits, and favorites will be replaced with the contents of this backup. This can&rsquo;t be undone.
               </p>
             </div>
           </Sheet>
@@ -156,7 +156,7 @@ export function DataSection() {
               <div className="flex items-start gap-3">
                 <AlertTriangle size={20} className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
                 <p className="text-sm text-text-muted">
-                  This permanently deletes your mesocycles, workouts, progress, settings and any Oura connection and readings from this phone and the cloud. It can&rsquo;t be undone. Export a backup first if you might want it later.
+                  This permanently deletes your plans and their share links, workouts, progress, settings, AI change history and any Oura connection and readings from this phone and the cloud. It can&rsquo;t be undone. Export a backup first if you might want it later.
                 </p>
               </div>
               <Button variant="secondary" size="sm" block onClick={handleExport} disabled={deleting}>
@@ -173,7 +173,7 @@ export function DataSection() {
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
-                  className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 text-base text-foreground outline-none focus:border-danger/60"
+                  className="mt-1.5 block min-h-[44px] w-full rounded-[16px] border border-white/15 bg-white/[0.04] px-3 text-base text-foreground outline-none focus:border-danger/60"
                 />
               </label>
               {deleteError && (

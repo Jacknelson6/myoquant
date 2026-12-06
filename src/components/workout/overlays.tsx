@@ -1,18 +1,21 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useAppStore } from "@/lib/store";
 import { getExerciseById } from "@/lib/exercises";
 import { loadStepFor, repRangeFor } from "@/lib/training/engine/progression";
 import { workoutsForWeek } from "@/lib/training/weeks";
 import { Button, Sheet } from "@/components/ui";
 import { DayPreviewSheet } from "../week-overview";
-import { ExercisePicker } from "../exercise-picker";
 import { MesoCalendarGrid } from "./calendar-grid";
 import { ExerciseHistoryList } from "./history-list";
 import { ExerciseActionsList } from "./actions-list";
 import { ExerciseFeedbackSheet, WorkoutFeedbackSheet } from "./sheets";
 import { ExerciseSettingsSheet } from "./settings-sheet";
 import type { WorkoutSession } from "./use-workout-session";
+
+// The exercise picker (full library and search) loads when opened.
+const ExercisePicker = dynamic(() => import("../exercise-picker").then((m) => m.ExercisePicker), { ssr: false });
 
 /** Every sheet that can sit over the live workout. Which one is open comes from the session's `overlay`. */
 export function WorkoutOverlays({ session }: { session: WorkoutSession }) {
@@ -44,8 +47,9 @@ export function WorkoutOverlays({ session }: { session: WorkoutSession }) {
       <Sheet
         open={kind === "calendar" && !!activeMesocycle}
         onClose={close}
-        title="Mesocycle"
+        title="Plan"
         description="Tap any day to look at it. Ticks are done."
+        subtext
       >
         {activeMesocycle && (
           <MesoCalendarGrid
@@ -96,7 +100,7 @@ export function WorkoutOverlays({ session }: { session: WorkoutSession }) {
           </div>
         }
       >
-        <p className="text-[15px] text-text-muted">
+        <p className="text-base text-text-muted">
           {allCompletedSets > 0
             ? `Switching days discards the ${sets(allCompletedSets)} you've logged in this workout.`
             : "Switching days ends the workout in progress. Nothing has been logged yet."}
@@ -135,7 +139,7 @@ export function WorkoutOverlays({ session }: { session: WorkoutSession }) {
           )
         }
       >
-        <p className="text-[15px] text-text-muted">
+        <p className="text-base text-text-muted">
           {allCompletedSets === 0
             ? "Log at least one set to finish this workout, or discard it."
             : `${remainingSets} set${remainingSets !== 1 ? "s" : ""} left. They'll be saved as skipped.`}
@@ -158,7 +162,7 @@ export function WorkoutOverlays({ session }: { session: WorkoutSession }) {
           </div>
         }
       >
-        <p className="text-[15px] text-text-muted">
+        <p className="text-base text-text-muted">
           {allCompletedSets > 0
             ? `The ${sets(allCompletedSets)} you've logged won't be saved. This can't be undone.`
             : "Nothing will be saved for this session."}
@@ -171,6 +175,7 @@ export function WorkoutOverlays({ session }: { session: WorkoutSession }) {
         onClose={close}
         title={overlay?.kind === "history" ? overlay.name : undefined}
         description="Every time you've logged it"
+        subtext
       >
         {overlay?.kind === "history" && <ExerciseHistoryList exerciseId={overlay.exerciseId} />}
       </Sheet>
@@ -224,7 +229,7 @@ export function WorkoutOverlays({ session }: { session: WorkoutSession }) {
       <Sheet
         open={deleteIdx !== null}
         onClose={close}
-        title="Remove from mesocycle?"
+        title="Remove from plan?"
         footer={
           <div className="space-y-2">
             <div className="flex gap-2">
@@ -252,9 +257,9 @@ export function WorkoutOverlays({ session }: { session: WorkoutSession }) {
           </div>
         }
       >
-        <p className="text-[15px] text-text-muted">
+        <p className="text-base text-text-muted">
           {deleteIdx !== null && (nameAt(deleteIdx) ?? "This exercise")} is removed from this day for every remaining week of the
-          mesocycle. This can&apos;t be undone.
+          plan. This can&apos;t be undone.
         </p>
       </Sheet>
 
@@ -291,7 +296,7 @@ export function WorkoutOverlays({ session }: { session: WorkoutSession }) {
           </div>
         }
       >
-        <p className="text-[15px] text-text-muted">
+        <p className="text-base text-text-muted">
           {remainingSets} set{remainingSets !== 1 ? "s" : ""} left. End early anyway?
         </p>
       </Sheet>

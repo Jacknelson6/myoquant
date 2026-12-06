@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calendarWeek, coachMessage, effortInWords, perfectWeeksLine, plural, startTarget, weekProgress, weekState } from "../src/lib/home-summary.ts";
-import { liftTrend, liftTrendSentence } from "../src/lib/progress-summary.ts";
+import { calendarWeek, effortInWords, perfectWeeksLine, plural, startTarget, weekProgress, weekState } from "../src/lib/home-summary.ts";
+import { liftTrend } from "../src/lib/progress-summary.ts";
 import { visibleProposals, weeklyVerdict } from "../src/lib/review/card-logic.ts";
 import { completeSlot, completeThroughWeek, fixtureSnapshot, NOW } from "./fixtures.ts";
 
@@ -67,17 +67,6 @@ test("a pending deload hides add-set suggestions and sets the verdict", () => {
   assert.equal(weeklyVerdict([{ done: 5, target: 10 }], []).label, "Under plan");
 });
 
-test("coach message uses the same week numbers as the hero", () => {
-  const state = fixtureSnapshot(); completeThroughWeek(state, 2);
-  const meso = state.mesocycles[0];
-  const s = weekState(meso, NOW);
-  const lines = coachMessage({ state: s, nextName: "Push", verdict: { tone: "good", label: "On plan", sentence: "You did 8 of 8 planned sets, right on plan." },
-    reviewedWeek: 2, progress: weekProgress(meso, s.currentWeek) });
-  assert.equal(lines[0], "Week 2: you did 8 of 8 planned sets, right on plan.");
-  assert.match(lines[1], /Week 2 is done.*week 3 starts Monday/);
-  assert.ok(lines.length <= 3);
-});
-
 test("lift trend compares this week's best with the last earlier session", () => {
   const day = 86_400_000, { start, end } = calendarWeek(NOW);
   const ses = (at: number, exerciseId: string, weight: number, reps = 10) =>
@@ -88,7 +77,6 @@ test("lift trend compares this week's best with the last earlier session", () =>
   ], start, end);
   assert.deepEqual({ up: t.up, down: t.down, compared: t.compared, trained: t.trainedThisWeek, newBests: t.newBests },
     { up: 2, down: 1, compared: 3, trained: 4, newBests: 2 });
-  assert.match(liftTrendSentence(t), /^Up on 2 of 3 lifts this week\./);
 });
 
 test("start target names the next open workout, and says so when nothing is left", () => {

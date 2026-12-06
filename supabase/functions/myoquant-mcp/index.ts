@@ -1,7 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.2.12";
 import { createMcpHandler } from "../../../src/lib/agents/http.ts";
-import { supabaseRepository } from "../../../src/lib/agents/repository.ts";
+import { supabaseAuthorize, supabaseRepository } from "../../../src/lib/agents/repository.ts";
 
 const url = Deno.env.get("SUPABASE_URL");
 const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -9,8 +8,9 @@ if (!url || !key) throw new Error("Supabase runtime configuration is missing.");
 const allowedOrigins = (Deno.env.get("MYOQUANT_ALLOWED_ORIGINS") ?? "").split(",").map(s => s.trim()).filter(Boolean);
 const resource = Deno.env.get("MYOQUANT_PUBLIC_MCP_URL") ?? "https://myoquant.com/mcp";
 const issuer = `${url}/auth/v1`;
-const jwks = createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`));
-const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+// Module scope, so the signing keys are fetched once per isolate and reused across requests; an unknown key id
+// (rotation) refetches at most every 30 seconds.
+const jwks = createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`), { cacheMaxAge: 60 * 60_000, cooldownDuration: 30_000 });
 
 Deno.serve(createMcpHandler({
   resource, issuer,
@@ -21,11 +21,10 @@ Deno.serve(createMcpHandler({
     if (typeof payload.sub !== "string" || typeof clientId !== "string") throw new Error("not_an_oauth_token");
     return { userId: payload.sub, clientId };
   },
-  resolveGrant: async (userId, clientId) => {
-    const { data, error } = await admin.rpc("agent_grant_hash", { p_user_id: userId, p_client_id: clientId });
-    if (error) throw new Error(error.message);
-    return (data as string | null) ?? null;
-  },
+  // Grant, revocation, expiry and rate checks plus the state key in one database round trip (agent_authorize).
+  authorize: supabaseAuthorize(url, key),
   repository: tokenHash => supabaseRepository(url, key, tokenHash),
   allowedOrigins,
+  // One line per call for monitoring: tool, outcome and duration only, never training data (#74).
+  log: line => console.log(JSON.stringify({ event: "mcp_call", ...line })),
 }));

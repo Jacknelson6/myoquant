@@ -12,6 +12,7 @@ export function Segmented<T extends string>({
   id,
   label,
   className,
+  size = "md",
 }: {
   value: T;
   onChange: (v: T) => void;
@@ -20,6 +21,8 @@ export function Segmented<T extends string>({
   id: string;
   label: string;
   className?: string;
+  /** sm: compact control that sits inside a settings row; its tap area still reaches 44px. */
+  size?: "md" | "sm";
 }) {
   const reduce = useReducedMotion();
   return (
@@ -34,14 +37,16 @@ export function Segmented<T extends string>({
             aria-selected={on}
             onClick={() => onChange(o.value)}
             className={cn(
-              "relative min-h-[44px] flex-1 rounded-full px-3 text-sm font-medium transition-colors",
+              size === "sm"
+                ? "relative min-h-[32px] flex-1 rounded-full px-2.5 text-sm font-medium transition-colors after:absolute after:inset-x-0 after:-inset-y-1.5"
+                : "relative min-h-[44px] flex-1 rounded-full px-3 text-sm font-medium transition-colors",
               on ? "text-foreground" : "text-text-muted pointer-fine:hover:text-foreground"
             )}
           >
             {on && (
               <motion.span
                 layoutId={`seg-${id}`}
-                className="absolute inset-0 rounded-full bg-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                className="absolute inset-0 rounded-full bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
                 transition={reduce ? { duration: 0 } : layoutSpring}
                 aria-hidden="true"
               />

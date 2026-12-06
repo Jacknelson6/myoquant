@@ -2,41 +2,28 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Wrench, LayoutGrid, Copy, ChevronRight, Calendar } from "lucide-react";
+import dynamic from "next/dynamic";
+import { ChevronRight, Plus } from "lucide-react";
 import { useAppStore, type Mesocycle } from "@/lib/store";
-import { isBlockComplete } from "@/lib/training/weeks";
+import { currentTrainingWeek, isBlockComplete } from "@/lib/training/weeks";
 import { copyMesocycle } from "@/lib/training/plan";
-import { ProfileSetup } from "@/components/profile-setup";
-import { NewMesocycleFlow } from "@/components/new-mesocycle/new-mesocycle-flow";
-import { MesocycleDetail } from "@/components/mesocycle-detail";
+import { NewMesocycleChooser, type NewMesocycleChoice } from "@/components/new-mesocycle/new-mesocycle-chooser";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page-transition";
 import { AuthGuard } from "@/components/auth-guard";
 import { spring } from "@/lib/motion";
 import { useHistoryLayer } from "@/lib/use-history-layer";
-import { Button, Sheet, SectionTitle, StatusDot } from "@/components/ui";
+import { Button, EmptyState, PageSkeleton, Sheet, SectionTitle, StatusDot } from "@/components/ui";
+import { EmberIcon } from "@/components/rewards/ember-icon";
+
+// Onboarding, the plan builder, the AI hand-off sheet and the plan detail (with its share and print actions)
+// load when opened, so the plan list stays light.
+const skeleton = () => <PageSkeleton title="w-40" blocks={["h-20", "h-48"]} />;
+const ProfileSetup = dynamic(() => import("@/components/profile-setup").then((m) => m.ProfileSetup), { ssr: false, loading: skeleton });
+const NewMesocycleFlow = dynamic(() => import("@/components/new-mesocycle/new-mesocycle-flow").then((m) => m.NewMesocycleFlow), { ssr: false, loading: skeleton });
+const MesocycleDetail = dynamic(() => import("@/components/mesocycle-detail").then((m) => m.MesocycleDetail), { ssr: false, loading: skeleton });
+const AiHandoffSheet = dynamic(() => import("@/components/new-mesocycle/ai-handoff-sheet").then((m) => m.AiHandoffSheet), { ssr: false });
 
 const emptySubscribe = () => () => {};
-
-const CREATE_OPTIONS = [
-  {
-    id: "builder" as const,
-    icon: Wrench,
-    title: "Build your own mesocycle",
-    desc: "Let the coach build it from your priorities, or pick every exercise yourself.",
-  },
-  {
-    id: "template" as const,
-    icon: LayoutGrid,
-    title: "Use a mesocycle template",
-    desc: "Ready-made splits you can still edit.",
-  },
-  {
-    id: "copy" as const,
-    icon: Copy,
-    title: "Copy a previous mesocycle",
-    desc: "Clone a previous mesocycle with progressive overload applied.",
-  },
-];
 
 // Every scheduled slot across the full block must be completed.
 function isComplete(m: Mesocycle): boolean {
@@ -58,8 +45,10 @@ function MesocycleContent() {
   const createMesocycle = useAppStore((s) => s.createMesocycle);
 
   const [showSetup, setShowSetup] = useState(false);
-  // Which entry card opened the creation flow, if any
-  const [creating, setCreating] = useState<"start" | "templates" | null>(null);
+  // Which chooser option opened the creation flow, if any
+  const [creating, setCreating] = useState<"auto" | "templates" | "manual" | null>(null);
+  const [chooserOpen, setChooserOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
   // Copy source pending confirmation (creating a copy deactivates the active meso)
   const [copyConfirmSource, setCopyConfirmSource] = useState<Mesocycle | null>(null);
@@ -77,10 +66,7 @@ function MesocycleContent() {
 
   if (!ssrHydrated || !storeHydrated) {
     return (
-      <div className="px-4 pb-4 pt-6">
-        <div className="h-8 w-40 rounded-xl bg-white/[0.06] animate-pulse mb-6" />
-        <div className="card p-8 animate-pulse h-48" />
-      </div>
+      <PageSkeleton title="w-40" blocks={["h-20", "h-48"]} />
     );
   }
 
@@ -89,7 +75,7 @@ function MesocycleContent() {
     return <ProfileSetup onComplete={() => setShowSetup(false)} />;
   }
 
-  // The one creation flow (build your own or a template)
+  // The one creation flow (Myo builds it, a template, or build it yourself)
   if (creating) {
     return (
       <NewMesocycleFlow
@@ -111,6 +97,7 @@ function MesocycleContent() {
           key={detailId}
           mesocycleId={detailId}
           onBack={() => setDetailId(null)}
+          onOpenPlan={setDetailId}
         />
       </AnimatePresence>
     );
@@ -123,13 +110,14 @@ function MesocycleContent() {
     setDetailId(copy.id);
   }
 
-  function handleOptionClick(id: "builder" | "template" | "copy") {
-    if (id === "builder") setCreating("start");
-    else if (id === "template") setCreating("templates");
+  function handleChoice(id: NewMesocycleChoice) {
+    setChooserOpen(false);
+    if (id === "auto" || id === "templates" || id === "manual") setCreating(id);
+    else if (id === "ai") setAiOpen(true);
     else if (id === "copy") {
       // Clone the most recent completed mesocycle into a fresh block with
       // overload applied; fall back to the most recent non-active meso, then
-      // the most recent overall. The "copy" option is only rendered when at
+      // the most recent overall. The "copy" option is disabled until at
       // least one mesocycle exists.
       const sorted = [...mesocycles].sort((a, b) => b.createdAt - a.createdAt);
       const source = sorted.find(isComplete) ?? sorted.find((m) => !m.active) ?? sorted[0];
@@ -146,92 +134,102 @@ function MesocycleContent() {
   }
 
   const activeInProgressMeso = mesocycles.find((m) => m.active && !isComplete(m));
+  const current = mesocycles.find((m) => m.active);
+  const past = mesocycles.filter((m) => m !== current).sort((x, y) => y.createdAt - x.createdAt);
 
-  // Mesocycle list + create options
   return (
     <PageTransition>
       <div className="px-4 pb-4 pt-6">
-        <h1 className="mb-1 text-[28px] font-normal tracking-[-0.02em]">Mesocycles</h1>
-        <p className="text-sm text-text-muted mb-6">Plan and manage your training blocks</p>
+        <h1 className="mb-6 flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="plan" size={30} />Plans</h1>
 
-        {/* Existing mesocycles */}
-        {mesocycles.length > 0 && (
-          <StaggerContainer className="space-y-2 mb-6" delay={0.05}>
+        <StaggerContainer className="space-y-6" delay={0.05}>
+          {/* The current mesocycle: the one thing most visits are for */}
+          {current ? (
             <StaggerItem>
-              <SectionTitle className="mb-1">Your mesocycles</SectionTitle>
+              <SectionTitle className="mb-2">Current plan</SectionTitle>
+              <motion.button
+                onClick={() => setDetailId(current.id)}
+                className="card w-full p-5 text-left"
+                whileTap={{ scale: 0.98 }}
+                transition={spring.snappy}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <StatusDot tone={isComplete(current) ? "neutral" : "good"}>
+                      {isComplete(current) ? "Finished" : "Active"}
+                    </StatusDot>
+                    <h2 className="mt-2 truncate text-xl font-medium">{current.name}</h2>
+                    <p className="mt-1 text-sm text-text-muted">
+                      {isComplete(current)
+                        ? `${current.split} · ${current.durationWeeks} weeks`
+                        : `Week ${currentTrainingWeek(current)} of ${current.durationWeeks} · ${current.split}`}
+                    </p>
+                  </div>
+                  <ChevronRight size={18} className="shrink-0 text-text-muted" aria-hidden="true" />
+                </div>
+              </motion.button>
             </StaggerItem>
-            {mesocycles.map((meso) => (
-              <StaggerItem key={meso.id}>
-                <motion.button
-                  onClick={() => setDetailId(meso.id)}
-                  className="card w-full p-4 text-left"
-                  whileTap={{ scale: 0.98 }}
-                  transition={spring.snappy}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.06]">
-                        <Calendar size={18} className="text-foreground/80" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="truncate text-[15px] font-medium">{meso.name}</h3>
-                          {meso.active && (
-                            <StatusDot tone="good" className="shrink-0">Active</StatusDot>
-                          )}
-                        </div>
-                        <p className="text-xs text-text-muted mt-0.5">
+          ) : (
+            <StaggerItem>
+              <EmptyState
+                art={<EmberIcon name="plan" size={48} />}
+                title={mesocycles.length > 0 ? "No plan running" : "Build your first plan"}
+                body={mesocycles.length > 0 ? "Start a new one, or open a past one below." : "A few weeks of training that build, then a deload."}
+                action={{ label: "New plan", onClick: () => setChooserOpen(true) }}
+              />
+            </StaggerItem>
+          )}
+
+          {current && (
+            <StaggerItem>
+              {/* TODO: swap to <Button variant="glass"> once PR #55's glass variant lands on main. */}
+              <Button variant="secondary" block size="lg" onClick={() => setChooserOpen(true)}>
+                <Plus size={18} aria-hidden="true" />
+                New plan
+              </Button>
+            </StaggerItem>
+          )}
+
+          {/* Past mesocycles, tucked into one compact list */}
+          {past.length > 0 && (
+            <StaggerItem>
+              <SectionTitle className="mb-2">Past plans</SectionTitle>
+              <ul className="card-flat divide-y divide-border overflow-hidden">
+                {past.map((meso) => (
+                  <li key={meso.id}>
+                    <button
+                      type="button"
+                      onClick={() => setDetailId(meso.id)}
+                      className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors pointer-fine:hover:bg-white/[0.04] active:bg-white/[0.06]"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{meso.name}</span>
+                        <span className="block text-xs text-text-muted">
                           {meso.split} · {meso.durationWeeks} weeks
-                        </p>
-                      </div>
-                    </div>
-                    <ChevronRight size={16} className="text-text-muted shrink-0" />
-                  </div>
-                </motion.button>
-              </StaggerItem>
-            ))}
-          </StaggerContainer>
-        )}
-
-        {/* Create options, always visible */}
-        <SectionTitle>{mesocycles.length > 0 ? "New mesocycle" : "Plan a mesocycle"}</SectionTitle>
-
-        <StaggerContainer className="space-y-2" delay={mesocycles.length > 0 ? 0.15 : 0.05}>
-          {CREATE_OPTIONS.filter((opt) => {
-            // Hide "copy" when no previous mesocycles exist
-            if (opt.id === "copy" && mesocycles.length === 0) return false;
-            return true;
-          }).map((option) => {
-            const Icon = option.icon;
-            return (
-              <StaggerItem key={option.id}>
-                <motion.button
-                  onClick={() => handleOptionClick(option.id)}
-                  className="card w-full p-4 text-left"
-                  whileTap={{ scale: 0.98 }}
-                  transition={spring.snappy}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.06]">
-                      <Icon size={18} className="text-foreground/80" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="text-[15px] font-medium">{option.title}</h3>
-                      <p className="text-xs text-text-muted mt-0.5">{option.desc}</p>
-                    </div>
-                    <ChevronRight size={16} className="text-text-muted shrink-0" />
-                  </div>
-                </motion.button>
-              </StaggerItem>
-            );
-          })}
+                        </span>
+                      </span>
+                      <ChevronRight size={16} className="shrink-0 text-text-muted" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </StaggerItem>
+          )}
         </StaggerContainer>
+
+        <NewMesocycleChooser
+          open={chooserOpen}
+          onClose={() => setChooserOpen(false)}
+          canCopy={mesocycles.length > 0}
+          onChoose={handleChoice}
+        />
+        <AiHandoffSheet open={aiOpen} onClose={() => setAiOpen(false)} />
 
         {/* Copy confirmation: copying deactivates the in-progress meso */}
         <Sheet
           open={!!copyConfirmSource}
           onClose={() => setCopyConfirmSource(null)}
-          title="Copy mesocycle?"
+          title="Copy plan?"
           footer={
             <div className="flex gap-3">
               <Button variant="secondary" className="flex-1" onClick={() => setCopyConfirmSource(null)}>
@@ -246,7 +244,7 @@ function MesocycleContent() {
           {copyConfirmSource && (
             <p className="text-sm text-text-muted">
               This will copy &ldquo;{copyConfirmSource.name}&rdquo; and deactivate
-              your in-progress mesocycle
+              your in-progress plan
               {activeInProgressMeso ? (
                 <> &ldquo;{activeInProgressMeso.name}&rdquo;</>
               ) : null}

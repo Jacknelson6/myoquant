@@ -8,38 +8,12 @@ import {
 import { getRIRForWeek, isDeloadWeek } from "../../rir.ts";
 import { canDeloadAt, workoutsForWeek } from "../weeks.ts";
 import { weeklyCapacity } from "./caps.ts";
+import { landmarksFor, PHASE_EFFECTS, pickForPhase, type DietPhase } from "./phase.ts";
 
-export type DietPhase = UserProfile["dietPhase"];
+export type { DietPhase } from "./phase.ts";
+export { landmarksFor, PHASE_EFFECTS } from "./phase.ts";
 export type MusclePerformance = 0 | 1 | 2 | 3;
 type Lookup = (exerciseId: string) => Exercise | undefined;
-
-/**
- * Diet-phase shifts (VL 75-79). The book gives direction, not numbers, so these are modest and fixed:
- * - Cutting: lower limit and maintenance +15%, upper limit and sweet spot -10% (12 to 14 and 20 to 18).
- * - Gaining: lower limit -10%, upper limit +10%. Maintenance volume and the sweet spot stay.
- * - Maintaining: unchanged.
- * Results stay in order: mv <= mev <= mav <= mrv.
- */
-export const CUT_RAISE = 1.15;
-export const CUT_LOWER = 0.9;
-export const GAIN_LOWER = 0.9;
-export const GAIN_RAISE = 1.1;
-
-export function landmarksFor(base: VolumeLandmarks, dietPhase: DietPhase): VolumeLandmarks {
-  if (dietPhase === "maintenance") return { ...base };
-  let { mv, mev, mav, mrv } = base;
-  if (dietPhase === "hypocaloric") {
-    mv = Math.round(mv * CUT_RAISE); mev = Math.round(mev * CUT_RAISE);
-    mav = Math.round(mav * CUT_LOWER); mrv = Math.round(mrv * CUT_LOWER);
-  } else {
-    mev = Math.max(mv, Math.round(mev * GAIN_LOWER)); mrv = Math.round(mrv * GAIN_RAISE);
-  }
-  mev = Math.min(mev, mav);
-  mav = Math.max(mav, mev);
-  mrv = Math.max(mrv, mav);
-  mv = Math.min(mv, mev);
-  return { mv, mev, mav, mrv };
-}
 
 // ---- Week 1: stimulus check (SoHT Table 2.2) ---------------------------------------------
 
@@ -58,9 +32,9 @@ export function disruptionFor(soreness: Soreness): 0 | 2 | 3 {
  * 7-9 drops 1 to 2 (the low end, 2, when cutting). Maintaining takes the middle of an add range.
  */
 export function week1SetChange(score: number, dietPhase: DietPhase): number {
-  if (score <= 3) return dietPhase === "hypocaloric" ? 2 : dietPhase === "hypercaloric" ? 4 : 3;
+  if (score <= 3) return pickForPhase([2, 4], dietPhase);
   if (score <= 6) return 0;
-  return dietPhase === "hypocaloric" ? -2 : -1;
+  return PHASE_EFFECTS[dietPhase]?.setStep === "low" ? -2 : -1;
 }
 
 // ---- MusclePerformance per muscle per week -----------------------------------------------------
@@ -138,10 +112,8 @@ const ADD_RANGES: Record<Soreness, ([number, number] | "recovery")[]> = {
   2: [[0, 0], [0, 0], [0, 0], "recovery"],
 };
 
-/** High end when gaining, low end when cutting, middle (rounded down) when maintaining. */
-function pick([lo, hi]: [number, number], dietPhase: DietPhase): number {
-  return dietPhase === "hypercaloric" ? hi : dietPhase === "hypocaloric" ? lo : Math.floor((lo + hi) / 2);
-}
+/** High end when gaining, low end when cutting, middle (rounded down) when maintaining (see phase.ts). */
+const pick = pickForPhase;
 
 export function plannedSetsFor(meso: Mesocycle, muscle: MuscleGroup, week: number): number {
   return meso.adaptiveSets?.[muscle]?.[week - 1] ?? meso.volumeProgression[muscle]?.[week - 1] ?? 0;
@@ -269,7 +241,7 @@ export function decideNextWeek(input: {
   return out;
 }
 
-function stimulusCheckFor(records: CompletedWorkoutRecord[], muscle: MuscleGroup, lookup: Lookup): StimulusCheck | undefined {
+export function stimulusCheckFor(records: CompletedWorkoutRecord[], muscle: MuscleGroup, lookup: Lookup): StimulusCheck | undefined {
   const withCheck = (e: WorkoutExercise) => e.stimulus !== undefined && lookup(e.exerciseId)?.primaryMuscle === muscle;
   return [...records].sort((a, b) => b.completedAt - a.completedAt).flatMap(r => r.exercises).find(withCheck)?.stimulus;
 }

@@ -4,22 +4,24 @@ import { useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { useAppStore, ALL_MUSCLE_GROUPS, type MuscleGroup, type VolumeLandmarks } from "@/lib/store";
 import { VOLUME_DEFAULTS } from "@/lib/volume-defaults";
-import { landmarksWithDefaults } from "@/lib/settings-logic";
+import { lifterOverrides } from "@/lib/training/landmarks";
+import { useAutomaticLandmarks } from "@/components/use-landmarks";
 import { useToast } from "@/components/toast";
-import { Button, IconButton, Sheet } from "@/components/ui";
+import { Button, EmptyState, IconButton, Sheet } from "@/components/ui";
+import { EmberIcon } from "@/components/rewards/ember-icon";
 import { SettingsGroup, SettingsRow } from "./settings-row";
-import { Term } from "@/components/trainer/trainer";
-import type { ConceptId } from "@/lib/progress/curriculum";
 
-const LANDMARKS: { key: keyof VolumeLandmarks; label: string; concept: ConceptId; full: string; shade: string }[] = [
-  { key: "mv", label: "Keep", concept: "keep", full: "Enough to keep the muscle you have", shade: "bg-white/25" },
-  { key: "mev", label: "Grow", concept: "grow", full: "The least that still builds muscle", shade: "bg-white/45" },
-  { key: "mav", label: "Sweet spot", concept: "sweet-spot", full: "Where most people grow best", shade: "bg-white/70" },
-  { key: "mrv", label: "Limit", concept: "limit", full: "The most you can recover from", shade: "bg-white" },
+const LANDMARKS: { key: keyof VolumeLandmarks; label: string; full: string; shade: string }[] = [
+  { key: "mv", label: "Keep", full: "Enough to keep the muscle you have", shade: "bg-white/25" },
+  { key: "mev", label: "Grow", full: "The least that still builds muscle", shade: "bg-white/45" },
+  { key: "mav", label: "Sweet spot", full: "Where most people grow best", shade: "bg-white/70" },
+  { key: "mrv", label: "Limit", full: "The most you can recover from", shade: "bg-white" },
 ];
 
-const same = (a: VolumeLandmarks, b: VolumeLandmarks) => a.mv === b.mv && a.mev === b.mev && a.mav === b.mav && a.mrv === b.mrv;
-
+/**
+ * Settings > Advanced > Volume landmarks: open by default on the Advanced page. Untouched muscles show the automatic numbers
+ * (experience plus what training has shown); editing one makes it an override, which wins until it is reset.
+ */
 export function LandmarksSection() {
   const rawProfile = useAppStore((s) => s.profile);
   const updateVolumeLandmarks = useAppStore((s) => s.updateVolumeLandmarks);
@@ -27,14 +29,18 @@ export function LandmarksSection() {
   const { showToast } = useToast();
   const [editOpen, setEditOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const [expanded, setExpanded] = useState(true);
+  const automatic = useAutomaticLandmarks();
   // The muscle stays set after the sheet closes so its content holds during the exit animation.
   const [muscle, setMuscle] = useState<MuscleGroup>(ALL_MUSCLE_GROUPS[0]);
 
   const trainingAge = rawProfile?.trainingAge ?? "intermediate";
-  const profile = rawProfile ? { ...rawProfile, volumeLandmarks: landmarksWithDefaults(trainingAge, rawProfile.volumeLandmarks) } : null;
-  const defaults = VOLUME_DEFAULTS[trainingAge];
-  const isModified = (m: MuscleGroup) => !!profile && !same(profile.volumeLandmarks[m], defaults[m]);
-  const anyModified = ALL_MUSCLE_GROUPS.some(isModified);
+  const overrides = rawProfile ? lifterOverrides(rawProfile) : {};
+  const profile = rawProfile && automatic ? { ...rawProfile, volumeLandmarks: { ...automatic, ...overrides } } : null;
+  const defaults = automatic ?? VOLUME_DEFAULTS[trainingAge];
+  const isModified = (m: MuscleGroup) => !!overrides[m];
+  const modifiedCount = ALL_MUSCLE_GROUPS.filter(isModified).length;
+  const anyModified = modifiedCount > 0;
 
   const change = (key: keyof VolumeLandmarks, delta: number) => {
     if (!profile) return;
@@ -50,7 +56,7 @@ export function LandmarksSection() {
   const resetAll = () => {
     resetToDefaults();
     setResetOpen(false);
-    showToast("Landmarks reset to defaults", "success");
+    showToast("Landmarks are automatic again", "success");
   };
 
   const lm = profile?.volumeLandmarks[muscle];
@@ -59,7 +65,7 @@ export function LandmarksSection() {
   return (
     <SettingsGroup
       title="Volume landmarks"
-      intro="Weekly sets per muscle. Adjust if you recover faster or slower than most."
+      icon="sweet-spot"
       overlays={
         <>
           <Sheet
@@ -70,12 +76,12 @@ export function LandmarksSection() {
             footer={
               <div className="space-y-2">
                 {isModified(muscle) && (
-                  <Button variant="ghost" block onClick={() => updateVolumeLandmarks(muscle, { ...defaults[muscle] })}>
+                  <Button variant="ghost" block onClick={() => updateVolumeLandmarks(muscle, { ...VOLUME_DEFAULTS[trainingAge][muscle] })}>
                     <RotateCcw size={14} aria-hidden="true" />
-                    Reset {muscle} to default
+                    Make {muscle} automatic
                   </Button>
                 )}
-                <Button block pill onClick={() => setEditOpen(false)}>
+                <Button block onClick={() => setEditOpen(false)}>
                   Done
                 </Button>
               </div>
@@ -99,10 +105,10 @@ export function LandmarksSection() {
                 {LANDMARKS.map((l) => (
                   <div key={l.key} className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-[15px]"><Term id={l.concept}>{l.label}</Term></p>
+                      <p className="text-base">{l.label}</p>
                       <p className="text-xs leading-snug text-text-muted">
                         {l.full}
-                        {lm[l.key] !== defaults[muscle][l.key] && <span className="tabular-nums"> (default {defaults[muscle][l.key]})</span>}
+                        {lm[l.key] !== defaults[muscle][l.key] && <span className="tabular-nums"> (auto {defaults[muscle][l.key]})</span>}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
@@ -123,27 +129,33 @@ export function LandmarksSection() {
           <Sheet
             open={resetOpen}
             onClose={() => setResetOpen(false)}
-            title="Reset all landmarks"
-            description="Restores the defaults for your training experience"
+            title="Make all automatic"
+            description="Removes your edits from every muscle"
             footer={
               <div className="grid grid-cols-2 gap-3">
                 <Button variant="secondary" onClick={() => setResetOpen(false)}>
                   Cancel
                 </Button>
-                <Button pill onClick={resetAll}>
+                <Button onClick={resetAll}>
                   Reset all
                 </Button>
               </div>
             }
           >
             <p className="text-sm text-text-muted">
-              Every muscle&rsquo;s weekly set numbers return to the default for {trainingAge}. Your custom values will be discarded.
+              Every muscle goes back to numbers set by your experience and your training. Your edited values will be discarded.
             </p>
           </Sheet>
         </>
       }
     >
-      {profile ? (
+      <SettingsRow
+        label="Volume landmarks"
+        value={!profile ? undefined : anyModified ? `${modifiedCount} edited` : "Automatic"}
+        onClick={() => setExpanded((e) => !e)}
+        expanded={expanded}
+      />
+      {expanded && (profile ? (
         <>
           {ALL_MUSCLE_GROUPS.map((m) => {
             const v = profile.volumeLandmarks[m];
@@ -161,7 +173,7 @@ export function LandmarksSection() {
                   {LANDMARKS.map((l) => (
                     <span key={l.key} className="flex flex-col items-center leading-tight">
                       <span className="text-sm text-foreground">{v[l.key]}</span>
-                      <span className="text-[10px] text-text-muted">{l.label}</span>
+                      <span className="text-3xs text-text-muted">{l.label}</span>
                     </span>
                   ))}
                 </span>
@@ -169,12 +181,12 @@ export function LandmarksSection() {
             );
           })}
           {anyModified && (
-            <SettingsRow label="Reset all to defaults" onClick={() => setResetOpen(true)} />
+            <SettingsRow label="Make all automatic" onClick={() => setResetOpen(true)} />
           )}
         </>
       ) : (
-        <p className="px-4 py-6 text-center text-sm text-text-muted">Complete your profile to set volume landmarks.</p>
-      )}
+        <EmptyState bare art={<EmberIcon name="sweet-spot" size={36} />} title="Complete your profile first" body="Your volume landmarks come from your profile." />
+      ))}
     </SettingsGroup>
   );
 }

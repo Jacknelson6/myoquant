@@ -7,7 +7,7 @@ import { MarketingNav, MarketingFooter } from '@/components/marketing-chrome';
 
 // One plan, and it is free. Only list what the app actually does today.
 const INCLUDED = [
-  'Unlimited mesocycles',
+  'Unlimited plans',
   'A target for every set, with the reason why',
   'Weekly sets that adapt to how you recover',
   'Full exercise library',
@@ -29,21 +29,21 @@ export default function PricingPage() {
       <MarketingNav />
       <main className="mx-auto max-w-4xl px-6 pb-24 pt-32 text-center">
         <motion.div {...rise(0)}>
-          <h1 className="mb-4 text-4xl font-light tracking-[-0.03em] md:text-6xl">Free. All of it.</h1>
-          <p className="mx-auto mb-14 max-w-[46ch] text-lg text-text-muted">
+          <h1 className="mb-10 text-4xl font-light tracking-[-0.03em] md:mb-4 md:text-display-xl">Free. All of it.</h1>
+          <p className="mx-auto mb-14 hidden max-w-[46ch] text-lg text-text-muted md:block">
             There is one plan, and it costs nothing. Every feature, no limits, no card.
           </p>
         </motion.div>
 
         <motion.div {...rise(0.1)} className="card mx-auto max-w-md p-8 text-left">
-          <p className="text-[17px]">Myoquant</p>
+          <p className="text-md">Myoquant</p>
           <p className="mt-2 flex items-baseline gap-2">
-            <span className="num-display text-[52px]">$0</span>
+            <span className="num-display text-display-lg">$0</span>
             <span className="text-text-muted">forever</span>
           </p>
           <ul className="mb-8 mt-6 space-y-3">
             {INCLUDED.map((f) => (
-              <li key={f} className="flex items-start gap-2.5 text-[15px] text-foreground/90">
+              <li key={f} className="flex items-start gap-2.5 text-base text-foreground/90">
                 <Check size={16} className="mt-0.5 shrink-0 text-foreground/80" aria-hidden="true" />
                 {f}
               </li>
@@ -51,7 +51,7 @@ export default function PricingPage() {
           </ul>
           <Link
             href="/auth"
-            className="flex min-h-[48px] w-full items-center justify-center rounded-full bg-foreground px-4 text-[15px] font-medium text-background transition hover:bg-white active:scale-[0.98]"
+            className="flex min-h-[48px] w-full items-center justify-center rounded-[16px] btn-ember px-4 text-base font-medium active:scale-[0.98]"
           >
             Start training free
           </Link>

@@ -1,5 +1,5 @@
 import { supabase } from "../supabase";
-import { NOTE_MAX_CHARS } from "./flags";
+import { NOTE_MAX_CHARS } from "./basics";
 import type { MuscleGroup, NoteFlag } from "../training/types";
 
 /** Asks the note-check function whether a workout note describes pain. Fails closed: any error or no session returns no flags. */

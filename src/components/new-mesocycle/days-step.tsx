@@ -1,14 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { ArrowDown, ArrowUp, ChevronRight, Minus, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { getExerciseById } from "@/lib/exercises";
 import { MAX_SETS, MAX_TRAINING_DAYS, MIN_SETS } from "@/lib/training/draft";
 import { Button, IconButton, Sheet } from "@/components/ui";
-import { ExercisePicker } from "@/components/exercise-picker";
 import { StepLayout } from "./step-layout";
 import { plural } from "./labels";
 import { DayCard } from "./day-card";
 import type { MesocycleDraftState } from "./use-mesocycle-draft";
+
+// The exercise picker (full library and search) loads when opened.
+const ExercisePicker = dynamic(() => import("@/components/exercise-picker").then((m) => m.ExercisePicker), { ssr: false });
 
 const SUBTITLES = {
   auto: "Your muscles are laid out across the week. Fill the days with exercises, then make any changes you like.",
@@ -91,7 +94,7 @@ export function DaysStep({ h, onNext }: { h: MesocycleDraftState; onNext: () => 
               {plural(empty, "day")} {empty === 1 ? "has" : "have"} no exercises yet.
             </p>
           )}
-          <Button size="lg" pill block onClick={onNext} disabled={totalExercises === 0}>
+          <Button size="lg" block onClick={onNext} disabled={totalExercises === 0}>
             Review
             <ChevronRight size={16} aria-hidden="true" />
           </Button>
@@ -99,7 +102,7 @@ export function DaysStep({ h, onNext }: { h: MesocycleDraftState; onNext: () => 
       }
     >
       {canFill && (
-        <Button variant="secondary" pill block className="mb-4" onClick={h.fillEmptyDays}>
+        <Button variant="secondary" block className="mb-4" onClick={h.fillEmptyDays}>
           <Sparkles size={16} aria-hidden="true" />
           {empty === draft.days.length ? "Fill my days with exercises" : `Fill ${plural(empty, "empty day")}`}
         </Button>

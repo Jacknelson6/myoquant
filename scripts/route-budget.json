@@ -1,0 +1,23 @@
+{
+  "//": "First-load JS per route in kB, gzipped, as measured by scripts/route-budget.mjs after next build. Set at the measured size plus about 5 percent (ticket #76, 2026-12-06). Raise a number only on purpose.",
+  "budgets": {
+    "/": 315,
+    "/auth": 310,
+    "/dashboard": 340,
+    "/features": 310,
+    "/guidebook": 305,
+    "/mesocycle": 315,
+    "/oauth/consent": 325,
+    "/p": 310,
+    "/pricing": 310,
+    "/privacy": 310,
+    "/progress": 335,
+    "/progress/badges": 335,
+    "/progress/learn": 325,
+    "/settings": 335,
+    "/settings/advanced": 335,
+    "/streak": 330,
+    "/terms": 310,
+    "/workout": 360
+  }
+}

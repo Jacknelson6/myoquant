@@ -2,9 +2,10 @@
 
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useDragControls, useReducedMotion, type PanInfo } from "framer-motion";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { holdLessons } from "@/lib/progress/lesson-queue";
 
 let scrollLocks = 0;
 let savedOverflow = "";
@@ -29,11 +30,13 @@ interface SheetProps {
   title?: ReactNode;
   /** Small line under the title. */
   description?: ReactNode;
+  /** The description is sub copy: shown from tablet width up, hidden on phones. */
+  subtext?: boolean;
   children: ReactNode;
   /** Sticky action area at the bottom of the sheet. */
   footer?: ReactNode;
   className?: string;
-  /** Hide the X button (the sheet still closes on backdrop tap and Escape). */
+  /** Hide the X button on desktop (phones never show it: they swipe the handle). The sheet still closes on backdrop tap and Escape. */
   hideClose?: boolean;
 }
 
@@ -41,10 +44,17 @@ interface SheetProps {
  * The one overlay: a bottom sheet on phones, a centred panel on desktop.
  * Use this instead of hand-rolled `fixed inset-0` modals.
  */
-export function Sheet({ open, onClose, title, description, children, footer, className, hideClose }: SheetProps) {
+export function Sheet({ open, onClose, title, description, subtext, children, footer, className, hideClose }: SheetProps) {
   const reduce = useReducedMotion();
+  const drag = useDragControls();
+  // Swipe down on the handle or header to dismiss (phones). Past 100px or a quick flick closes it.
+  const onDragEnd = (_: unknown, info: PanInfo) => {
+    if (info.offset.y > 100 || info.velocity.y > 500) onClose();
+  };
 
   useEffect(() => (open ? lockBodyScroll() : undefined), [open]);
+  // Lessons that come up on their own wait while any sheet is open (see lesson-queue.ts).
+  useEffect(() => (open ? holdLessons() : undefined), [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +83,7 @@ export function Sheet({ open, onClose, title, description, children, footer, cla
             aria-modal="true"
             aria-label={typeof title === "string" ? title : undefined}
             className={cn(
-              "glass-sheet flex max-h-[88dvh] w-full max-w-md flex-col rounded-b-none desktop:rounded-b-[24px]",
+              "glass-sheet flex max-h-[88dvh] w-full max-w-md flex-col rounded-b-none border-b-0 desktop:rounded-b-[24px] desktop:border-b",
               className
             )}
             initial={reduce ? { opacity: 0 } : { y: "100%" }}
@@ -81,20 +91,35 @@ export function Sheet({ open, onClose, title, description, children, footer, cla
             exit={reduce ? { opacity: 0 } : { y: "100%" }}
             transition={{ duration: 0.36, ease: SHEET_EASE }}
             onClick={(e) => e.stopPropagation()}
+            drag={reduce ? false : "y"}
+            dragControls={drag}
+            dragListener={false}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.7 }}
+            onDragEnd={onDragEnd}
           >
-            <div className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-white/20 desktop:hidden" aria-hidden="true" />
+            <div
+              className="flex shrink-0 cursor-grab touch-none justify-center pt-2 pb-1 desktop:hidden"
+              onPointerDown={(e) => drag.start(e)}
+              aria-hidden="true"
+            >
+              <div className="h-1 w-9 rounded-full bg-white/20" />
+            </div>
             {(title || !hideClose) && (
-              <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-3">
+              <div
+                className="flex shrink-0 touch-none items-start justify-between gap-3 px-5 pt-2 desktop:touch-auto"
+                onPointerDown={(e) => drag.start(e)}
+              >
                 <div className="min-w-0 pt-2">
                   {title && <h2 className="text-lg font-semibold leading-tight">{title}</h2>}
-                  {description && <p className="mt-1 text-sm text-text-muted">{description}</p>}
+                  {description && <p className={cn("mt-1 text-sm text-text-muted", subtext ? "hidden md:block" : "")}>{description}</p>}
                 </div>
                 {!hideClose && (
                   <button
                     type="button"
                     onClick={onClose}
                     aria-label="Close"
-                    className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted pointer-fine:hover:text-foreground"
+                    className="-mr-2 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted pointer-fine:hover:text-foreground desktop:flex"
                   >
                     <X size={18} />
                   </button>

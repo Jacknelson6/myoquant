@@ -1,42 +1,73 @@
 "use client";
 
-import { useState, useCallback } from "react";
-import { motion } from "framer-motion";
-import { ChevronLeft, Trash2 } from "lucide-react";
-import { spring } from "@/lib/motion";
+import { useState, useCallback, useEffect } from "react";
+import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
+import { ChevronLeft, MoreHorizontal } from "lucide-react";
+import { spring, staggerContainer, staggerItem } from "@/lib/motion";
 import { useAppStore, type MuscleGroup, ALL_MUSCLE_GROUPS } from "@/lib/store";
-import { VOLUME_DEFAULTS } from "@/lib/volume-defaults";
+import { useEffectiveLandmarks } from "@/components/use-landmarks";
 import { calculateVolumeProgression } from "@/lib/volume-calc";
+import { currentTrainingWeek } from "@/lib/training/weeks";
 import { VolumeChart } from "./volume-chart";
-import { Term, TrainerAvatar } from "./trainer/trainer";
 import { VolumeEditor } from "./volume-editor";
+import { MuscleVolumeGrid } from "./muscle-volume-grid";
+import { CountUp } from "./count-up";
 import { MesocyclePath } from "./mesocycle-path";
-import { Button, IconButton, Sheet, Segmented, StatusDot } from "@/components/ui";
-import { useToast } from "@/components/toast";
+import { PlanActions } from "./plan-actions";
+import { IconButton, Sheet, Segmented, StatusDot } from "@/components/ui";
 
-type Tab = "path" | "chart" | "edit";
+type Tab = "path" | "volume";
+const TAB_ORDER: Tab[] = ["path", "volume"];
+
+const TAB_EASE = [0.32, 0.72, 0, 1] as const;
+/** Sticky top bar height, not counting the safe area. */
+const BAR_HEIGHT = 52;
+/** Tab panels slide toward the tab you picked and crossfade. `custom` is the direction (+1 right, -1 left, 0 none). */
+const tabPanel: Variants = {
+  enter: (dir: number) => ({ opacity: 0, x: dir * 28 }),
+  center: { opacity: 1, x: 0, transition: { duration: 0.26, ease: TAB_EASE } },
+  exit: (dir: number) => ({ opacity: 0, x: dir * -20, transition: { duration: 0.14, ease: "easeIn" } }),
+};
 
 interface MesocycleDetailProps {
   mesocycleId: string;
   onBack: () => void;
+  /** Open another plan (after Duplicate). */
+  onOpenPlan?: (id: string) => void;
 }
 
-export function MesocycleDetail({ mesocycleId, onBack }: MesocycleDetailProps) {
+export function MesocycleDetail({ mesocycleId, onBack, onOpenPlan }: MesocycleDetailProps) {
   const mesocycle = useAppStore((s) =>
     s.mesocycles.find((m) => m.id === mesocycleId)
   );
   const profile = useAppStore((s) => s.profile);
+  const effective = useEffectiveLandmarks();
   const updateMesocycle = useAppStore((s) => s.updateMesocycle);
-  const deleteMesocycle = useAppStore((s) => s.deleteMesocycle);
-  const endMesocycle = useAppStore((s) => s.endMesocycle);
-  const { showToast } = useToast();
 
-  const [tab, setTab] = useState<Tab>("path");
-  const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup>(
-    ALL_MUSCLE_GROUPS[0]
-  );
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const reduce = useReducedMotion();
+  const [[tab, tabDir], setTabState] = useState<[Tab, number]>(["path", 0]);
+  const changeTab = (next: Tab) =>
+    setTabState(([prev]) => [next, Math.sign(TAB_ORDER.indexOf(next) - TAB_ORDER.indexOf(prev))]);
+  // The open muscle drives the sheet; the last one stays rendered while it slides away.
+  const [openMuscle, setOpenMuscle] = useState<MuscleGroup | null>(null);
+  const [sheetMuscle, setSheetMuscle] = useState<MuscleGroup>(ALL_MUSCLE_GROUPS[0]);
+  const openSheet = (muscle: MuscleGroup) => {
+    setSheetMuscle(muscle);
+    setOpenMuscle(muscle);
+  };
+
+  // iOS large title: once the big title scrolls under the bar, the bar turns to glass and shows a small title.
+  const [titleEl, setTitleEl] = useState<HTMLHeadingElement | null>(null);
+  const [titleGone, setTitleGone] = useState(false);
+  useEffect(() => {
+    if (!titleEl) return;
+    const io = new IntersectionObserver(([entry]) => setTitleGone(!entry.isIntersecting), {
+      rootMargin: `-${BAR_HEIGHT}px 0px 0px 0px`,
+    });
+    io.observe(titleEl);
+    return () => io.disconnect();
+  }, [titleEl]);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const handleVolumeChange = useCallback(
     (muscle: MuscleGroup, newProgression: number[]) => {
@@ -51,31 +82,10 @@ export function MesocycleDetail({ mesocycleId, onBack }: MesocycleDetailProps) {
     [mesocycle, mesocycleId, updateMesocycle]
   );
 
-  const handleDelete = () => {
-    const result = deleteMesocycle(mesocycleId);
-    if (!result.ok) {
-      setShowDeleteConfirm(false);
-      showToast(result.reason, "error");
-      return;
-    }
-    onBack();
-  };
+  if (!mesocycle || !profile || !effective) return null;
 
-  const handleEndMesocycle = () => {
-    const result = endMesocycle(mesocycleId);
-    setShowEndConfirm(false);
-    if (!result.ok) showToast(result.reason, "error");
-  };
-
-  if (!mesocycle || !profile) return null;
-
-  // Cloud-hydrated profiles/mesos can arrive with missing muscle keys
-  // (e.g. `volume_landmarks ?? {}` from a partial upsert). Merge defaults so
-  // every muscle renders with sane, editable data instead of crashing.
-  const landmarks = {
-    ...VOLUME_DEFAULTS[profile.trainingAge ?? "intermediate"],
-    ...(profile.volumeLandmarks ?? {}),
-  };
+  // Effective landmarks fill every muscle (defaults for missing or malformed ones) and include the eating phase.
+  const landmarks = effective;
 
   const progressionFor = (muscle: MuscleGroup): number[] =>
     mesocycle.volumeProgression?.[muscle] ??
@@ -85,6 +95,19 @@ export function MesocycleDetail({ mesocycleId, onBack }: MesocycleDetailProps) {
       mesocycle.musclePriorities?.[muscle] ?? "normal"
     );
 
+  const thisWeek = currentTrainingWeek(mesocycle);
+  const rows = ALL_MUSCLE_GROUPS.map((muscle) => ({
+    muscle,
+    progression: progressionFor(muscle),
+    landmarks: landmarks[muscle],
+  }));
+  // Same clamp as the tiles: a stored ramp can be shorter than the plan.
+  const weekTotal = rows.reduce(
+    (sum, r) => sum + (r.progression[Math.min(thisWeek, r.progression.length) - 1] ?? 0),
+    0
+  );
+  const isDeloadWeek = thisWeek === mesocycle.durationWeeks;
+
   return (
     <motion.div
       initial={{ opacity: 0, x: 100 }}
@@ -93,146 +116,121 @@ export function MesocycleDetail({ mesocycleId, onBack }: MesocycleDetailProps) {
       transition={spring.smooth}
       className="min-h-screen"
     >
-      {/* Header: actions row, then the title on its own line so it never squeezes */}
-      <div className="px-4 pt-5 pb-4">
-        <div className="flex items-center justify-between gap-2">
+      {/* Sticky top bar: back stays pinned; the small title fades in once the large one scrolls away */}
+      <div className="sticky top-0 z-[var(--z-sticky)] -mt-[env(safe-area-inset-top)] pt-[env(safe-area-inset-top)]">
+        <motion.div
+          aria-hidden="true"
+          className="absolute inset-0 border-b border-white/[0.08] bg-background/70 backdrop-blur-xl backdrop-saturate-150"
+          initial={false}
+          animate={{ opacity: titleGone ? 1 : 0 }}
+          transition={{ duration: reduce ? 0 : 0.18 }}
+        />
+        <div className="relative flex items-center gap-2 px-4" style={{ height: BAR_HEIGHT }}>
           <IconButton label="Back" onClick={onBack}>
             <ChevronLeft size={20} />
           </IconButton>
-          <div className="flex items-center gap-1">
-            {mesocycle.active && (
-              <Button variant="ghost" size="sm" onClick={() => setShowEndConfirm(true)}>
-                End mesocycle
-              </Button>
-            )}
-            <IconButton label="Delete mesocycle" tone="subtle" onClick={() => setShowDeleteConfirm(true)}>
-              <Trash2 size={18} />
-            </IconButton>
-          </div>
+          <motion.p
+            aria-hidden={!titleGone}
+            className="pointer-events-none absolute inset-x-16 truncate text-center text-base font-medium"
+            initial={false}
+            animate={{ opacity: titleGone ? 1 : 0, y: reduce || titleGone ? 0 : 6 }}
+            transition={{ duration: reduce ? 0 : 0.2, ease: TAB_EASE }}
+          >
+            {mesocycle.name}
+          </motion.p>
+          <IconButton label="Plan options" className="ml-auto" onClick={() => setMenuOpen(true)}>
+            <MoreHorizontal size={20} />
+          </IconButton>
         </div>
-        <h1 className="mt-4 text-[28px] font-normal leading-tight tracking-[-0.02em] [overflow-wrap:anywhere]">{mesocycle.name}</h1>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-text-muted">
+      </div>
+
+      {/* Large title on its own line so it never squeezes */}
+      <motion.div
+        className="px-4 pt-2 pb-4"
+        variants={staggerContainer(0.05, 0.05)}
+        initial={reduce ? false : "hidden"}
+        animate="visible"
+      >
+        <motion.h1 ref={setTitleEl} variants={staggerItem} className="text-title font-normal leading-tight tracking-[-0.02em] [overflow-wrap:anywhere]">{mesocycle.name}</motion.h1>
+        <motion.p variants={staggerItem} className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-text-muted">
           {mesocycle.split} · {mesocycle.durationWeeks} weeks
           {mesocycle.active && <StatusDot tone="good">Active</StatusDot>}
-        </p>
-      </div>
+        </motion.p>
+      </motion.div>
 
       {/* Tab switcher */}
       <div className="px-4 mb-4">
         <Segmented
           id="meso-detail-tabs"
-          label="Mesocycle view"
+          label="Plan view"
           value={tab}
-          onChange={setTab}
+          onChange={changeTab}
           options={[
             { value: "path", label: "Path" },
-            { value: "chart", label: "Charts" },
-            { value: "edit", label: "Edit volume" },
+            { value: "volume", label: "Volume" },
           ]}
         />
       </div>
 
-      <div className="px-4 pb-24">
-        <div className="mb-4 flex items-center gap-2 text-sm text-text-muted">
-          <TrainerAvatar pose="thinking" size={36} />
-          <p className="min-w-0 flex-1 leading-relaxed">
-            Tap to learn: <Term id="keep" />, <Term id="grow" />, <Term id="sweet-spot" />, <Term id="limit" />, <Term id="reps-left" />,{" "}
-            <Term id="deload" />.
-          </p>
-        </div>
-        {tab === "path" && <MesocyclePath meso={mesocycle} />}
+      <div className="px-4 overflow-x-clip">
+        <AnimatePresence mode="wait" initial={false} custom={reduce ? 0 : tabDir}>
+          <motion.div
+            key={tab}
+            custom={reduce ? 0 : tabDir}
+            variants={tabPanel}
+            initial="enter"
+            animate="center"
+            exit="exit"
+          >
+            {tab === "path" && <MesocyclePath meso={mesocycle} />}
 
-        {tab === "chart" && (
-          <div className="space-y-4">
-            {/* Muscle selector (zone legend renders inside VolumeChart) */}
-            <div className="flex gap-2 overflow-x-auto pb-2 -mx-4 pl-4 pr-16 no-scrollbar [mask-image:linear-gradient(to_right,black_85%,transparent)]">
-              {ALL_MUSCLE_GROUPS.map((muscle) => (
-                <button
-                  key={muscle}
-                  onClick={() => setSelectedMuscle(muscle)}
-                  className={`min-h-[44px] px-3.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors ${
-                    selectedMuscle === muscle
-                      ? "bg-accent text-background"
-                      : "bg-white/[0.06] text-text-muted pointer-fine:hover:bg-white/[0.1]"
-                  }`}
-                >
-                  {muscle}
-                </button>
-              ))}
-            </div>
-
-            {/* Selected muscle chart */}
-            <VolumeChart
-              muscle={selectedMuscle}
-              progression={progressionFor(selectedMuscle)}
-              landmarks={landmarks[selectedMuscle]}
-            />
-
-            {/* Week breakdown removed: info already shown in the volume chart above */}
-          </div>
-        )}
-
-        {tab === "edit" && (
-          <div className="space-y-3">
-            <p className="text-xs text-text-muted mb-2">
-              Tap a muscle to change how many sets it gets in week 1 and in the
-              hardest week. The weeks in between fill in automatically.
-            </p>
-            {ALL_MUSCLE_GROUPS.map((muscle) => (
-              <VolumeEditor
-                key={muscle}
-                muscle={muscle}
-                progression={progressionFor(muscle)}
-                landmarks={landmarks[muscle]}
-                durationWeeks={mesocycle.durationWeeks}
-                onChange={handleVolumeChange}
-              />
-            ))}
-          </div>
-        )}
+            {tab === "volume" && (
+              <section aria-label="Sets per muscle">
+                <div className="mb-3 flex items-baseline justify-between px-0.5">
+                  <h2 className="text-base font-normal">
+                    {isDeloadWeek ? "Deload week" : `Week ${thisWeek}`}
+                    <span className="text-text-muted"> of {mesocycle.durationWeeks}</span>
+                  </h2>
+                  <p className="text-sm text-text-muted">
+                    <CountUp value={weekTotal} className="text-foreground tabular-nums" /> sets
+                  </p>
+                </div>
+                <MuscleVolumeGrid rows={rows} currentWeek={thisWeek} onOpen={openSheet} />
+              </section>
+            )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
-      {/* End mesocycle confirmation */}
-      <Sheet
-        open={showEndConfirm}
-        onClose={() => setShowEndConfirm(false)}
-        title="End mesocycle?"
-        footer={
-          <div className="flex gap-3">
-            <Button variant="secondary" className="flex-1" onClick={() => setShowEndConfirm(false)}>
-              Cancel
-            </Button>
-            <Button className="flex-1" onClick={handleEndMesocycle}>
-              End mesocycle
-            </Button>
+      {/* One muscle: set the ramp, see every week */}
+      <Sheet open={openMuscle !== null} onClose={() => setOpenMuscle(null)} title={sheetMuscle}>
+        <div className="space-y-5">
+          <VolumeEditor
+            muscle={sheetMuscle}
+            progression={progressionFor(sheetMuscle)}
+            landmarks={landmarks[sheetMuscle]}
+            durationWeeks={mesocycle.durationWeeks}
+            onChange={handleVolumeChange}
+          />
+          <div className="border-t border-border pt-5">
+            <VolumeChart
+              muscle={sheetMuscle}
+              progression={progressionFor(sheetMuscle)}
+              landmarks={landmarks[sheetMuscle]}
+              currentWeek={thisWeek}
+            />
           </div>
-        }
-      >
-        <p className="text-sm text-text-muted">
-          This will deactivate &ldquo;{mesocycle.name}&rdquo;. Your data will be kept and you can start a new mesocycle.
-        </p>
+          <p className="text-center text-xs text-text-muted">Changes save as you go.</p>
+        </div>
       </Sheet>
 
-      {/* Delete confirmation */}
-      <Sheet
-        open={showDeleteConfirm}
-        onClose={() => setShowDeleteConfirm(false)}
-        title="Delete mesocycle?"
-        footer={
-          <div className="flex gap-3">
-            <Button variant="secondary" className="flex-1" onClick={() => setShowDeleteConfirm(false)}>
-              Cancel
-            </Button>
-            <Button variant="danger" className="flex-1" onClick={handleDelete}>
-              Delete
-            </Button>
-          </div>
-        }
-      >
-        <p className="text-sm text-text-muted">
-          This will permanently delete &ldquo;{mesocycle.name}&rdquo; and all associated data. This can&rsquo;t be undone.
-        </p>
-      </Sheet>
+      <PlanActions
+        meso={mesocycle}
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onOpenPlan={onOpenPlan}
+        onDeleted={onBack}
+      />
     </motion.div>
   );
 }

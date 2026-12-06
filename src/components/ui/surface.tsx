@@ -57,7 +57,7 @@ export function BigNumber({
   size?: "md" | "lg" | "xl";
   className?: string;
 }) {
-  const sz = size === "xl" ? "text-[44px]" : size === "lg" ? "text-[32px]" : "text-[24px]";
+  const sz = size === "xl" ? "text-display" : size === "lg" ? "text-4xl" : "text-2xl";
   return (
     <span className={cn("inline-flex items-baseline gap-1", className)}>
       <span className={cn("num-display", sz)}>{value}</span>
@@ -114,10 +114,10 @@ export function InsightCard({
     <section className={cn("card p-4", className)} aria-label={typeof title === "string" ? title : "Insight"}>
       <div className="flex items-center gap-2.5">
         <InsightRing />
-        <h2 className="text-[15px] font-medium">{title}</h2>
-        {meta && <span className="ml-auto text-[11px] uppercase tracking-wide text-text-muted">{meta}</span>}
+        <h2 className="text-base font-medium">{title}</h2>
+        {meta && <span className="ml-auto text-2xs uppercase tracking-wide text-text-muted">{meta}</span>}
       </div>
-      <div className="mt-2.5 text-[15px] leading-relaxed text-foreground/85">{children}</div>
+      <div className="mt-2.5 text-base leading-relaxed text-foreground/85">{children}</div>
       {action && <div className="mt-3.5">{action}</div>}
     </section>
   );

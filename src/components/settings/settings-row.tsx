@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Card, SectionTitle } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import type { IconName } from "@/lib/progress/icons";
 
 /** One settings section: a light title, an optional plain intro, then a glass group of rows. */
 export function SettingsGroup({
@@ -14,6 +15,8 @@ export function SettingsGroup({
   overlays,
 }: {
   title: string;
+  /** Unused: section headers carry no icon (too busy). Kept so callers need no change. */
+  icon?: IconName;
   intro?: ReactNode;
   id?: string;
   children: ReactNode;
@@ -23,9 +26,9 @@ export function SettingsGroup({
   return (
     <section aria-labelledby={id}>
       <SectionTitle>
-        <span id={id}>{title}</span>
+        <span id={id} className="flex items-center gap-2">{title}</span>
       </SectionTitle>
-      {intro && <p className="-mt-1 mb-3 text-sm leading-relaxed text-text-muted">{intro}</p>}
+      {intro && <p className="-mt-1 mb-3 hidden text-sm leading-relaxed text-text-muted md:block">{intro}</p>}
       <Card className="divide-y divide-white/[0.08] overflow-hidden">{children}</Card>
       {overlays}
     </section>
@@ -46,6 +49,8 @@ export function SettingsRow({
   href,
   disabled,
   tone = "default",
+  expanded,
+  subtext,
   children,
 }: {
   label: ReactNode;
@@ -55,19 +60,23 @@ export function SettingsRow({
   href?: string;
   disabled?: boolean;
   tone?: "default" | "danger";
+  /** For a row that shows or hides rows below it. */
+  expanded?: boolean;
+  /** The hint is sub copy: shown from tablet width up, hidden on phones. */
+  subtext?: boolean;
   /** A control shown on the right instead of a value. */
   children?: ReactNode;
 }) {
   const body = (
     <>
       <span className="min-w-0">
-        <span className={cn("block text-[15px]", tone === "danger" ? "text-danger" : "text-foreground")}>{label}</span>
-        {hint && <span className="mt-0.5 block text-xs leading-snug text-text-muted">{hint}</span>}
+        <span className={cn("block text-base", tone === "danger" ? "text-danger" : "text-foreground")}>{label}</span>
+        {hint && <span className={cn("mt-0.5 text-xs leading-snug text-text-muted", subtext ? "hidden md:block" : "block")}>{hint}</span>}
       </span>
-      <span className="flex min-w-0 shrink-0 items-center gap-1.5 text-[15px] text-text-muted">
+      <span className="flex min-w-0 shrink-0 items-center gap-1.5 text-base text-text-muted">
         {value !== undefined && <span className="truncate">{value}</span>}
         {children}
-        {(onClick || href) && <ChevronRight size={16} className="shrink-0 text-text-light" aria-hidden="true" />}
+        {(onClick || href) && <ChevronRight size={16} className={cn("shrink-0 text-text-light transition-transform", expanded && "rotate-90")} aria-hidden="true" />}
       </span>
     </>
   );
@@ -81,7 +90,7 @@ export function SettingsRow({
   }
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} disabled={disabled} className={cn(ROW, interactive)}>
+      <button type="button" onClick={onClick} disabled={disabled} aria-expanded={expanded} className={cn(ROW, interactive)}>
         {body}
       </button>
     );

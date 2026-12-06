@@ -1,24 +1,22 @@
 "use client";
 
-import { useState } from "react";
-import { useAppStore, type Goal, type TrainingAge, type UserProfile } from "@/lib/store";
+import { useMemo, useState } from "react";
+import { useAppStore, type TrainingAge, type UserProfile } from "@/lib/store";
 import { Button, Segmented, Sheet } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { nameSaveResult } from "@/lib/settings-logic";
+import { PROFILE_NOTES_MAX, workoutNotes } from "@/lib/training/notes";
+import { GOAL_LABELS, goalsOf } from "@/lib/training/goals";
 import { SettingsGroup, SettingsRow } from "./settings-row";
+import { GoalsEditor } from "./goals-editor";
 
-type Field = "name" | "trainingAge" | "goal" | "dietPhase" | "days";
+type Field = "name" | "trainingAge" | "goal" | "dietPhase" | "days" | "notes";
 type Diet = UserProfile["dietPhase"];
 
 const AGE: { value: TrainingAge; label: string }[] = [
   { value: "beginner", label: "Beginner" },
   { value: "intermediate", label: "Intermediate" },
   { value: "advanced", label: "Advanced" },
-];
-const GOAL: { value: Goal; label: string }[] = [
-  { value: "hypertrophy", label: "Build muscle" },
-  { value: "strength", label: "Get stronger" },
-  { value: "maintenance", label: "Maintain" },
 ];
 const DIET: { value: Diet; label: string }[] = [
   { value: "hypocaloric", label: "Cutting" },
@@ -32,16 +30,23 @@ const labelOf = <T extends string>(opts: { value: T; label: string }[], v: T | u
 
 const SHEETS: Record<Field, { title: string; description?: string }> = {
   name: { title: "Name" },
-  trainingAge: { title: "Training experience", description: "How long you have trained with real structure" },
-  goal: { title: "Goal", description: "What your training is built around" },
-  dietPhase: { title: "Eating phase", description: "Where your calories are right now" },
-  days: { title: "Training days", description: "Days a week you can train" },
+  trainingAge: { title: "Training experience" },
+  goal: { title: "Goals", description: "Most important first" },
+  dietPhase: { title: "Eating phase" },
+  days: { title: "Training days" },
+  notes: { title: "Notes" },
 };
 
 export function ProfileSection() {
   const profile = useAppStore((s) => s.profile);
   const updateProfile = useAppStore((s) => s.updateProfile);
   const updateDietPhase = useAppStore((s) => s.updateDietPhase);
+  const updateProfileNotes = useAppStore((s) => s.updateProfileNotes);
+  const updateGoals = useAppStore((s) => s.updateGoals);
+  const goals = goalsOf(profile);
+  const mesocycles = useAppStore((s) => s.mesocycles);
+  const pastNotes = useMemo(() => workoutNotes(mesocycles), [mesocycles]);
+  const [notesDraft, setNotesDraft] = useState("");
   const [open, setOpen] = useState(false);
   const [field, setField] = useState<Field>("name");
   const [nameDraft, setNameDraft] = useState("");
@@ -49,6 +54,7 @@ export function ProfileSection() {
 
   const show = (f: Field) => {
     if (f === "name") setNameDraft(profile?.name ?? "");
+    if (f === "notes") setNotesDraft(profile?.notes ?? "");
     setField(f);
     setOpen(true);
   };
@@ -66,11 +72,16 @@ export function ProfileSection() {
     updateProfile({ name: result.name });
     close();
   };
+  const saveNotes = () => {
+    updateProfileNotes(notesDraft);
+    close();
+  };
 
   const meta = SHEETS[field];
   return (
     <SettingsGroup
       title="Profile"
+      icon="notes"
       overlays={
         <Sheet
           open={open}
@@ -78,8 +89,8 @@ export function ProfileSection() {
           title={meta.title}
           description={meta.description}
           footer={
-            field === "name" ? (
-              <Button block onClick={saveName}>
+            field === "name" || field === "notes" ? (
+              <Button block onClick={field === "name" ? saveName : saveNotes}>
                 Save
               </Button>
             ) : undefined
@@ -95,14 +106,14 @@ export function ProfileSection() {
               aria-label="Your name"
               maxLength={60}
               placeholder="Your name"
-              className="rp-input min-h-[48px] w-full rounded-xl px-4 text-base"
+              className="rp-input min-h-[48px] w-full rounded-[16px] px-4 text-base"
             />
           )}
           {field === "trainingAge" && (
             <Segmented id="age" label="Training experience" value={profile?.trainingAge ?? "intermediate"} options={AGE} onChange={(v) => pick(() => updateProfile({ trainingAge: v }))} />
           )}
           {field === "goal" && (
-            <Segmented id="goal" label="Goal" value={profile?.goal ?? "hypertrophy"} options={GOAL} onChange={(v) => pick(() => updateProfile({ goal: v }))} />
+            <GoalsEditor goals={goals} onChange={updateGoals} />
           )}
           {field === "dietPhase" && (
             <Segmented id="diet" label="Eating phase" value={profile?.dietPhase ?? "maintenance"} options={DIET} onChange={(v) => pick(() => updateDietPhase(v))} />
@@ -110,14 +121,48 @@ export function ProfileSection() {
           {field === "days" && (
             <Segmented id="days" label="Training days" value={String(profile?.availableDays ?? 4)} options={DAYS} onChange={(v) => pick(() => updateProfile({ availableDays: Number(v) }))} />
           )}
+          {field === "notes" && (
+            <div className="space-y-5">
+              <textarea
+                value={notesDraft}
+                onChange={(e) => setNotesDraft(e.target.value)}
+                aria-label="About me"
+                maxLength={PROFILE_NOTES_MAX}
+                rows={5}
+                placeholder="Injuries, preferences, equipment, schedule"
+                className="rp-input w-full resize-none rounded-[16px] px-4 py-3 text-base leading-relaxed"
+              />
+              {pastNotes.length > 0 && (
+                <section aria-labelledby="past-notes">
+                  <h3 id="past-notes" className="mb-1 text-sm text-text-muted">
+                    Workout notes
+                  </h3>
+                  <ul className="divide-y divide-white/[0.08]">
+                    {pastNotes.map((note) => (
+                      <li key={`${note.mesocycleId}:${note.at}`} className="py-3">
+                        <div className="mb-1 flex items-baseline justify-between gap-2">
+                          <span className="line-clamp-1 text-sm" title={note.dayName}>{note.dayName}</span>
+                          <span className="shrink-0 text-xs text-text-muted">
+                            {new Date(note.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                          </span>
+                        </div>
+                        <p className="whitespace-pre-line text-sm text-text-muted">{note.notes}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+          )}
         </Sheet>
       }
     >
       <SettingsRow label="Name" value={profile?.name || "Not set"} onClick={() => show("name")} />
       <SettingsRow label="Training experience" value={labelOf(AGE, profile?.trainingAge)} onClick={() => show("trainingAge")} />
-      <SettingsRow label="Goal" value={labelOf(GOAL, profile?.goal)} onClick={() => show("goal")} />
+      <SettingsRow label="Goals" value={profile ? `${GOAL_LABELS[goals[0]]}${goals.length > 1 ? ` +${goals.length - 1}` : ""}` : "Not set"} onClick={() => show("goal")} />
       <SettingsRow label="Eating phase" value={labelOf(DIET, profile?.dietPhase)} onClick={() => show("dietPhase")} />
       <SettingsRow label="Training days" value={profile ? `${profile.availableDays} a week` : "Not set"} onClick={() => show("days")} />
+      <SettingsRow label="Notes" value={profile?.notes ? "Added" : "None"} onClick={() => show("notes")} />
     </SettingsGroup>
   );
 }

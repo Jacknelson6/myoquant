@@ -15,7 +15,7 @@ export const owner = (userId = USER_A, epoch?: string): Actor => ({ role: "authe
 /** An owner session authenticated by a third-party OAuth client token (JWT carries client_id). */
 export const oauthClient = (clientId = "client-1", userId = USER_A): Actor => ({ role: "authenticated", userId, clientId });
 
-export const MIGRATIONS = ["20260316000000_baseline_schema.sql", "20260401_add_active_workout.sql", "20260909000000_agent_mcp.sql", "20260910000000_app_cloud_snapshot.sql", "20261116200000_agent_oauth.sql", "20261116210000_oauth_token_guards.sql", "20261116300000_weekly_reviews.sql", "20261116310000_weekly_review_attempts.sql", "20261116320000_note_check_attempts.sql", "20261201000000_active_workout_no_revision.sql", "20261201000100_prune_agent_history.sql", "20261202000000_mesocycle_training_state.sql", "20261202100000_delete_my_data.sql", "20261203000000_profile_auto_progression.sql", "20261205000000_progress_seen.sql", "20261206190000_wearables_oura.sql"];
+export const MIGRATIONS = ["20260316000000_baseline_schema.sql", "20260401_add_active_workout.sql", "20260909000000_agent_mcp.sql", "20260910000000_app_cloud_snapshot.sql", "20261116200000_agent_oauth.sql", "20261116210000_oauth_token_guards.sql", "20261116300000_weekly_reviews.sql", "20261116310000_weekly_review_attempts.sql", "20261116320000_note_check_attempts.sql", "20261201000000_active_workout_no_revision.sql", "20261201000100_prune_agent_history.sql", "20261202000000_mesocycle_training_state.sql", "20261202100000_delete_my_data.sql", "20261203000000_profile_auto_progression.sql", "20261205000000_progress_seen.sql", "20261206190000_wearables_oura.sql", "20261207000000_profile_notes.sql", "20261207200000_profile_goals.sql", "20261208000000_plan_shares.sql", "20261209000000_agent_shared_rows.sql", "20261210000000_database_tuneup.sql", "20261211100000_cleanup_and_delete.sql", "20261211200000_agent_workout_note.sql", "20261212000000_agent_share_links.sql", "20261213000000_agent_fast_reads.sql", "20261214000000_agent_ai_reads.sql", "20261215000000_agent_call_limits.sql", "20261216000000_review_fixes.sql", "20261217000000_agent_review_decisions.sql"];
 
 /** Applies every migration, or only those before `stopBefore` (used to seed legacy rows ahead of a migration). */
 export async function openDatabase(stopBefore?: string): Promise<PGlite> {
@@ -36,13 +36,16 @@ export async function openDatabase(stopBefore?: string): Promise<PGlite> {
       select nullif(current_setting('request.jwt.claim.role', true), '');
     $$;
     grant usage on schema public, auth to anon, authenticated, service_role;
+    -- Supabase's own default privileges: every new table, function and sequence in public is granted to all three
+    -- API roles, so a migration that forgets a revoke is caught by the privilege tests exactly as it would be in production.
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
   if (stopBefore !== undefined && !MIGRATIONS.includes(stopBefore)) throw new Error(`Unknown migration ${stopBefore}`);
   for (const file of stopBefore === undefined ? MIGRATIONS : MIGRATIONS.slice(0, MIGRATIONS.indexOf(stopBefore))) {
     await applyMigration(db, file);
   }
-  // Supabase grants access to the browser tables separately from each table's RLS policies.
-  await db.exec("grant select, insert, update, delete on public.profiles, public.mesocycles, public.user_preferences, public.workout_history to anon, authenticated, service_role");
   return db;
 }
 

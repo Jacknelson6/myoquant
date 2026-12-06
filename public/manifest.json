@@ -1,7 +1,7 @@
 {
   "name": "Myoquant",
   "short_name": "Myoquant",
-  "description": "Progressive Web App for hypertrophy training - mesocycle planning, workouts, and progress tracking based on RP Volume Landmarks",
+  "description": "Progressive Web App for hypertrophy training - plan building, workouts, and progress tracking based on RP Volume Landmarks",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",

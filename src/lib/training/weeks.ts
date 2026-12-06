@@ -1,12 +1,39 @@
 import type { Mesocycle, Workout } from "./types.ts";
 import { getRIRForWeek } from "../rir.ts";
 
-/** First week with an uncompleted slot, even when history arrived out of order. */
+/** True when the lifter skipped this slot (it counts as closed, never as trained). */
+export function isSlotSkipped(meso: Mesocycle, week: number, workoutId: string): boolean {
+  return (meso.skippedWorkouts ?? []).some(s => s.week === week && s.workoutId === workoutId);
+}
+
+/** A slot is closed once it is trained or skipped. */
+export function isSlotClosed(meso: Mesocycle, week: number, workoutId: string): boolean {
+  return (meso.completedWorkouts ?? []).some(c => c.week === week && c.workoutId === workoutId) || isSlotSkipped(meso, week, workoutId);
+}
+
+/** First week with an open slot, even when history arrived out of order. */
 export function currentTrainingWeek(meso: Mesocycle): number {
   for (let week = 1; week <= meso.durationWeeks; week++) {
-    if (meso.workouts.some(w => !(meso.completedWorkouts ?? []).some(c => c.week === week && c.workoutId === w.id))) return week;
+    if (meso.workouts.some(w => !isSlotClosed(meso, week, w.id))) return week;
   }
   return meso.durationWeeks;
+}
+
+/** The week's Sessions that are still open (not trained, not skipped). */
+export function openWorkoutsForWeek(meso: Mesocycle, week: number): Workout[] {
+  return workoutsForWeek(meso, week).filter(w => !isSlotClosed(meso, week, w.id));
+}
+
+/**
+ * Skip Sessions in one week: each named open slot closes as skipped (no record, no XP), so the plan moves on
+ * once the week has no open slots. Trained, already skipped and unknown ids are ignored. Returns the field to
+ * write with updateMesocycle.
+ */
+export function skipWorkouts(meso: Mesocycle, week: number, workoutIds: string[], now = Date.now()): Pick<Mesocycle, "skippedWorkouts"> {
+  if (week < 1 || week > meso.durationWeeks) throw new Error("That week is not in this plan.");
+  const open = new Set(openWorkoutsForWeek(meso, week).map(w => w.id));
+  const added = [...new Set(workoutIds)].filter(id => open.has(id)).map(workoutId => ({ workoutId, week, skippedAt: now }));
+  return { skippedWorkouts: [...(meso.skippedWorkouts ?? []), ...added] };
 }
 
 /** Highest week with a completed session, or 0 when nothing is trained yet. */
@@ -16,7 +43,7 @@ export function lastTrainedWeek(meso: Mesocycle): number {
 
 export function isBlockComplete(meso: Mesocycle): boolean {
   return meso.workouts.length > 0 && Array.from({ length: meso.durationWeeks }, (_, i) => i + 1)
-    .every(week => meso.workouts.every(w => (meso.completedWorkouts ?? []).some(c => c.week === week && c.workoutId === w.id)));
+    .every(week => meso.workouts.every(w => isSlotClosed(meso, week, w.id)));
 }
 
 /** Overrides apply only to the named week. History never supplies plan targets. */
@@ -26,7 +53,7 @@ export function workoutsForWeek(meso: Mesocycle, week: number): Workout[] {
 
 export function plannedWorkout(meso: Mesocycle, workoutId: string, week: number): Workout {
   const template = workoutsForWeek(meso, week).find(w => w.id === workoutId);
-  if (!template) throw new Error("Workout does not belong to this mesocycle.");
+  if (!template) throw new Error("Workout does not belong to this plan.");
   const deload = week === meso.durationWeeks;
   const last = [...(meso.completedWorkouts ?? [])].filter(c => c.workoutId === workoutId && c.week < week)
     .sort((a, b) => b.week - a.week)[0];

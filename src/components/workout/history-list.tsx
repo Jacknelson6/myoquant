@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { History } from "lucide-react";
+import { EmberIcon } from "@/components/rewards/ember-icon";
+import { EmptyState } from "@/components/ui";
 import { useAppStore, type WorkoutSet } from "@/lib/store";
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 
@@ -27,11 +28,7 @@ export function ExerciseHistoryList({ exerciseId }: { exerciseId: string }) {
 
   if (history.length === 0) {
     return (
-      <div className="py-8 text-center">
-        <History size={28} className="mx-auto mb-2 text-text-muted" aria-hidden="true" />
-        <p className="text-sm text-foreground">No history yet</p>
-        <p className="mt-1 text-sm text-text-muted">Log this exercise once and it shows up here.</p>
-      </div>
+      <EmptyState bare art={<EmberIcon name="workout" size={36} />} title="No history yet" body="Log this exercise once and it shows up here." />
     );
   }
 
@@ -44,7 +41,7 @@ export function ExerciseHistoryList({ exerciseId }: { exerciseId: string }) {
           entry.sets[0]
         );
         return (
-          <div key={i} className="card-flat p-3">
+          <div key={i} className="list-row card-flat p-3">
             <div className="mb-2 flex items-baseline justify-between gap-2">
               <div className="min-w-0">
                 <span className="text-sm font-semibold">{dateStr}</span>

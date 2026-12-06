@@ -3,7 +3,8 @@
 import { Check, Plus, Minus } from "lucide-react";
 import { useAppStore, type Mesocycle } from "@/lib/store";
 import { resizeMesocycle, resizedFields, MIN_BLOCK_WEEKS, MAX_BLOCK_WEEKS } from "@/lib/training/plan";
-import { IconButton } from "@/components/ui";
+import { IconButton, SELECTED_CHIP } from "@/components/ui";
+import { useEffectiveLandmarks } from "@/components/use-landmarks";
 import { useToast } from "@/components/toast";
 import { cn } from "@/lib/utils";
 import { getRIRForWeek } from "@/lib/rir";
@@ -21,7 +22,7 @@ export function MesoCalendarGrid({
   onPick: (workoutIdx: number, weekNum: number) => void;
 }) {
   const updateMesocycle = useAppStore((s) => s.updateMesocycle);
-  const volumeLandmarks = useAppStore((s) => s.profile?.volumeLandmarks);
+  const volumeLandmarks = useEffectiveLandmarks() ?? undefined;
   const weeks = mesocycle.durationWeeks;
 
   const { showToast } = useToast();
@@ -32,7 +33,7 @@ export function MesoCalendarGrid({
       const resized = resizeMesocycle(mesocycle, newWeeks, volumeLandmarks);
       updateMesocycle(mesocycle.id, resizedFields(resized));
     } catch (e) {
-      showToast(e instanceof Error ? e.message : "Couldn't change the block length.", "error");
+      showToast(e instanceof Error ? e.message : "Couldn't change the plan length.", "error");
     }
   }
 
@@ -47,10 +48,10 @@ export function MesoCalendarGrid({
   return (
     <div className="overflow-x-auto pb-2">
       <div className="sticky left-0 mb-3 flex items-center justify-between gap-2">
-        <p className="text-sm text-text-muted">
+        <p className="hidden text-sm text-text-muted md:block">
           {weeks} weeks, last one is the deload
         </p>
-        <div className="flex items-center gap-1">
+        <div className="ml-auto flex items-center gap-1">
           <IconButton label="Remove a week" onClick={handleRemoveWeek} disabled={weeks <= MIN_BLOCK_WEEKS} className="disabled:opacity-30">
             <Minus size={16} />
           </IconButton>
@@ -67,7 +68,7 @@ export function MesoCalendarGrid({
           return (
             <div key={w} className="text-center">
               <p className="text-sm font-semibold">{isDeload ? "DL" : w + 1}</p>
-              <p className="text-[11px] text-text-muted tabular-nums">{getRIRForWeek(w + 1, weeks) >= 8 ? "easy" : `${getRIRForWeek(w + 1, weeks)} left`}</p>
+              <p className="text-2xs text-text-muted tabular-nums">{getRIRForWeek(w + 1, weeks) >= 8 ? "easy" : `${getRIRForWeek(w + 1, weeks)} left`}</p>
             </div>
           );
         })}
@@ -93,16 +94,16 @@ export function MesoCalendarGrid({
                   aria-label={`${day.name}, week ${weekNum}${isCompleted ? ", done" : ""}${isCurrent ? ", in progress" : ""}`}
                   aria-current={isCurrent ? "true" : undefined}
                   className={cn(
-                    "flex h-11 min-w-[44px] items-center justify-center rounded-lg transition-colors",
+                    "flex h-11 min-w-[44px] items-center justify-center rounded-[16px] transition-colors",
                     isCurrent
-                      ? "bg-accent text-background"
+                      ? SELECTED_CHIP
                       : "bg-white/[0.05] text-text-muted pointer-fine:hover:bg-white/[0.09]"
                   )}
                 >
                   {isCompleted ? (
-                    <Check size={14} className={isCurrent ? "text-background" : "text-success"} aria-hidden="true" />
+                    <Check size={14} className={isCurrent ? "text-foreground" : "text-success"} aria-hidden="true" />
                   ) : isCurrent ? (
-                    <span className="h-1.5 w-1.5 rounded-full bg-background" aria-hidden="true" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-foreground" aria-hidden="true" />
                   ) : null}
                 </button>
               );

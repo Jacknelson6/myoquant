@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui";
 import { layoutSpring } from "@/lib/motion";
 import type { MuscleGroup, RecoveryCheckIn, Soreness, Workout } from "@/lib/training/types";
-import { TrainerBubbleSlot } from "@/components/trainer/trainer";
 import { useTrainerLesson } from "@/components/trainer/use-trainer-lesson";
 import { LEVEL_WORDS, localDay, readinessHoldsLoad, readinessSnapshot } from "@/lib/training/recovery";
 import { syncRecovery } from "@/lib/wearables/client";
@@ -28,7 +27,7 @@ function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: bool
   if (!connection) return null;
   if (connection.status !== "connected") {
     return (
-      <p className="mb-4 rounded-2xl bg-white/[0.05] px-3 py-2.5 text-sm text-text-muted">
+      <p className="mb-4 rounded-[16px] bg-white/[0.05] px-3 py-2.5 text-sm text-text-muted">
         {connection.status === "not_sharing" ? "Oura isn't sharing data" : "Reconnect Oura in Settings"}
       </p>
     );
@@ -36,7 +35,7 @@ function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: bool
   const reading = readinessSnapshot(recovery.days, localDay(), true);
   if (!reading) {
     return (
-      <p className="mb-4 rounded-2xl bg-white/[0.05] px-3 py-2.5 text-sm text-text-muted">
+      <p className="mb-4 rounded-[16px] bg-white/[0.05] px-3 py-2.5 text-sm text-text-muted">
         No Oura data yet today
       </p>
     );
@@ -44,7 +43,7 @@ function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: bool
   const holds = readinessHoldsLoad(reading, profile);
   const parts = [reading.score !== undefined ? `Readiness ${reading.score}` : "Recovery", LEVEL_WORDS[reading.level].toLowerCase()];
   return (
-    <div className="mb-4 rounded-2xl bg-white/[0.05] px-3 py-2.5">
+    <div className="mb-4 rounded-[16px] bg-white/[0.05] px-3 py-2.5">
       <p className="flex items-center gap-2 text-sm">
         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", TONE_DOT[LEVEL_TONE[reading.level]])} aria-hidden="true" />
         <span>{parts.join(", ")}</span>
@@ -68,12 +67,26 @@ function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: bool
   );
 }
 
-// Status color lives only in the small dot; the choice itself stays monochrome.
-const OPTIONS: { value: Soreness; label: string; dot: string }[] = [
-  { value: 0, label: "Fresh", dot: "bg-success" },
-  { value: 1, label: "Okay", dot: "bg-warning" },
-  { value: 2, label: "Sore", dot: "bg-danger" },
+// Our own monochrome icon per choice: a battery that drains from Fresh to Sore.
+const OPTIONS: { value: Soreness; label: string; tint: string }[] = [
+  { value: 0, label: "Fresh", tint: "text-success" },
+  { value: 1, label: "Okay", tint: "text-warning" },
+  { value: 2, label: "Sore", tint: "text-danger" },
 ];
+
+/** Battery glyph: 3 bars when fresh, 2 when okay, 1 when sore. */
+function SorenessIcon({ level }: { level: Soreness }) {
+  const bars = 3 - level;
+  return (
+    <svg width="22" height="12" viewBox="0 0 22 12" fill="none" aria-hidden="true">
+      <rect x="0.75" y="0.75" width="18" height="10.5" rx="3" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="19.75" y="4" width="1.75" height="4" rx="0.875" fill="currentColor" />
+      {[0, 1, 2].map((i) => (
+        <rect key={i} x={3 + i * 5} y="3.25" width="3.75" height="5.5" rx="1.25" fill="currentColor" opacity={i < bars ? 1 : 0.18} />
+      ))}
+    </svg>
+  );
+}
 
 /** iOS sheet curve (UIKit-like): fast start, long gentle settle. */
 const SHEET_EASE = [0.32, 0.72, 0, 1] as const;
@@ -102,7 +115,7 @@ export function RecoveryCheckInSheet() {
   // Start the workout only after the sheet has slid away, so its exit is never cut off when the page swaps underneath.
   const [leaving, setLeaving] = useState<{ checkIn?: RecoveryCheckIn } | null>(null);
   const muscles = useMemo(() => musclesOf(pending), [pending]);
-  const lesson = useTrainerLesson(pending);
+  useTrainerLesson(pending);
   if (!pending) return null;
 
   function start(withCheckIn: boolean) {
@@ -141,7 +154,7 @@ export function RecoveryCheckInSheet() {
       onClick={dismiss}
     >
       <motion.div
-        className="glass-sheet mx-auto w-full max-w-md rounded-b-none px-4 pt-2 pb-[max(env(safe-area-inset-bottom),24px)] shadow-2xl"
+        className="glass-sheet mx-auto w-full max-w-md rounded-b-none border-b-0 px-4 pt-2 pb-[max(env(safe-area-inset-bottom),24px)] shadow-2xl"
         initial={reduceMotion ? { opacity: 0 } : { transform: "translateY(100%)" }}
         animate={reduceMotion ? { opacity: open ? 1 : 0 } : { transform: open ? "translateY(0%)" : "translateY(100%)" }}
         transition={{ duration: open ? 0.4 : EXIT_MS / 1000, ease: SHEET_EASE }}
@@ -150,28 +163,26 @@ export function RecoveryCheckInSheet() {
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-text-muted/40" aria-hidden="true" />
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="text-sm font-medium text-accent-text">{pending.name}</p>
-            <p className="mb-1 text-lg font-semibold">Any soreness?</p>
+            <p className="mb-4 text-lg font-semibold">Any soreness?</p>
           </div>
           <button
             type="button"
             onClick={dismiss}
             aria-label="Close without starting"
-            className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted"
+            className="-mr-2 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted desktop:flex"
           >
             <X size={18} />
           </button>
         </div>
         <RecoveryRow ignore={ignoreReadiness} onIgnore={setIgnoreReadiness} />
-        <p className="mb-4 text-sm text-text-muted">Not sure? Skip.</p>
-        <TrainerBubbleSlot concept={lesson.concept} onDismiss={lesson.dismiss} className="mb-4" />
+        
         <div className="space-y-3">
           {muscles.map((m) => {
             const selected = checkIn[m] ?? 0;
             return (
               <div key={m}>
                 <p className="mb-1.5 text-sm text-foreground/85">{m}</p>
-                <div role="radiogroup" aria-label={`${m} soreness`} className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.05] p-1">
+                <div role="radiogroup" aria-label={`${m} soreness`} className="grid grid-cols-3 gap-1 rounded-[16px] bg-white/[0.05] p-1">
                   {OPTIONS.map((o) => {
                     const on = selected === o.value;
                     return (
@@ -182,20 +193,20 @@ export function RecoveryCheckInSheet() {
                         aria-checked={on}
                         onClick={() => setCheckIn((c) => ({ ...c, [m]: o.value }))}
                         className={cn(
-                          "relative min-h-[52px] rounded-xl px-1.5 py-1.5 text-[13px] font-medium leading-tight outline-none transition-[color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-accent-text",
+                          "relative min-h-[52px] rounded-[16px] px-1.5 py-1.5 text-sm font-medium leading-tight outline-none transition-[color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-accent-text",
                           on ? "text-foreground" : "text-text-muted"
                         )}
                       >
                         {on && (
                           <motion.span
                             layoutId={`checkin-thumb-${m}`}
-                            className="absolute inset-0 rounded-xl bg-white/[0.1] shadow-sm"
+                            className="absolute inset-0 rounded-[16px] bg-white/[0.12] shadow-sm"
                             transition={reduceMotion ? { duration: 0 } : layoutSpring}
                             aria-hidden="true"
                           />
                         )}
-                        <span className="relative flex flex-col items-center gap-1 text-center [text-wrap:balance]">
-                          <span className={cn("h-1.5 w-1.5 rounded-full", o.dot, !on && "opacity-50")} aria-hidden="true" />
+                        <span className="relative flex flex-col items-center gap-1.5 text-center [text-wrap:balance]">
+                          <span className={cn(o.tint, !on && "opacity-55")}><SorenessIcon level={o.value} /></span>
                           {o.label}
                         </span>
                       </button>

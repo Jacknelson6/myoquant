@@ -29,24 +29,16 @@ test("maintenance keeps landmarks as they are", () => {
   assert.deepEqual(landmarksFor(CHEST, "maintenance"), CHEST);
 });
 
-test("cutting raises the lower landmark and maintenance, and lowers the upper one by about 15% and 10%", () => {
+test("cutting lowers the sweet spot and upper limit about 15% and keeps the lower ones (phase.ts)", () => {
   const cut = landmarksFor(CHEST, "hypocaloric");
-  assert.equal(cut.mev, 9);
-  assert.equal(cut.mv, 5);
-  assert.equal(cut.mrv, 18);
-  assert.ok(cut.mav <= cut.mrv && cut.mav >= cut.mev);
+  assert.deepEqual(cut, { mv: 4, mev: 8, mav: 14, mrv: 17 });
 });
 
-test("the documented example: 12 to 14 at the start and 20 to 18 at the end when cutting", () => {
-  const cut = landmarksFor({ mv: 6, mev: 12, mav: 16, mrv: 20 }, "hypocaloric");
-  assert.equal(cut.mev, 14);
-  assert.equal(cut.mrv, 18);
-});
-
-test("gaining widens the window slightly", () => {
+test("gaining raises the upper limit about 10% and keeps the lower ones", () => {
   const gain = landmarksFor(CHEST, "hypercaloric");
-  assert.ok(gain.mev < CHEST.mev);
-  assert.ok(gain.mrv > CHEST.mrv);
+  assert.equal(gain.mev, CHEST.mev);
+  assert.equal(gain.mv, CHEST.mv);
+  assert.equal(gain.mrv, 22);
   assert.ok(gain.mv <= gain.mev && gain.mev <= gain.mav && gain.mav <= gain.mrv);
 });
 
@@ -253,22 +245,18 @@ test("clamps to the upper limit, diet adjusted", () => {
   const high = meso({ Chest: [8, 19, 19, 4] });
   assert.equal(decide(0, 0, "maintenance", high).weeklySets, 20, "maintenance cap is 20");
   assert.equal(decide(0, 0, "hypercaloric", high).weeklySets, 22, "gaining cap is 22");
-  const atTop = meso({ Chest: [8, 18, 18, 4] });
+  const atTop = meso({ Chest: [8, 17, 17, 4] });
   const cut = decide(0, 0, "hypocaloric", atTop);
-  assert.equal(cut.weeklySets, 18, "cutting cap is 18");
+  assert.equal(cut.weeklySets, 17, "cutting cap is 17");
   assert.equal(cut.setDelta, 0, "delta reflects the clamp");
   assert.equal(cut.action, "hold");
   assert.match(cut.reason, /most you can recover from/);
   assertPlain(cut.reason);
 });
 
-test("the cut shift lifts a plan that sits below the raised lower limit", () => {
+test("cutting keeps the lower limit, so a low plan is not lifted", () => {
   const low = meso({ Chest: [8, 8, 8, 4] });
-  const cut = decide(2, 1, "hypocaloric", low);
-  assert.equal(cut.weeklySets, 9, "cutting floor is 9");
-  assert.equal(cut.setDelta, 1);
-  assert.match(cut.reason, /least that still builds muscle/);
-  assertPlain(cut.reason);
+  assert.equal(decide(2, 1, "hypocaloric", low).weeklySets, 8);
   assert.equal(decide(2, 1, "maintenance", low).weeklySets, 8);
 });
 
@@ -299,8 +287,8 @@ test("week 1 stimulus decides the next week instead of Table 2.3", () => {
   const good = decide(undefined, undefined, "maintenance", meso(), 2, { stimulus: 5 });
   assert.equal(good.setDelta, 0);
   const high = decide(undefined, undefined, "hypocaloric", meso(), 2, { stimulus: 8 });
-  assert.equal(high.setDelta, 1, "the cutting floor lifts the drop into a small rise");
-  assert.equal(high.weeklySets, 9, "8 - 1 = 7, lifted to the cutting floor of 9");
+  assert.equal(high.setDelta, 0, "the drop is held at the lower limit");
+  assert.equal(high.weeklySets, 8, "8 - 2 = 6, held at the lower limit of 8");
   for (const d of [low, good, high]) assertPlain(d.reason);
 });
 

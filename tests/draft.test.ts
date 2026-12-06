@@ -83,7 +83,7 @@ for (const days of [2, 3, 4, 5, 6, 7]) {
   test(`characterization: the builder's smart path and the auto draft create the same ${days}-day mesocycle`, () => {
     const p = priorities({ Chest: "top", Back: "high", Calves: "maintenance", Abs: "none" });
     const favorites = ["db-incline-bench"];
-    const today = builderCreate({ mode: "smart", priorities: p, trainingDays: days, days: builderSmartDays(p, days, favorites), mesoName: "Hypertrophy Block", duration: 5 });
+    const today = builderCreate({ mode: "smart", priorities: p, trainingDays: days, days: builderSmartDays(p, days, favorites), mesoName: "Hypertrophy plan", duration: 5 });
     const draft = draftFromPriorities(p, days, 5, { favoriteExerciseIds: favorites });
     assert.deepEqual(shape(draftToMesocycle(draft, LM, NOW)), shape(today));
 
@@ -128,7 +128,7 @@ test("characterization: the builder's custom path and the manual draft create th
     { name: "Day 2", muscles: ["Quads"], exercises: [{ exerciseId: top("Quads"), muscle: "Quads" }] },
     { name: "Day 3", muscles: ["Biceps"], exercises: [{ exerciseId: top("Biceps"), muscle: "Biceps" }] },
   ];
-  const today = builderCreate({ mode: "custom", priorities: priorities({}, "none"), trainingDays: 3, days: custom, mesoName: "Hypertrophy Block", duration: 5 });
+  const today = builderCreate({ mode: "custom", priorities: priorities({}, "none"), trainingDays: 3, days: custom, mesoName: "Hypertrophy plan", duration: 5 });
 
   let draft = emptyDraft(3);
   const [a, b, c] = draft.days;
@@ -387,7 +387,7 @@ test("validation messages", () => {
   let named = setName(addExercise(fresh, fresh.days[0].id, "bb-flat-bench"), "  ");
   named = renameDay(named, named.days[1].id, "");
   assert.deepEqual(messages(named), [
-    "Give your mesocycle a name.",
+    "Give your plan a name.",
     "Give day 2 a name.",
     "Add at least one exercise to Day 2.",
   ]);

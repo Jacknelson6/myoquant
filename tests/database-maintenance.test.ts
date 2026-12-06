@@ -75,7 +75,7 @@ test("agent_prune_history clears old inverses, deletes old audit, drops orphan e
   await db.query("update public.agent_previews set expires_at = now() - interval '1 hour' where id = $1", [orphan.id]);
 
   const result = await rpc<{ inversesCleared: number; auditDeleted: number; previewsDeleted: number }>(db, service, "agent_prune_history", []);
-  assert.deepEqual(result, { inversesCleared: 2, auditDeleted: 1, previewsDeleted: 1 });
+  assert.deepEqual(result, { inversesCleared: 2, auditDeleted: 1, previewsDeleted: 1, oauthStatesDeleted: 0 });
   const rows = (await db.query<{ id: string; inv: boolean; u: string }>("select id, change ? 'inverse' as inv, change->>'undoable' as u from public.agent_audit")).rows;
   assert.equal(rows.length, 2); assert.ok(!rows.some(r => r.id === ids[0]));
   assert.equal(rows.find(r => r.id === ids[1])!.inv, false); assert.equal(rows.find(r => r.id === ids[1])!.u, "false");
@@ -86,4 +86,38 @@ test("agent_prune_history clears old inverses, deletes old audit, drops orphan e
     assert.equal((await db.query<{ a: boolean }>("select has_function_privilege($1, 'public.agent_prune_history(int)', 'EXECUTE') as a", [role])).rows[0].a, false);
   }
   await assert.rejects(rpc(db, owner(), "agent_prune_history", []), /permission denied/);
+});
+
+test("agent_prune_history deletes only expired wearable OAuth states, for every user", async () => {
+  const add = (state: string, userId: string, expires: string) => db.query(
+    `insert into public.wearable_oauth_states(state,user_id,provider,code_verifier,expires_at) values ($1,$2,'oura','v',now() + $3::interval)`, [state, userId, expires]);
+  await add("expired-a", USER_A, "-1 minute"); await add("expired-b", USER_B, "-2 days"); await add("live-a", USER_A, "10 minutes");
+  const result = await rpc<{ oauthStatesDeleted: number }>(db, service, "agent_prune_history", []);
+  assert.equal(result.oauthStatesDeleted, 2);
+  assert.deepEqual((await db.query<{ state: string }>("select state from public.wearable_oauth_states order by 1")).rows.map(r => r.state), ["live-a"]);
+});
+
+test("agent_prune_history keeps recent audit rows and live or still-referenced previews", async () => {
+  const key = await createKey(db);
+  const applied = await applyPreview(db, key.hash, await previewOperation(db, key.hash, { action: "update_settings", settings: { name: "Kept" } }));
+  await db.query("update public.agent_audit set created_at = now() - interval '89 days' where id = $1", [applied.auditId]);
+  // Its preview has expired, but the audit row inside the window still points at it.
+  await db.query("update public.agent_previews set expires_at = now() - interval '1 day'");
+  const result = await rpc<{ auditDeleted: number; previewsDeleted: number }>(db, service, "agent_prune_history", []);
+  assert.equal(result.auditDeleted, 0); assert.equal(result.previewsDeleted, 0);
+  assert.equal((await db.query("select 1 from public.agent_audit where id = $1", [applied.auditId])).rows.length, 1);
+  await assert.rejects(rpc(db, service, "agent_prune_history", [7]), /invalid_retention/);
+});
+
+test("the history cleanup schedule warns when pg_cron is not available instead of doing nothing", async () => {
+  const MIGRATION = "20261216000000_review_fixes.sql";
+  const fresh = await openDatabase(MIGRATION);
+  try {
+    const { readFile } = await import("node:fs/promises");
+    const sql = await readFile(new URL(`../supabase/migrations/${MIGRATION}`, import.meta.url), "utf8");
+    const notices: { severity: string; message: string }[] = [];
+    await fresh.exec(sql, { onNotice: n => notices.push({ severity: n.severity ?? "", message: n.message ?? "" }) });
+    assert.ok(notices.some(n => n.severity === "WARNING" && /pg_cron/.test(n.message) && /agent_prune_history/.test(n.message)),
+      "PGlite has no pg_cron, so the migration says the prune is not scheduled");
+  } finally { await fresh.close(); }
 });

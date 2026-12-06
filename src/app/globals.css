@@ -10,18 +10,17 @@
   --color-surface: #1b1c1f;          /* cards, content areas */
   --color-card: #17181b;             /* premium card base */
   --color-card-top: #2a2c31;         /* card gradient highlight */
-  --color-elevated: #4a4b50;         /* b1 — elevated panels, focused inputs */
+  --color-elevated: #4a4b50;         /* b1: elevated panels, focused inputs */
   --color-surface-hover: #26272b;    /* hover state for surfaces */
 
   /* Text */
-  --color-foreground: #f4f6f8;       /* bc — primary text (near-white) */
-  --color-text-muted: #9a9aa3;       /* secondary text — ≥4.5:1 on bg + card (AA) */
+  --color-foreground: #f4f6f8;       /* bc: primary text (near-white) */
+  --color-text-muted: #9a9aa3;       /* secondary text: ≥4.5:1 on bg + card (AA) */
   --color-text-light: rgba(244, 246, 248, 0.55); /* tertiary text */
   --color-text-disabled: rgba(244, 246, 248, 0.2);
 
   /* Brand: monochrome (Rythm-style). The "accent" is white light, not a hue.
-     Filled accent controls use dark text (text-background).
-     Runtime vars so an unlocked accent theme (data-accent on <html>, see Accent themes below) can swap them. */
+     Filled accent controls use dark text (text-background). Values live in the Accent block below. */
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-muted: var(--accent-muted);
@@ -32,75 +31,57 @@
   --color-warning: #f59e0b;
   --color-danger: #ef4444;
   --color-info: #3b82f6;
-  --color-teal: #14B8A6;
+
+  /* Ember: the one reward accent (streak, XP, levels, badges, path progress, New tags). Heat, not a theme. */
+  --color-ember: #ff6a1f;           /* 6.9:1 on background */
+  --color-ember-deep: #c2410c;      /* deeper coal shade for gradients and pressed fills */
+  --color-ember-glow: rgba(255, 106, 31, 0.35); /* soft heat glow */
 
   /* Borders */
   --color-border: rgba(244, 246, 248, 0.1);       /* standard */
   --color-border-strong: rgba(244, 246, 248, 0.2); /* emphasized */
 
-  /* Fonts — Geist matches RP's clean sans-serif aesthetic */
+  /* Fonts: Geist matches RP's clean sans-serif aesthetic */
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 
-  /* ── Custom Font Scale (matched to RP Hyper) ──────────────────────────── */
-  --text-xxs: 0.66rem;   /* tiny labels */
-  --text-xs: 0.75rem;    /* 12px — small labels */
-  --text-sm: 0.8125rem;  /* 13px — body small */
-  --text-base: 0.9375rem;/* 15px — body */
-  --text-lg: 1.125rem;   /* 18px — large body */
-  --text-xl: 1.3125rem;  /* 21px — h4 */
-  --text-2xl: 1.4375rem; /* 23px — h3 */
-  --text-3xl: 1.625rem;  /* 26px — h2 */
-  --text-4xl: 2.125rem;  /* 34px — h1 */
+  /* ── Type scale: every font size in the app comes from here ───────────
+     Sizes Tailwind's default theme also names (xs to 4xl) keep its line
+     heights; the rest inherit theirs, like the one-off values they replaced. */
+  --text-3xs: 0.625rem;    /* 10px: calendar letters, tiny captions */
+  --text-2xs: 0.6875rem;   /* 11px: mono eyebrows, chips, status labels */
+  --text-xs: 0.75rem;      /* 12px: small labels */
+  --text-sm: 0.8125rem;    /* 13px: body small */
+  --text-base: 0.9375rem;  /* 15px: body, row labels */
+  --text-md: 1.0625rem;    /* 17px: row and card titles */
+  --text-lg: 1.125rem;     /* 18px: large body */
+  --text-xl: 1.3125rem;    /* 21px: h4 */
+  --text-2xl: 1.4375rem;   /* 23px: h3 */
+  --text-3xl: 1.625rem;    /* 26px: h2 */
+  --text-title: 1.75rem;   /* 28px: page titles */
+  --text-4xl: 2.125rem;    /* 34px: h1, timers */
+  --text-display: 2.75rem;     /* 44px: big numbers */
+  --text-display-lg: 3.25rem;  /* 52px: celebration numbers, price */
+  --text-display-xl: 3.75rem;  /* 60px: marketing h1 on desktop */
+  --text-hero: 5.5rem;         /* 88px: the streak count */
 }
 
-/* ── Accent themes (cosmetic unlocks, src/lib/progress/unlocks.ts) ─────── */
-/* Default is the monochrome accent. Each theme is a light tint so dark text on a
-   filled accent and accent text on charcoal both stay well above 4.5:1. */
+/* ── Accent ───────────────────────────────────────────────────────────── */
+/* One monochrome accent app-wide for UI chrome. Ember (--color-ember) is the single reward accent. */
 :root {
   --accent: #f2f3f5;
   --accent-hover: #ffffff;
   --accent-muted: rgba(255, 255, 255, 0.08);
   --accent-text: #eceef1;
 }
-:root[data-accent="teal"] {
-  --accent: #5eead4;
-  --accent-hover: #99f6e4;
-  --accent-muted: rgba(94, 234, 212, 0.12);
-  --accent-text: #99f6e4;
-}
-:root[data-accent="amber"] {
-  --accent: #fcd34d;
-  --accent-hover: #fde68a;
-  --accent-muted: rgba(252, 211, 77, 0.12);
-  --accent-text: #fde68a;
-}
-:root[data-accent="violet"] {
-  --accent: #c4b5fd;
-  --accent-hover: #ddd6fe;
-  --accent-muted: rgba(196, 181, 253, 0.12);
-  --accent-text: #ddd6fe;
-}
-:root[data-accent="rose"] {
-  --accent: #fda4af;
-  --accent-hover: #fecdd3;
-  --accent-muted: rgba(253, 164, 175, 0.12);
-  --accent-text: #fecdd3;
-}
 
 /* ── Root Variables ───────────────────────────────────────────────────── */
 :root {
-  --safe-area-inset-top: env(safe-area-inset-top);
-  --safe-area-inset-bottom: env(safe-area-inset-bottom);
-  --rounded-btn: 4px;
-  --rounded-badge: 4px;
-
-  /* Semantic z-index scale — never use arbitrary 999/9999 */
+  /* Semantic z-index scale: never use arbitrary 999/9999 */
   --z-sticky: 10;
   --z-nav: 40;
   --z-overlay: 60;
   --z-modal: 80;
-  --z-toast: 90;
   --z-banner: 95;
   --z-splash: 100;
 }
@@ -193,9 +174,6 @@ body::before {
   .safe-area-top {
     padding-top: env(safe-area-inset-top);
   }
-  .safe-area-bottom {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
 }
 
 /* ── Bottom Nav Spacing ───────────────────────────────────────────────── */
@@ -208,42 +186,13 @@ body::before {
   }
 }
 
-/* ── Mobile Footer (RP pattern) ───────────────────────────────────────── */
-@media (max-width: 867px) {
-  .mobile-footer {
-    padding-bottom: calc(var(--safe-area-inset-bottom) + 6px);
-    padding-top: 4px;
-  }
-  .padded-mobile-footer {
-    padding-bottom: max(16px, calc(var(--safe-area-inset-bottom) + 16px));
-  }
-}
-.safe-footer {
-  padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom));
-}
-
-/* ── RP-Style Utilities ───────────────────────────────────────────────── */
-.rp-border {
-  border-color: rgba(244, 246, 248, 0.1);
-}
-.rp-divide > :not([hidden]) ~ :not([hidden]) {
-  border-color: rgba(244, 246, 248, 0.1);
-}
-
-/* Glass card — RP surface style */
-.glass-card {
-  background: rgba(255, 255, 255, 0.055);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-}
-
 /* ── Premium surfaces (Rythm-inspired: slate gradient, soft radius) ──── */
 .card {
   --glass-filter: blur(22px) saturate(150%);
   position: relative;
   background:
-    linear-gradient(155deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(255, 255, 255, 0.06) 100%),
+    /* Fixed-length sheen so short and tall cards read as the same glass. */
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0px, rgba(255, 255, 255, 0.05) 72px, rgba(255, 255, 255, 0.05) 100%),
     rgba(20, 21, 24, 0.42);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
@@ -253,6 +202,49 @@ body::before {
     inset 0 1px 0 rgba(255, 255, 255, 0.2),
     inset 0 -1px 0 rgba(255, 255, 255, 0.04),
     0 12px 32px rgba(0, 0, 0, 0.32);
+}
+/* Loading placeholders: card glass plus a slow sheen. */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.06) 50%, transparent 80%);
+  animation: skeleton-sheen 1.6s ease-in-out infinite;
+}
+@keyframes skeleton-sheen {
+  to { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after { animation: none; display: none; }
+}
+/* A row of a long list (the exercise library, an exercise's history): the browser skips layout and paint for rows
+   off screen and keeps their estimated height, so a list of hundreds costs only what is visible. */
+.list-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+/* A loading page keeps its shape from the first frame but shows only if loading takes a moment, so a fast load
+   never flashes a skeleton. Opacity only: the space stays reserved. The delay holds under reduced motion. */
+.skeleton-delayed {
+  animation: skeleton-appear 0.2s ease-out 0.18s both;
+}
+@keyframes skeleton-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+/* The bottom nav's sliding lens: a brighter pane of glass over the bar. */
+.nav-lens {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px rgba(0, 0, 0, 0.28);
 }
 .card-flat {
   --glass-filter: blur(14px) saturate(140%);
@@ -265,18 +257,70 @@ body::before {
 }
 /* Overlays (sheets, rest timer, dialogs): heavier frost and a darker tint so
    whatever scrolls underneath never competes with the text. */
-.glass-sheet {
-  --glass-filter: blur(36px) saturate(170%);
+/* In the components layer so per-use utilities win: a sheet's bottom corners are square on phones
+   (rounded-b-none) and it never shows a bottom edge. */
+@layer components {
+  .glass-sheet {
+    --glass-filter: blur(36px) saturate(170%);
+    background:
+      linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03) 55%),
+      rgba(18, 19, 22, 0.8);
+    -webkit-backdrop-filter: var(--glass-filter);
+    backdrop-filter: var(--glass-filter);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 24px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 -10px 50px rgba(0, 0, 0, 0.5);
+  }
+}
+/* Ember button: the one primary action on a screen. Dark glass lit from inside with ember, white label. Never white. */
+.btn-ember {
+  --glass-filter: blur(24px) saturate(160%);
+  color: var(--color-foreground);
   background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03) 55%),
-    rgba(18, 19, 22, 0.8);
+    linear-gradient(180deg, rgba(255, 106, 31, 0.3), rgba(255, 106, 31, 0.1)),
+    rgba(20, 21, 24, 0.55);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 24px;
+  border: 1px solid rgba(255, 106, 31, 0.5);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 -10px 50px rgba(0, 0, 0, 0.5);
+    inset 0 1px 0 rgba(255, 190, 150, 0.28),
+    inset 0 0 18px rgba(255, 106, 31, 0.12),
+    0 8px 24px rgba(255, 106, 31, 0.14);
+}
+.btn-ember:active { box-shadow: inset 0 1px 0 rgba(255, 190, 150, 0.28), inset 0 0 26px var(--color-ember-glow), 0 4px 14px rgba(255, 106, 31, 0.14); }
+.btn-ember:focus-visible { outline: 1px solid rgba(255, 200, 170, 0.8); outline-offset: 3px; }
+@media (pointer: fine) { .btn-ember:hover { background-color: rgba(30, 31, 35, 0.6); border-color: rgba(255, 106, 31, 0.7); } }
+/* Glass button: the reward CTA. Frosted surface, hairline border, white label;
+   pressing warms it with a soft ember glow from inside. */
+.btn-glass {
+  --glass-filter: blur(24px) saturate(160%);
+  color: var(--color-foreground);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.05)),
+    rgba(255, 255, 255, 0.04);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 10px 30px rgba(0, 0, 0, 0.35);
+  transition: transform 150ms ease-out, box-shadow 200ms ease-out, background-color 200ms ease-out;
+}
+.btn-glass:active {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 22px var(--color-ember-glow),
+    0 6px 20px rgba(0, 0, 0, 0.35);
+}
+/* Keyboard focus: a quiet hairline ring. */
+.btn-glass:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.5);
+  outline-offset: 3px;
+}
+@media (pointer: fine) {
+  .btn-glass:hover { background-color: rgba(255, 255, 255, 0.08); }
 }
 /* Liquid glass for floating chrome: nav, rest bar, pills, sheets */
 .glass {
@@ -309,16 +353,16 @@ body::before {
 /* Micro status label: ● OPTIMAL. In a layer so utilities (e.g. normal-case) can override it. */
 @layer components {
   .status-label {
-    font-size: 0.6875rem;
+    font-size: var(--text-2xs);
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
 }
 
-/* RP input: sharp corners, deepest bg */
+/* RP input: the control corner, deepest bg */
 .rp-input {
-  border-radius: var(--rounded-btn);
+  border-radius: 16px;
   background: var(--color-background);
   border: 1px solid rgba(244, 246, 248, 0.1);
 }
@@ -326,34 +370,6 @@ body::before {
   background: var(--color-surface);
   border-color: rgba(244, 246, 248, 0.3);
   box-shadow: none;
-}
-
-/* RP button: sharp corners, no uppercase */
-.rp-btn {
-  border-radius: var(--rounded-btn);
-  text-transform: none;
-  font-weight: 600;
-  font-size: var(--text-sm);
-}
-
-/* RP text helpers */
-.text-light {
-  color: rgba(244, 246, 248, 0.55);
-}
-.text-disabled {
-  color: rgba(244, 246, 248, 0.2);
-}
-
-/* ── Desktop Layout (RP pattern: centered card on dark bg) ────────────── */
-.desktop-background {
-  background-color: #161616;
-  min-height: fit-content;
-}
-.desktop-content {
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: 16px;
-  color: var(--color-foreground);
-  width: 640px;
 }
 
 /* ── Scrollbar ────────────────────────────────────────────────────────── */
@@ -372,13 +388,6 @@ body::before {
   display: none;
 }
 .no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
-.scrollbar-hide {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
@@ -402,34 +411,7 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* ── Dialog Typography (RP pattern) ───────────────────────────────────── */
-.dialog-heading {
-  font-size: var(--text-xl);
-  font-weight: 500;
-  line-height: 1.5rem;
-  text-transform: uppercase;
-  color: var(--color-foreground);
-}
-.dialog-subheading {
-  font-size: var(--text-base);
-  font-weight: 600;
-  line-height: 2rem;
-  color: var(--color-foreground);
-}
-
-/* ── View Transitions (RP slide patterns) ─────────────────────────────── */
-@keyframes slide-in-new {
-  0% { transform: translate(100%); }
-  100% { transform: translate(0); }
-}
-@keyframes slide-out-old {
-  0% { transform: translate(0); }
-  100% { transform: translate(-25%); }
-}
-@keyframes slide-in-old {
-  0% { transform: translate(-25%); }
-  100% { transform: translate(0); }
-}
+/* ── Shake (a rejected input) ─────────────────────────────────────────── */
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
   20% { transform: translateX(-6px); }
@@ -438,55 +420,37 @@ input[type="number"] {
   80% { transform: translateX(4px); }
 }
 
-@keyframes slide-out-new {
-  0% { transform: translate(0); }
-  100% { transform: translate(100%); }
-}
-::view-transition-new(nav-in-slide) {
-  animation: slide-in-new 0.3s ease both;
-}
-::view-transition-old(nav-in-slide) {
-  animation: slide-out-old 0.3s ease both;
-}
-::view-transition-new(nav-out-slide) {
-  animation: slide-in-old 0.3s ease both;
-}
-::view-transition-old(nav-out-slide) {
-  animation: slide-out-new 0.3s ease both;
-  z-index: var(--z-splash);
-}
-
-/* ── Keyboard focus ring (focus-visible only — never shows on mouse click) ── */
+/* ── Keyboard focus ring (focus-visible only: never shows on mouse click) ── */
+/* The outline follows each element's own corner, so focus never squares off a 16px button. */
 :focus-visible {
   outline: 2px solid var(--color-accent-hover);
   outline-offset: 2px;
-  border-radius: 4px;
 }
 
-/* ── Reward "New" tag: a bright pill with a light sweep ───────────────────── */
+/* ── Reward "New" tag: an accent pill with a slow, faint light sweep ─────── */
 .new-tag {
   position: relative;
   overflow: hidden;
   border-radius: 9999px;
   padding: 2px 7px;
-  font-size: 10px;
+  font-size: var(--text-3xs);
   font-weight: 600;
   line-height: 1.4;
-  color: #0e0f11;
-  background: linear-gradient(135deg, #5eead4, #14b8a6 55%, #fde047);
-  box-shadow: 0 0 10px rgba(20, 184, 166, 0.55);
+  color: var(--color-background);
+  background: linear-gradient(135deg, var(--color-ember), var(--color-ember-deep));
+  box-shadow: 0 0 8px var(--color-ember-glow);
 }
 .new-tag::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.85) 50%, transparent 70%);
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.5) 50%, transparent 70%);
   transform: translateX(-120%);
-  animation: new-tag-shimmer 2.4s ease-in-out infinite;
+  animation: new-tag-shimmer 4.8s ease-in-out infinite;
 }
 @keyframes new-tag-shimmer {
-  0%, 35% { transform: translateX(-120%); }
-  70%, 100% { transform: translateX(120%); }
+  0%, 60% { transform: translateX(-120%); }
+  85%, 100% { transform: translateX(120%); }
 }
 
 /* ── Reduced motion ───────────────────────────────────────────────────────── */

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  badgeArtSrc, LEVEL_BANDS, levelBand, levelBarFill, levelFraction, levelShieldSrc, streakFlameSrc, STREAK_ART, tierKey, TIER_KEYS,
+  BAND_GLOW, badgeArtSrc, bandGlow, LEVEL_BANDS, levelBand, levelBarFill, levelFraction, levelShieldSrc, REWARD_ACCENT,
+  TIER_GLOW, tierGlow, tierKey, TIER_KEYS, tint,
 } from "../src/lib/progress/art.ts";
 import { BADGE_TIERS, BADGES } from "../src/lib/progress/badges.ts";
 import { levelSize } from "../src/lib/progress/engine.ts";
@@ -43,7 +44,7 @@ test("the level bar fraction stays between 0 and 1", () => {
 
 test("the claim bar fills forward inside a level and restarts empty after a level up", () => {
   const size = levelSize(1);
-  assert.deepEqual(levelBarFill(0, size / 2), { level: 1, from: 0, to: 0.5 });
+  assert.deepEqual(levelBarFill(0, size / 2), { level: 1, from: 0, to: 0.5, fromXp: 0, toXp: size / 2, size });
   const within = levelBarFill(size / 4, size / 4);
   assert.equal(within.level, 1);
   assert.equal(within.from, 0.25);
@@ -52,10 +53,27 @@ test("the claim bar fills forward inside a level and restarts empty after a leve
   assert.equal(crossed.level, 2);
   assert.equal(crossed.from, 0);
   assert.ok(crossed.to > 0 && crossed.to < 1);
-  assert.deepEqual(levelBarFill(100, -50), { level: 1, from: 100 / size, to: 100 / size });
+  assert.equal(crossed.fromXp, 0);
+  assert.equal(crossed.toXp, 10);
+  assert.equal(crossed.size, levelSize(2));
+  assert.deepEqual(levelBarFill(100, -50), { level: 1, from: 100 / size, to: 100 / size, fromXp: 100, toXp: 100, size });
 });
 
-test("the streak flame is lit only while a streak is running", () => {
-  assert.equal(streakFlameSrc(0), STREAK_ART.out);
-  assert.equal(streakFlameSrc(3), STREAK_ART.lit);
+test("rewards use one accent, the ember token, and escalate only through glow strength", () => {
+  assert.equal(REWARD_ACCENT, "var(--color-ember)");
+  const tiers = TIER_KEYS.map(k => TIER_GLOW[k]);
+  assert.deepEqual(tiers, [...tiers].sort((a, b) => a - b));
+  assert.equal(new Set(tiers).size, tiers.length);
+  const bands = LEVEL_BANDS.map(b => BAND_GLOW[b.key]);
+  assert.deepEqual(bands, [...bands].sort((a, b) => a - b));
+  assert.equal(new Set(bands).size, bands.length);
+  assert.equal(tierGlow(0), TIER_GLOW.bronze);
+  assert.equal(tierGlow(9), TIER_GLOW.gem);
+  assert.equal(bandGlow(22), BAND_GLOW.diamond);
+});
+
+test("a tint mixes a token toward transparent within 0 to 100 percent", () => {
+  assert.equal(tint("var(--color-ember)", 30), "color-mix(in oklab, var(--color-ember) 30%, transparent)");
+  assert.equal(tint("var(--color-ember)", 140), "color-mix(in oklab, var(--color-ember) 100%, transparent)");
+  assert.equal(tint("var(--color-ember)", -5), "color-mix(in oklab, var(--color-ember) 0%, transparent)");
 });

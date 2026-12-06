@@ -5,8 +5,9 @@ import { useAppStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/toast";
 import { getExerciseById } from "@/lib/exercises";
+import { useEffectiveLandmarks } from "@/components/use-landmarks";
 import { buildReviewInput } from "@/lib/review/input";
-import { afterLoad, planApply, reviewableWeek, showReviewCard, splitSummary, visibleProposals, volumeRows, weeklyVerdict } from "@/lib/review/card-logic";
+import { afterLoad, decideOnCard, reviewableWeek, showReviewCard, splitSummary, visibleProposals, volumeRows, weeklyVerdict } from "@/lib/review/card-logic";
 import { loadReview, requestReview, saveDecisions, type Decision, type StoredReview } from "@/lib/review/client";
 
 /**
@@ -16,8 +17,13 @@ import { loadReview, requestReview, saveDecisions, type Decision, type StoredRev
 export function useWeeklyReview() {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const meso = useAppStore((s) => s.getActiveMesocycle)();
-  const store = useAppStore();
+  // Narrow selectors: Home re-renders only when the data the review reads changes.
+  const meso = useAppStore((s) => s.mesocycles.find((m) => m.active));
+  const mesocycles = useAppStore((s) => s.mesocycles);
+  const profile = useAppStore((s) => s.profile);
+  const customExercises = useAppStore((s) => s.customExercises);
+  const workoutInProgress = useAppStore((s) => !!s.activeWorkout);
+  const landmarks = useEffectiveLandmarks();
   const week = meso ? reviewableWeek(meso) : null;
   const [review, setReview] = useState<StoredReview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,12 +35,12 @@ export function useWeeklyReview() {
   const asked = useRef<string | null>(null);
   const visible = showReviewCard({ signedIn: !!user, hasMeso: !!meso, week });
   const key = visible && meso && week ? `${meso.id}:${week}` : null;
-  const lookup = (id: string) => getExerciseById(id) ?? store.customExercises.find((e) => e.id === id);
+  const lookup = (id: string) => getExerciseById(id) ?? customExercises.find((e) => e.id === id);
 
   async function generate() {
     if (!meso || !week) return;
     setBusy(true); setError(null);
-    const result = await requestReview(buildReviewInput(meso, week, lookup, store.profile?.volumeLandmarks ?? null, store.profile));
+    const result = await requestReview(buildReviewInput(meso, week, lookup, landmarks, profile, mesocycles));
     if ("review" in result) setReview(result.review); else setError(result.error);
     setBusy(false);
   }
@@ -58,9 +64,9 @@ export function useWeeklyReview() {
   }, [key]);
 
   const volume = useMemo(
-    () => (meso && week ? volumeRows(buildReviewInput(meso, week, lookup, store.profile?.volumeLandmarks ?? null, store.profile).muscles) : []),
+    () => (meso && week ? volumeRows(buildReviewInput(meso, week, lookup, landmarks, profile, mesocycles).muscles) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [meso, week, store.customExercises, store.profile]
+    [meso, week, customExercises, profile, landmarks]
   );
   const proposals = review && meso && week ? visibleProposals(meso, week, review.proposals, review.decisions) : [];
   const verdict = review ? weeklyVerdict(volume, proposals, review.decisions) : null;
@@ -69,18 +75,21 @@ export function useWeeklyReview() {
 
   async function decide(i: number, d: Decision) {
     if (!review || !meso || !week || deciding !== null) return;
-    if (d === "applied") {
-      if (store.activeWorkout) return; // never change the plan under a workout in progress
-      try { store.updateMesocycle(meso.id, planApply(store, meso, week, review.proposals[i])); }
-      catch (e) {
-        const reason = (e as Error).message;
-        setItemErrors((x) => ({ ...x, [i]: reason }));
-        showToast(`Couldn't apply that change. ${reason}`, "error");
-        return;
-      }
+    const store = useAppStore.getState();
+    if (d === "applied" && store.activeWorkout) return; // never change the plan under a workout in progress
+    // The connector's decide_review_suggestion on this device's state (ADR 0002): same rules, same plan change.
+    let decisions: Record<string, Decision>;
+    try {
+      const decided = decideOnCard(store, { ...review, mesocycleId: meso.id, week }, i, d === "applied" ? "apply" : "dismiss");
+      if (decided.fields) store.updateMesocycle(meso.id, decided.fields);
+      decisions = decided.decisions;
+    } catch (e) {
+      const reason = (e as Error).message;
+      setItemErrors((x) => ({ ...x, [i]: reason }));
+      showToast(`Couldn't ${d === "applied" ? "apply that change" : "dismiss that suggestion"}. ${reason}`, "error");
+      return;
     }
     setDeciding(i);
-    const decisions = { ...review.decisions, [i]: d };
     setReview({ ...review, decisions });
     setItemErrors((x) => Object.fromEntries(Object.entries(x).filter(([k]) => Number(k) !== i)));
     try {
@@ -97,7 +106,7 @@ export function useWeeklyReview() {
     visible: visible && !!meso && week !== null,
     week, review, busy, error, loadFailed, itemErrors, deciding,
     proposals, volume, verdict, text, pending,
-    workoutInProgress: !!store.activeWorkout,
+    workoutInProgress,
     decide, retry: loadFailed ? load : generate,
   };
 }

@@ -164,7 +164,7 @@ test("shrinking below a trained week is refused with a readable error", () => {
   const meso = running();
   assert.throws(() => resizeMesocycle(meso, 1), /at least 2 weeks/);
   const trained = { ...meso, completedWorkouts: [...(meso.completedWorkouts ?? []), { workoutId: "workout-a", week: 4, completedAt: 4, exercises: [] }] };
-  assert.throws(() => resizeMesocycle(trained, 3), /You've already trained week 4, so the block can't be shorter than that\./);
+  assert.throws(() => resizeMesocycle(trained, 3), /You've already trained week 4, so the plan can't be shorter than that\./);
   assert.equal(resizeMesocycle(trained, 4).durationWeeks, 4, "the trained week itself may become the deload");
 });
 

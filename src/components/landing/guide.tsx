@@ -5,7 +5,7 @@ import { DeviceFrame, Reveal, SCREENS, SectionHeading, type Screen } from './pri
 
 const STEPS: { title: string; body: string; shot: Screen; anchor?: 'top' | 'bottom' }[] = [
   {
-    title: 'Build your mesocycle',
+    title: 'Build your plan',
     body: 'Sort muscles into Emphasize, Grow, Train or Maintain and pick your training days. Myoquant builds the whole block, or you can build it by hand.',
     shot: SCREENS.builder,
   },
@@ -30,7 +30,7 @@ const STEPS: { title: string; body: string; shot: Screen; anchor?: 'top' | 'bott
 export function Guide() {
   return (
     <section id="how" className="scroll-mt-24 px-2 py-[clamp(4rem,10vh,7rem)] sm:px-3">
-      <div className="mx-auto max-w-[1400px] rounded-[28px] bg-white/[0.03] px-4 py-[clamp(4rem,10vh,6.5rem)] sm:px-8">
+      <div className="mx-auto max-w-[1400px] rounded-[24px] bg-white/[0.03] px-4 py-[clamp(4rem,10vh,6.5rem)] sm:px-8">
         <Reveal>
           <SectionHeading title="How to" soft="use it.">
             Four steps from signing up to a plan that adjusts itself.
@@ -44,29 +44,29 @@ export function Guide() {
                   <DeviceFrame shot={s.shot} anchor={s.anchor} crop />
                 </div>
                 <div className="mt-6 flex items-baseline gap-3">
-                  <span className="num-display text-[44px] text-foreground/40" aria-hidden="true">{i + 1}</span>
-                  <h3 className="text-[19px] font-medium tracking-tight">
+                  <span className="num-display text-display text-foreground/40" aria-hidden="true">{i + 1}</span>
+                  <h3 className="text-lg font-medium tracking-tight">
                     <span className="sr-only">Step {i + 1}: </span>
                     {s.title}
                   </h3>
                 </div>
-                <p className="mt-2 text-[15px] leading-relaxed text-text-muted">{s.body}</p>
+                <p className="mt-2 hidden text-base md:block leading-relaxed text-text-muted">{s.body}</p>
               </Reveal>
             </li>
           ))}
         </ol>
 
         <Reveal delay={0.1}>
-          <div className="glass mx-auto mt-16 flex max-w-3xl flex-col gap-5 rounded-3xl p-6 sm:flex-row sm:items-center sm:gap-8 sm:p-7">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/[0.08]">
+          <div className="glass mx-auto mt-16 flex max-w-3xl flex-col gap-5 rounded-[24px] p-6 sm:flex-row sm:items-center sm:gap-8 sm:p-7">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[16px] bg-white/[0.08]">
               <Smartphone size={22} strokeWidth={1.5} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h3 className="text-[18px] font-medium tracking-tight">Install it like an app</h3>
-              <p className="mt-1.5 text-[15px] leading-relaxed text-text-muted">
+              <h3 className="text-lg font-medium tracking-tight">Install it like an app</h3>
+              <p className="mt-1.5 hidden text-base leading-relaxed text-text-muted md:block">
                 <strong className="font-medium text-foreground/90">iPhone:</strong> tap Share, then Add to Home Screen.
               </p>
-              <p className="text-[15px] leading-relaxed text-text-muted">
+              <p className="hidden text-base leading-relaxed text-text-muted md:block">
                 <strong className="font-medium text-foreground/90">Android:</strong> tap Install app in your browser menu.
               </p>
             </div>

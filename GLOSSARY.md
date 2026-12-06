@@ -6,7 +6,8 @@ Myoquant plans and coaches hypertrophy training in blocks, following Renaissance
 
 **Mesocycle**:
 A training block of several accumulation weeks followed by a **Deload** week, with a fixed set of **Workouts** repeated each week.
-_Avoid_: Block, routine, program, plan
+Lifters read it as **plan** (the user-facing name, "Plan complete", "End plan"); code and the connector's older names may say mesocycle.
+_Avoid_: Block, routine, program, and "mesocycle" in anything a lifter reads
 
 **Workout**:
 One planned training day inside a **Mesocycle**, listing its **Exercises** and their sets. It repeats every week.
@@ -25,7 +26,7 @@ The span of reps an **Exercise** is trained in for a whole **Mesocycle**, drawn 
 _Avoid_: Rep target (for the range itself)
 
 **Volume landmarks**:
-A muscle's weekly set thresholds: Keep (enough to maintain), Grow (the least that still builds muscle), Sweet spot (where most people grow best) and Limit (the most the lifter can recover from).
+A muscle's weekly set thresholds: Keep (enough to maintain), Grow (the least that still builds muscle), Sweet spot (where most people grow best) and Limit (the most the lifter can recover from). They start from training experience; the Limit then adapts to how each muscle actually recovers, the eating phase shifts the Sweet spot and Limit, and numbers the lifter sets by hand in Advanced win.
 _Avoid_: MV, MEV, MAV, MRV in anything a lifter reads
 
 ## Coaching
@@ -81,11 +82,11 @@ The easy final week of a **Mesocycle**, or one brought forward by a **Proposal**
 ## Progress
 
 **Streak**:
-The number of calendar weeks (Monday to Sunday) in a row in which the lifter finished every **Session** planned for that week. Rest days never break it, a finished **Deload** week counts, and the week in progress never breaks it.
-_Avoid_: Daily streak, chain
+The number of calendar days in a row the lifter kept training on plan, shown as "12 day streak". A day keeps it if the lifter trained or the plan needed no **Session** that day (a rest day). Plans set Sessions per week, so a day becomes a missed planned day only once the days left in the week (Monday to Sunday) are too few for the Sessions still to do; missing one breaks the streak unless a **Pass** covers it. Today never breaks it.
+_Avoid_: Chain, weekly streak
 
 **Pass**:
-A missed week forgiven automatically so the **Streak** survives. One is earned for every 4 perfect weeks, and a lifter holds at most 2. It is never bought.
+A missed planned training day forgiven automatically so the **Streak** survives. One is earned for every 7 streak days, and a lifter holds at most 2. It is never bought.
 _Avoid_: Streak freeze, shield, repair
 
 **XP**:
@@ -100,18 +101,18 @@ _Avoid_: Rank, tier (for levels)
 A collectible award for a milestone, such as a first personal best or a finished **Mesocycle**, some with tiers.
 _Avoid_: Achievement (in code names), trophy
 
-**Unlock**:
-A cosmetic reward a **Level** opens, such as an accent theme, an app icon or a **Trainer** outfit. Never a training feature.
-_Avoid_: Reward (alone), perk
-
 **Trainer**:
-Myoquant's original character, who delivers **Lessons** and **Coach lines** in a short bubble.
+Myo, Myoquant's original ember sprite character, who delivers **Lessons**, **Coach lines** and **Insights** perched on a card, never in a speech bubble.
 _Avoid_: Mascot, avatar, assistant
+
+**Insight**:
+One data-driven line from the **Trainer** on Home or Progress, such as a new personal best or a muscle at its **Limit**. At most one per screen, shown once, hidden when nothing is worth saying.
+_Avoid_: Tip, alert, notification
 
 **Lesson**:
 One training concept the **Trainer** teaches once, in one or two lines, when the lifter first meets it.
 _Avoid_: Tip, tutorial, explainer
 
-**Guidebook**:
-The longer, always available write-up of every **Lesson**.
-_Avoid_: Help, FAQ, glossary (in the UI)
+**Learn path**:
+The units of short lessons under Progress (/progress/learn), each a few screens that explain one idea or check it, unlocked in order. A **Lesson** Ember has already shown marks its path lesson as recommended and opens it early; the shown ones are listed as Past tips. Each finished path lesson earns a little **XP** once.
+_Avoid_: Guidebook, course, tutorial, help, FAQ (in the UI)

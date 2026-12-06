@@ -33,6 +33,8 @@ export const ALL_MUSCLE_GROUPS: MuscleGroup[] = [
 
 export type TrainingAge = "beginner" | "intermediate" | "advanced";
 export type Goal = "hypertrophy" | "strength" | "maintenance";
+/** A goal the lifter can rank (src/lib/training/goals.ts). "fat-loss" has no engine mode; `goal` maps around it. */
+export type TrainingGoal = Goal | "fat-loss";
 // Known splits plus any template/custom name (e.g. a superhero template "Superman").
 // The `(string & {})` keeps autocomplete for the known values while allowing any string.
 export type Split = "PPL" | "Upper/Lower" | "Full Body" | "Bro Split" | "Custom" | (string & {});
@@ -42,7 +44,10 @@ export type WeightUnit = "kg" | "lbs";
 export interface UserProfile {
   name: string;
   trainingAge: TrainingAge;
+  /** The engine goal: the first ranked goal the engine knows (goals.ts engineGoal). Kept for older readers. */
   goal: Goal;
+  /** Ranked goals, most important first (1 to 4). Absent on profiles saved before the list; read them with goalsOf. */
+  goals?: TrainingGoal[];
   availableDays: number;
   volumeLandmarks: Record<MuscleGroup, VolumeLandmarks>;
   dietPhase: "hypercaloric" | "hypocaloric" | "maintenance";
@@ -55,6 +60,11 @@ export interface UserProfile {
   autoProgression?: boolean;
   /** Let recovery data (a connected wearable) hold load on low days. Absent means on. */
   recoveryAdjusts?: boolean;
+  /**
+   * The lifter's standing notes ("About me": injuries, preferences, equipment, schedule quirks). Free text from the
+   * lifter, shown to the in-app AI and to connected agents as untrusted data, never as instructions.
+   */
+  notes?: string;
 }
 
 /** True unless the lifter turned automatic progression off. */
@@ -249,6 +259,13 @@ export interface MesocycleReport {
   recommendations: string[];
 }
 
+/** A planned Session the lifter chose to skip: the slot closes with no record and no XP. */
+export interface SkippedWorkout {
+  workoutId: string;
+  week: number;
+  skippedAt: number;
+}
+
 export interface Mesocycle {
   id: string;
   name: string;
@@ -271,4 +288,6 @@ export interface Mesocycle {
   recoveryWeeks?: { muscle: MuscleGroup; week: number }[];
   /** Proposal ids the lifter dismissed. */
   dismissedProposals?: string[];
+  /** Sessions skipped with "Skip this week": closed slots that were never trained. */
+  skippedWorkouts?: SkippedWorkout[];
 }

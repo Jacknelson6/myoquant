@@ -17,10 +17,10 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://myoquant.com"),
   title: "Myoquant",
   description:
-    "Myoquant: your personal hypertrophy coach. Intelligent training with mesocycle planning, workouts, and progress tracking",
+    "Myoquant: your personal hypertrophy coach. Intelligent training with plan building, workouts, and progress tracking",
   openGraph: {
     title: "Myoquant: your personal hypertrophy coach",
-    description: "Science-based mesocycle planning with automatic volume progression, exercise selection, and real-time autoregulation.",
+    description: "Science-based training plans with automatic volume progression, exercise selection, and real-time autoregulation.",
     siteName: "Myoquant",
     type: "website",
     images: [{ url: "/og.png?v=3", width: 1200, height: 630, alt: "Myoquant, the open-source hypertrophy coach, shown on three iPhones" }],
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Myoquant: your personal hypertrophy coach",
-    description: "Science-based mesocycle planning with automatic volume progression and autoregulation.",
+    description: "Science-based training plans with automatic volume progression and autoregulation.",
     images: ["/og.png?v=3"],
   },
   manifest: "/manifest.json",

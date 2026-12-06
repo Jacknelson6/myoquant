@@ -19,12 +19,12 @@ export function MakeItYours() {
           <h2 className="text-[clamp(2.1rem,4.4vw,3.4rem)] font-light leading-[1.05] tracking-[-0.035em] [text-wrap:balance]">
             Make it <span className="text-foreground/50">yours.</span>
           </h2>
-          <p className="mt-5 max-w-[44ch] text-[16px] leading-relaxed text-text-muted">
+          <p className="mt-5 hidden max-w-[44ch] md:block text-md leading-relaxed text-text-muted">
             Myoquant is open source. Fork it, change it, run it on your own server.
           </p>
           <ul className="mt-7 space-y-3.5">
             {['Change the UI', 'Adjust the training rules', 'Self-host it'].map((b) => (
-              <li key={b} className="flex gap-3 text-[15px]">
+              <li key={b} className="flex gap-3 text-base">
                 <Check size={18} className="mt-0.5 shrink-0 text-foreground/80" aria-hidden="true" />
                 {b}
               </li>
@@ -33,17 +33,17 @@ export function MakeItYours() {
           <div className="mt-9 flex flex-wrap items-center gap-3">
             <PillLink href={REPO_URL} external>Fork on GitHub</PillLink>
             <PillLink href={REPO_URL} external tone="glass">Browse source</PillLink>
-            <span className="px-2 text-[13px] text-text-muted">MIT licensed</span>
+            <span className="px-2 text-sm text-text-muted">MIT licensed</span>
           </div>
         </Reveal>
         <Reveal delay={0.12}>
-          <div className="glass overflow-hidden rounded-3xl">
+          <div className="glass overflow-hidden rounded-[24px]">
             <div className="flex items-center gap-1.5 border-b border-white/10 px-5 py-3.5" aria-hidden="true">
               <span className="h-2.5 w-2.5 rounded-full bg-white/25" />
               <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
               <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
             </div>
-            <pre className="overflow-x-auto p-5 font-mono text-[13px] leading-[1.9] sm:p-6 sm:text-[14px]" tabIndex={0} aria-label="Setup commands">
+            <pre className="overflow-x-auto p-5 font-mono text-sm leading-[1.9] sm:p-6" tabIndex={0} aria-label="Setup commands">
               <code>
                 {LINES.map((l) => (
                   <span key={l.cmd} className="block whitespace-pre">

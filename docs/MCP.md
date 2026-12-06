@@ -26,7 +26,7 @@ To revoke access, open **Settings > Connected apps** and press **Revoke** next t
 
 The public URL is proxied to the Supabase Edge Function by Cloudflare Pages Functions (`functions/`, using `cloudflare/mcp-proxy.ts`; `netlify.toml` has the same rules for Netlify). Both `/mcp` and `/mcp/` forward requests without a browser redirect. Discovery metadata is served at `https://myoquant.com/.well-known/oauth-protected-resource`; an unauthenticated request receives HTTP 401 with a `WWW-Authenticate` challenge pointing to it. Myoquant deliberately does not serve `/.well-known/oauth-authorization-server` on its own domain: the authorization server is Supabase Auth, whose issuer is `https://<ref>.supabase.co/auth/v1`, and a copy proxied onto myoquant.com would advertise an issuer that does not match the URL it came from, which strict clients reject. Clients find the authorization server through the protected resource metadata instead.
 
-Supported transport: **Streamable HTTP**, stateless JSON responses. Every request verifies the access token against the Supabase JWKS, requires a `client_id` claim (a normal app session token is rejected), and revalidates the grant, expiry, revocation and rate allowance. API keys and the local bridge script no longer exist; old key rows are revoked.
+Supported transport: **Streamable HTTP**, stateless JSON responses. Every request verifies the access token against the Supabase JWKS, requires a `client_id` claim (a normal app session token is rejected), and revalidates the grant, expiry, revocation and rate allowance in one database round trip (`agent_authorize`). The signing keys are cached per edge isolate. Each tool reads only the data it needs (`agent_read`: profile and preferences, all or one plan, one page of history by plan and date range); history and exports are paged in the database. Analytics and progress are cached on the lifter's state key (revision, epoch and the in-progress workout), so a change made in the app shows on the next call. API keys and the local bridge script no longer exist; old key rows are revoked.
 
 ## Tool coverage
 
@@ -36,9 +36,15 @@ Supported transport: **Streamable HTTP**, stateless JSON responses. Every reques
 | `list_mesocycles`, `get_mesocycle` | Blocks, completion, effective targets for a week, the engine's per-set targets and reasons, the week's sets per muscle against the plan, recovery weeks and proposals | `data:read` |
 | `list_routines`, `get_routine` | Deprecated aliases of `list_mesocycles` and `get_mesocycle` (same input and output) | `data:read` |
 | `get_workout_history`, `get_analytics` | Logged sets, performance, estimated 1RM, weighted muscle volume, feedback, and the RP engine's state for the active block (`engine`) | `data:read` |
-| `get_progress` | Streak (current, longest, week dots, passes) and XP (total, level, progress to next, XP by source), computed by the same progress engine as the app. Read-only: progress is derived from history and cannot be written | `data:read` |
+| `get_progress` | Streak in days (current, longest, this week by day, passes) and XP (total, level, progress to next, XP by source, finished lessons included) and badges, computed by the same progress engine and inputs as the app. Read-only: progress is derived from history and cannot be written | `data:read` |
 | `search_exercises`, `list_splits`, `get_preferences` | Built-in/personal exercise catalogs, split templates and favorites | `data:read` |
+| `get_today` | Start here: the live session when a workout is in progress, otherwise the active plan's next open session this week with the engine's per-set targets and reasons; `complete` or `no_plan` otherwise | `data:read` |
 | `get_active_workout` | Current session, sets with their engine targets, reasons, reps left, week, feedback, and the owning block's week sets and proposals | `data:read` |
+| `export_plan` | A plan as Markdown, the same text as the app's Copy as markdown, plus the app's download file name | `data:read` |
+| `list_share_links` | Your plan share links (public url, plan, made, live or revoked), newest first; never anyone else's | `data:read` |
+| `get_recovery` | Soreness check-ins (per muscle, 0 to 2) and week 1 stimulus checks (challenge and pump, 0 to 3) per finished session, newest first and paged, plus the in-progress workout's check-in. `wearable` is the connected wearable's provider and status, or null; wearable readings are never returned (ADR 0004) | `data:read` |
+| `get_weekly_reviews` | Ember's weekly reviews, newest first and paged: each review's `id`, the text as the app shows it (summary, headline, points) and each shown suggestion with its `index`, its decision and `canDecide` (the review card still offers it) | `data:read` |
+| `get_learning` | The Learn path: lessons finished, the next lesson (and whether Ember recommended it), each unit's progress | `data:read` |
 | `preview_change` | Validate a typed operation and return an exact diff | Operation's write scope |
 | `apply_change` | Atomically apply an authorized preview | Preview's write scope |
 | `list_changes`, `preview_undo` | Audit receipts and safe undo previews | Read / original write scope |
@@ -50,12 +56,42 @@ Every grant receives `data:read`. Additional permissions are chosen on the conse
 
 | Scope | Actions |
 | --- | --- |
-| `plans:write` | `create_mesocycle`, `set_mesocycle_active`, `edit_week`, `rename_routine`, `delete_unused_routine` (deprecated aliases: `create_routine`, `set_routine_active`) |
-| `workouts:write` | `start_workout`, `log_set`, `edit_active_workout`, `set_workout_feedback`, `set_exercise_feedback`, `finish_workout`, `cancel_workout` |
+| `plans:write` | `create_mesocycle`, `set_mesocycle_active`, `edit_week`, `skip_week`, `duplicate_plan`, `end_plan`, `rename_plan`, `delete_plan`, `create_share_link`, `revoke_share_link`, `decide_review_suggestion` (deprecated aliases: `create_routine`, `set_routine_active`, `rename_routine` for `rename_plan`, `delete_unused_routine` for `delete_plan`) |
+| `workouts:write` | `start_workout`, `log_set`, `edit_active_workout`, `set_workout_feedback`, `set_exercise_feedback`, `set_workout_note`, `finish_workout`, `cancel_workout` |
 | `settings:write` | `update_settings` |
 | `library:write` | `set_favorite`, `save_custom_exercise`, `remove_custom_exercise`, `save_custom_split`, `remove_custom_split` |
 
 A mesocycle is a training block. The routine names are kept so existing agents keep working; they run the same handlers and validation.
+
+## Plan menu actions (app and MCP)
+
+`skip_week`, `duplicate_plan`, `end_plan`, `rename_plan` and `delete_plan` run the app's plan menu rules (`src/lib/training/plan-menu.ts`, shared by the plan menu, the store and the connector), so the same plan and input give the same result:
+
+- `skip_week` closes the current week's open workouts (or the open ones named in `workoutIds`) as skipped: no record, no XP, the plan moves on. Only the active, unfinished plan; refused while a workout from that plan is in progress.
+- `duplicate_plan` adds an inactive copy under `name` with no logged sessions (the heaviest logged loads become its starting loads).
+- `end_plan` makes the active plan inactive and keeps its sessions and history; refused while a workout from it is in progress.
+- `rename_plan` renames the plan.
+- `delete_plan` works only when the plan has no logged sessions (active or not), and not while a workout from it is in progress.
+
+Each one previews an exact diff, applies atomically, can be undone with `preview_undo` and shows in `list_changes`. Refusals are tool errors with a stable `code` and a plain sentence: `plan_not_active`, `plan_complete`, `nothing_to_skip`, `workout_not_open`, `workout_in_progress`, `plan_has_sessions`, and `plan_is_active` when the deprecated `delete_unused_routine` targets the active plan (it keeps its old inactive-only contract; `delete_plan` may delete an active plan with no sessions).
+
+## Settings and notes (app and MCP)
+
+`update_settings` reaches every profile field the app edits: `name`, `trainingAge` (experience), `goals` (ranked, most important first; a lone `goal` moves that goal to the top of the list, as in the app), `dietPhase`, `availableDays`, `weightUnit`, `autoProgression` and `notes`. `volumeLandmarks` sets per-muscle overrides of Keep (`mv`), Grow (`mev`), Sweet spot (`mav`) and Limit (`mrv`): whole weekly sets from 0 to 40 in that order, as the app's editor keeps them. `"automatic"` in place of a muscle's numbers removes its override, like the app's "Make automatic": experience defaults plus the limit learned from training, then the eating phase (`get_profile` `effectiveVolumeLandmarks`).
+
+`set_workout_note` (`workouts:write`) adds, replaces or (with an empty string) clears the note on a finished workout, named by its `mesocycleId` and `completedAt` from `get_workout_history`. It writes the plan's record and the history row; sets, times and the rest of the feedback stay as logged. The workout in progress takes its note through `set_workout_feedback`; anything else is refused with `workout_not_finished`.
+
+`create_share_link` (`plans:write`) stores the same frozen snapshot as the app's Share plan (`src/lib/plan-export.ts`) in `plan_shares`, so the link opens on the public `/p?s=<slug>` page like one made in the app; the preview summary carries the url. Undo takes the link down. `revoke_share_link` revokes one of your live links by slug (`list_share_links`); the page then shows the link is gone. Undo brings the same link and snapshot back. Share writes move the revision, whether the connector or the app makes them (migrations `20261212000000_agent_share_links.sql`, `20261216000000_review_fixes.sql`), so a preview or undo made before an app share change is refused with `revision_conflict` or `undo_conflict`; revoking an already revoked link is `share_revoked`.
+
+## Weekly review decisions (app and MCP)
+
+`decide_review_suggestion` (`plans:write`, like the plan change it makes) applies or dismisses one of Ember's weekly review suggestions: `{ reviewId, suggestionId, decision: "apply" | "dismiss" }`, with `reviewId` the review's `id` and `suggestionId` the suggestion's `index` from `get_weekly_reviews`. The review card and the connector run the same rules (`src/lib/review/decide.ts`) through the same `prepareChange` case: the card's Apply and Dismiss call it on the device's state (`decideOnCard`), the connector on the lifter's synced data.
+
+- **Apply** makes the card's plan change to the week after the review (a set change or a swap through `edit_week`'s rules, or the deload moved up) and records the decision, in one change. A Limit (MRV) overshoot is a warning, as when the lifter taps Apply. Undo puts back both the plan and the decision.
+- **Dismiss** records only the decision.
+- Refusals: `review_not_found` (no such review in the account), `suggestion_not_found` (no suggestion at that index), `suggestion_already_decided`, `suggestion_not_visible` (the card no longer offers it: its plan is not the active plan, the review is not of the plan's latest reviewable week, or `visibleProposals` hides it, as for a deload that is too early or a set increase next to a pending deload), `workout_in_progress` (Apply never changes the plan under a workout; Dismiss is fine), plus the suggestion's own codes (`unknown_target`, `no_change`, `invalid_swap`, `unknown_exercise`, `deload_too_early`, `deload_not_earlier`).
+
+Decisions are `weekly_reviews.decisions` (migration `20261217000000_agent_review_decisions.sql`). The app's own decision writes (outbox `weeklyReview.decisions`) are held to the device's epoch and move the revision, so a preview or undo made before a decision in the app is refused with `revision_conflict` or `undo_conflict`.
 
 ## One session lifecycle (app and MCP)
 
@@ -102,13 +138,38 @@ App refresh uses the authenticated `app_read_state()` RPC to read the profile, r
 
 If new agent data conflicts with local workout data, the app preserves the local state and offers **Save local backup and refresh**. That action downloads the local data, including any active session, before loading cloud state. The user can review the backup and restore it using the existing import flow, which replaces data and requires confirmation. Focus and reconnect events check for agent changes; there is no polling interval.
 
+## Refusals, rate limits and call logs
+
+Every refusal comes back with a stable code and one plain sentence the agent can act on: a tool refusal as `{ "error": { "code", "message" } }` with `isError: true`, a refusal before any tool runs as an HTTP error with `{ "error", "message" }`. The codes an agent meets most:
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `preview_expired` | The preview is older than 15 minutes | Preview the change again |
+| `revision_conflict` | Data changed after the preview | Read again, then preview again |
+| `history_is_immutable` | Finished workout history is locked | Only its note can change (`set_workout_note`) |
+| `over_limit` | A week edit puts a muscle over its Limit (MRV) | Reduce its sets or change its landmarks first |
+| `insufficient_scope` | The grant lacks the permission | Reconnect and approve the permission |
+| `rate_limit_exceeded` | Too many calls (HTTP 429) | Wait `Retry-After` seconds (also `retryAfter` in the body) |
+
+The full list of database refusals and their sentences is `REFUSALS` in `src/lib/agents/errors.ts`; refusals from the training rules (plan menu, sessions) carry their own code and sentence.
+
+**Rate limits.** Each grant has an allowance of 60 calls that refills at one call per second (a token bucket in `agent_authenticate`, migration `20261215000000_agent_call_limits.sql`). Normal chats never notice it; a runaway loop gets HTTP 429 with `Retry-After` set to the seconds until its next call is allowed.
+
+**Call logs.** The edge function prints one JSON line per call (`event: "mcp_call"`) with the JSON-RPC method, the tool, the `preview_change` action, the HTTP status, the outcome (`ok` or the refusal code) and the duration in milliseconds. Names are logged only when they are ones the connector knows (otherwise `unknown`); arguments, results, user and grant IDs and training data are never logged.
+
+## Parity with the app
+
+`tests/connector-parity.test.ts` reads every action the app can take from its source (store actions, outbox writes, database calls and edge function calls) and fails unless each has a matching connector action or tool, or a stated reason it is left out. Left out on purpose: wearable readings and settings (ADR 0004), connection management and Delete my data (lifter only), backup restore, and screen-only state. Applying or dismissing Ember's review suggestions matches `decide_review_suggestion`. A new app action needs a connector action or an entry with its reason there.
+
+The guide resource (`myoquant://guide`) lists every tool the grant has with its permission and description, and every `preview_change` action with the permission it needs.
+
 ## Boundaries
 
 - Account sign-in/sign-out, password changes and connection approval or revocation remain user actions in the app. Agent tools cannot approve more access or change their own scopes.
 - Bulk backup replacement and editing or erasing completed history are not exposed through MCP. Exports are paginated sections with a common revision, not a single app-import file.
 - Existing records do not reliably record their original weight unit. Agents can choose units before loads are stored, but cannot relabel historical loads between kg and lbs. The app's pre-existing weight-unit behavior is unchanged.
 - Logged sets match the app: a completed set with zero load is treated as a skip. Estimated 1RM matches the app's capped Epley/Brzycki calculation. Per-exercise analytics returns the most recent 50 session points and explicitly reports truncation; complete history is paginated separately.
-- Routine creation accepts 3 to 12 weeks, 1 to 7 days and up to 20 exercises per workout. Requests are capped at 1 MB, changes/results at approximately 2 MB, active grants at 20 per user, pending previews at 100 per user, and HTTP requests at 120 per grant per minute.
+- Routine creation accepts 3 to 12 weeks, 1 to 7 days and up to 20 exercises per workout. Requests are capped at 1 MB, changes/results at approximately 2 MB, active grants at 20 per user, pending previews at 100 per user, and calls at a burst of 60 per grant refilled at one per second (see Refusals, rate limits and call logs).
 
 ## Deploy to Supabase
 

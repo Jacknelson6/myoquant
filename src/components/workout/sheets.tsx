@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ExerciseFeedback, WorkoutFeedback } from "@/lib/store";
-import { Button, Sheet } from "@/components/ui";
+import { Button, Sheet, SELECTED_CHIP } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { finishFeedback, JOINT_OPTIONS } from "./flow";
 
@@ -33,7 +33,7 @@ export function ChoiceRow<T extends string | number>({
               onClick={() => onChange(o.value)}
               className={cn(
                 "h-11 rounded-full text-sm font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
-                on ? "bg-accent text-background" : "bg-white/[0.06] text-text-muted pointer-fine:hover:text-foreground"
+                on ? SELECTED_CHIP : "bg-white/[0.06] text-text-muted pointer-fine:hover:text-foreground"
               )}
             >
               {o.label}
@@ -122,7 +122,7 @@ export function WorkoutFeedbackSheet({
           onChange={(e) => setNotes(e.target.value)}
           aria-label="Notes"
           placeholder="Optional"
-          className="h-24 w-full resize-none rounded-xl border border-border bg-background p-3 text-sm placeholder:text-text-muted focus:border-border-strong"
+          className="h-24 w-full resize-none rounded-[16px] border border-border bg-background p-3 text-sm placeholder:text-text-muted focus:border-border-strong"
         />
       </div>
     </Sheet>

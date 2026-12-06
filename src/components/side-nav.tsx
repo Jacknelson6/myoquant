@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 // Same order as the phone tab bar.
 const mainTabs = [
   { href: "/dashboard", label: "Home", icon: Home },
-  { href: "/mesocycle", label: "Mesocycles", icon: Calendar },
+  { href: "/mesocycle", label: "Plans", icon: Calendar },
   { href: "/workout", label: "Workout", icon: Dumbbell },
   { href: "/progress", label: "Progress", icon: BarChart3 },
 ];
@@ -21,9 +21,9 @@ const bottomTabs = [
 
 function itemClass(isActive: boolean) {
   return cn(
-    "flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
+    "flex min-h-[44px] items-center gap-3 rounded-[16px] px-3 text-sm font-medium transition-colors",
     isActive
-      ? "bg-white/[0.1] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+      ? "bg-white/[0.12] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
       : "text-text-muted hover:bg-white/[0.05] hover:text-foreground"
   );
 }
@@ -49,7 +49,7 @@ export function SideNav() {
       <div className="px-5 pt-6 pb-8">
         <div className="flex items-center gap-2.5">
           <MyoquantMark size={24} />
-          <span className="text-[15px] tracking-tight">
+          <span className="text-base tracking-tight">
             <span className="font-medium text-foreground">myoquant</span>
           </span>
         </div>

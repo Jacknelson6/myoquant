@@ -9,7 +9,7 @@ import { ChevronDown, Ellipsis, GripVertical, Plus, X } from "lucide-react";
 import { ALL_MUSCLE_GROUPS } from "@/lib/store";
 import { getExerciseById } from "@/lib/exercises";
 import type { DayDraft, ExerciseDraft } from "@/lib/training/draft";
-import { spring } from "@/lib/motion";
+import { expandCollapse } from "@/lib/motion";
 import { plural } from "./labels";
 import type { MesocycleDraftState } from "./use-mesocycle-draft";
 
@@ -89,7 +89,7 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
           {index + 1}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-medium">{label}</span>
+          <span className="block truncate text-base font-medium">{label}</span>
           <span className="block truncate text-xs text-text-muted">
             {day.exercises.length === 0 ? (
               <>
@@ -108,10 +108,7 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
         {expanded && (
           <motion.div
             id={bodyId}
-            initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
-            animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
-            exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
-            transition={reduce ? { duration: 0.12 } : spring.smooth}
+            {...(reduce ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.12 } } : expandCollapse)}
             className="overflow-hidden"
           >
             <div className="space-y-5 px-4 pb-4 pt-1">
@@ -122,7 +119,7 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
                   value={day.name}
                   onChange={(e) => h.renameDay(day.id, e.target.value)}
                   placeholder={`Day ${index + 1}`}
-                  className="h-11 w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-3.5 text-[15px] text-foreground placeholder:text-text-muted focus:border-white/30"
+                  className="h-11 w-full rounded-[16px] border border-white/[0.1] bg-white/[0.04] px-3.5 text-base text-foreground placeholder:text-text-muted focus:border-white/30"
                 />
               </label>
 
@@ -154,7 +151,7 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
                   )}
                 </div>
                 {addingMuscle && otherMuscles.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5 rounded-2xl border border-white/[0.08] bg-black/20 p-2">
+                  <div className="mt-2 flex flex-wrap gap-1.5 rounded-[16px] border border-white/[0.08] bg-black/20 p-2">
                     {otherMuscles.map((m) => (
                       <button
                         key={m}
@@ -172,8 +169,11 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
               <div>
                 <p className="mb-2 text-xs text-text-muted">Exercises</p>
                 {day.exercises.length === 0 ? (
-                  <p className="rounded-2xl border border-dashed border-white/[0.1] px-3 py-4 text-center text-xs text-text-muted">
-                    Add a muscle or an exercise. Every day needs at least one exercise.
+                  <p className="rounded-[16px] border border-dashed border-white/[0.1] px-3 py-4 text-center text-xs text-text-muted">
+                    <span className="md:hidden">No exercises yet</span>
+                    <span className="hidden md:inline">
+                      Add a muscle or an exercise. Every day needs at least one exercise.
+                    </span>
                   </p>
                 ) : (
                   <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
@@ -189,7 +189,7 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
                 <button
                   type="button"
                   onClick={() => h.setPicker({ mode: "add", dayId: day.id })}
-                  className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-dashed border-white/[0.18] text-sm text-text-muted active:scale-[0.98] pointer-fine:hover:text-foreground"
+                  className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[16px] border border-dashed border-white/[0.18] text-sm text-text-muted active:scale-[0.98] pointer-fine:hover:text-foreground"
                 >
                   <Plus size={14} aria-hidden="true" />
                   Add exercise

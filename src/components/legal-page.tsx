@@ -13,8 +13,8 @@ export function LegalPage({ title, intro, children }: { title: string; intro: Re
       <main className="mx-auto max-w-2xl px-6 pb-24 pt-32">
         <h1 className="mb-3 text-4xl font-light tracking-[-0.03em]">{title}</h1>
         <p className="mb-2 text-sm text-text-muted">Last updated {LEGAL_UPDATED}</p>
-        <div className="mb-10 text-[15px] leading-relaxed text-foreground/85">{intro}</div>
-        <div className="space-y-10 text-[15px] leading-relaxed text-foreground/85 [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-normal [&_h2]:text-foreground [&_li]:ml-5 [&_li]:list-disc [&_p+p]:mt-3 [&_ul]:mt-3 [&_ul]:space-y-1.5">
+        <div className="mb-10 text-base leading-relaxed text-foreground/85">{intro}</div>
+        <div className="space-y-10 text-base leading-relaxed text-foreground/85 [&_h2]:mb-3 [&_h2]:text-xl [&_h2]:font-normal [&_h2]:text-foreground [&_li]:ml-5 [&_li]:list-disc [&_p+p]:mt-3 [&_ul]:mt-3 [&_ul]:space-y-1.5">
           {children}
         </div>
       </main>

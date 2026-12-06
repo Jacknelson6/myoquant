@@ -50,7 +50,7 @@ export function CloudChanges() {
     <div className="mx-auto max-w-[640px] space-y-2">
       <p className="font-semibold">Your agent updated Myoquant</p>
       <p className="text-text-light">Save a copy of this device&apos;s work, then load the latest cloud data to continue. Any unsynced workout will be kept in the downloaded backup.</p>
-      <button type="button" disabled={busy} onClick={() => void refresh()} className="min-h-11 rounded-sm bg-accent px-4 text-background font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{busy ? "Refreshing..." : "Save local backup and refresh"}</button>
+      <button type="button" disabled={busy} onClick={() => void refresh()} className="min-h-11 rounded-[16px] btn-ember px-4 font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{busy ? "Refreshing..." : "Save local backup and refresh"}</button>
       {error && <p className="text-warning">{error}</p>}
     </div>
   </aside>;

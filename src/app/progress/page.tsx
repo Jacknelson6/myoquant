@@ -5,14 +5,17 @@ import { localDayKey } from "@/lib/ui-polish";
 import { useMemo } from "react";
 import { useAppStore } from "@/lib/store";
 import { allCompletedSessions, getWeekRange, weeklyVolume } from "@/lib/workout-stats";
-import { liftTrend, liftTrendSentence } from "@/lib/progress-summary";
+import { liftTrend } from "@/lib/progress-summary";
+import { MyoInsightCard } from "@/components/myo/myo-insight";
 import { VolumeBars } from "@/components/volume-bars";
 import { ExerciseProgress } from "@/components/exercise-progress";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page-transition";
 import { AuthGuard } from "@/components/auth-guard";
 import { Explainer } from "@/components/explainer";
-import { InsightCard, SectionTitle, Stat } from "@/components/ui";
+import { SectionTitle, Stat } from "@/components/ui";
 import { BadgesLink } from "@/components/badges/badges-link";
+import { LearnCard } from "@/components/learn/learn-card";
+import { EmberIcon } from "@/components/rewards/ember-icon";
 
 export default function ProgressPage() {
   return (
@@ -22,7 +25,6 @@ export default function ProgressPage() {
   );
 }
 
-const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 /**
  * One scroll, three questions: how did this week go, did each muscle get enough
@@ -47,7 +49,7 @@ function ProgressContent() {
     <PageTransition>
       <div className="px-4 pb-4 pt-6">
         <header className="mb-4 flex items-center justify-between">
-          <h1 className="text-[28px] font-normal tracking-[-0.02em]">Progress</h1>
+          <h1 className="flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="progress" size={30} />Progress</h1>
           <Explainer compact className="-mr-2">
             <p><strong className="text-foreground">You are progressing</strong> when you lift more weight, or do more reps at the same weight, than last time.</p>
             <p><strong className="text-foreground">New bests</strong> count the sessions where you beat your previous best on a lift.</p>
@@ -59,14 +61,16 @@ function ProgressContent() {
 
         <StaggerContainer className="space-y-8">
           <StaggerItem className="space-y-3">
-            <InsightCard title="This week">
-              <p>{liftTrendSentence(stats.trend)}</p>
-            </InsightCard>
+            <MyoInsightCard surface="progress" />
             <div className="grid grid-cols-3 gap-2">
               <Stat value={stats.volume.logged} label="Sets this week" />
               <Stat value={stats.trend.newBests} label={stats.trend.newBests === 1 ? "New best" : "New bests"} />
               <Stat value={stats.totalWorkouts} label={stats.totalWorkouts === 1 ? "Workout" : "Workouts"} />
             </div>
+          </StaggerItem>
+
+          <StaggerItem>
+            <LearnCard />
           </StaggerItem>
 
           <StaggerItem>
@@ -76,7 +80,6 @@ function ProgressContent() {
           <StaggerItem>
             <section aria-labelledby="sets-per-muscle">
               <SectionTitle
-                action={stats.volume.logged > 0 ? <span className="text-xs tabular-nums text-text-muted">{fmt(stats.volume.muscleTotal)} counted</span> : undefined}
               >
                 <span id="sets-per-muscle">Sets per muscle</span>
               </SectionTitle>

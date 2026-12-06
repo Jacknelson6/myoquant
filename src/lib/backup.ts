@@ -4,6 +4,7 @@ import { useAppStore } from "./store";
 import type { Mesocycle, UserProfile, Workout, Exercise } from "./training/types";
 import type { SplitTemplate } from "./splits";
 import { progressSeenFrom, type ProgressSeen } from "./progress/seen";
+import { goalsOf } from "./training/goals";
 
 /**
  * Backup import. A backup file is untrusted input: it is parsed and validated
@@ -21,12 +22,14 @@ const profile = z.object({
   name: z.string().max(100),
   trainingAge: z.enum(["beginner", "intermediate", "advanced"]),
   goal: z.enum(["hypertrophy", "strength", "maintenance"]),
+  goals: z.array(z.enum(["hypertrophy", "strength", "fat-loss", "maintenance"])).min(1).max(4).optional(),
   availableDays: z.number().int().min(1).max(7),
   volumeLandmarks: z.record(muscle, landmark),
   dietPhase: z.enum(["hypercaloric", "hypocaloric", "maintenance"]),
   weightUnit: z.enum(["kg", "lbs"]),
   autoProgression: z.boolean().optional(),
   recoveryAdjusts: z.boolean().optional(),
+  notes: z.string().max(2000).optional(),
 }).passthrough();
 
 const workoutSet = z.object({ weight: z.number(), reps: z.number(), completed: z.boolean() }).passthrough();
@@ -55,9 +58,9 @@ const split = z.object({
 
 const seenIds = z.array(z.string());
 const progressSeen = z.object({
-  claimed: seenIds.optional(), lessons: seenIds.optional(), opened: seenIds.optional(),
+  claimed: seenIds.optional(), lessons: seenIds.optional(), opened: seenIds.optional(), insights: seenIds.optional(),
   tips: z.object({ on: z.boolean(), at: z.number() }).optional(),
-  look: z.object({ theme: z.string(), outfit: z.string(), at: z.number() }).optional(),
+  // Older backups may carry a `look` choice; passthrough accepts it and progressSeenFrom ignores it.
 }).passthrough();
 
 const backupSchema = z.object({
@@ -110,7 +113,7 @@ function describe(issue: z.ZodIssue): string {
   const [head, index, ...rest] = issue.path;
   const list = (one: string, many: string) => (typeof index === "number" ? `${one} ${index + 1}` : many);
   const where = head === "profile" ? "your profile"
-    : head === "mesocycles" ? list("training block", "the training blocks")
+    : head === "mesocycles" ? list("plan", "your plans")
     : head === "customExercises" ? list("custom exercise", "your custom exercises")
     : head === "customSplits" ? list("custom split", "your custom splits")
     : head === "favoriteExercises" ? "your favorite exercises"
@@ -144,11 +147,12 @@ export function importBackup(json: string, options: { dryRun?: boolean } = {}): 
   const data = parsed.data;
   const ids = (data.mesocycles ?? []).map((m) => m.id);
   if (new Set(ids).size !== ids.length) {
-    return { ok: false, error: "Couldn't read this backup: two training blocks share the same id. Nothing was changed." };
+    return { ok: false, error: "Couldn't read this backup: two plans share the same id. Nothing was changed." };
   }
   // The legacy `exercises` catalog is ignored: it is not saved data.
   const backup: Backup = {
-    ...(data.profile ? { profile: data.profile as unknown as UserProfile } : {}),
+    // Backups from before ranked goals read as [goal].
+    ...(data.profile ? { profile: { ...data.profile, goals: goalsOf(data.profile) } as unknown as UserProfile } : {}),
     ...(data.mesocycles ? { mesocycles: data.mesocycles as unknown as Mesocycle[] } : {}),
     ...(data.customExercises ? { customExercises: data.customExercises as unknown as Exercise[] } : {}),
     ...(data.customSplits ? { customSplits: data.customSplits as unknown as SplitTemplate[] } : {}),
@@ -159,6 +163,6 @@ export function importBackup(json: string, options: { dryRun?: boolean } = {}): 
   };
   if (Object.keys(backup).length === 0) return { ok: false, error: "This backup has nothing to restore." };
   if (!options.dryRun) useAppStore.getState().restoreBackup(backup);
-  const blocks = backup.mesocycles?.length;
-  return { ok: true, summary: blocks !== undefined ? `Restored ${plural(blocks, "training block")}.` : "Backup restored." };
+  const plans = backup.mesocycles?.length;
+  return { ok: true, summary: plans !== undefined ? `Restored ${plural(plans, "plan")}.` : "Backup restored." };
 }

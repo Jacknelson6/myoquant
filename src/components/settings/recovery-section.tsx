@@ -181,7 +181,7 @@ export function RecoverySection() {
   if (!user) {
     return (
       <SettingsGroup title="Recovery data">
-        <SettingsRow label="Connect Oura" hint="Needs an account" disabled />
+        <SettingsRow label="Connect Oura" hint="Needs an account" subtext disabled />
       </SettingsGroup>
     );
   }
@@ -200,7 +200,7 @@ export function RecoverySection() {
 
   const healthy = connection.status === "connected";
   return (
-    <SettingsGroup title="Recovery data" overlays={overlays}>
+    <SettingsGroup title="Recovery data" icon="recovery" overlays={overlays}>
       <SettingsRow
         label="Data from Oura"
         hint={<StatusDot tone={healthy ? "good" : "warn"}>{healthy ? syncedAgo(connection.lastSyncedAt) : STATUS_HINT[connection.status]}</StatusDot>}
@@ -216,9 +216,9 @@ export function RecoverySection() {
               const level = levelFor(d);
               const label = new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "narrow" });
               return (
-                <li key={day} className="flex flex-col items-center gap-1 rounded-lg bg-white/[0.04] py-1.5"
+                <li key={day} className="flex flex-col items-center gap-1 rounded-[16px] bg-white/[0.04] py-1.5"
                   aria-label={`${day}: ${d?.readinessScore ?? "no data"}, ${LEVEL_WORDS[level]}`}>
-                  <span className="text-[11px] text-text-muted" aria-hidden="true">{label}</span>
+                  <span className="text-2xs text-text-muted" aria-hidden="true">{label}</span>
                   <span className="text-sm tabular-nums" aria-hidden="true">{d?.readinessScore ?? "–"}</span>
                   <span className={cn("h-1.5 w-1.5 rounded-full", d ? TONE_DOT[LEVEL_TONE[level]] : "bg-white/15")} aria-hidden="true" />
                 </li>
@@ -236,7 +236,7 @@ export function RecoverySection() {
           value={adjusts ? "on" : "off"}
           onChange={(mode: Mode) => updateRecoveryAdjusts(mode === "on")}
           options={MODES}
-          className="w-28"
+          size="sm" className="w-[104px]"
         />
       </SettingsRow>
       <SettingsRow label="Disconnect Oura" tone="danger" onClick={() => setDisconnectOpen(true)} />

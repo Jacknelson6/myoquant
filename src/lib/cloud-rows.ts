@@ -12,6 +12,7 @@ import type { ProgressSeen } from "./progress/seen";
 /** RP engine state that lives in one jsonb column; undefined fields are left out. */
 export const trainingStateOf = (m: Mesocycle) => Object.fromEntries(Object.entries({
   adaptiveSets: m.adaptiveSets, decidedWeeks: m.decidedWeeks, recoveryWeeks: m.recoveryWeeks, dismissedProposals: m.dismissedProposals,
+  skippedWorkouts: m.skippedWorkouts,
 }).filter(([, v]) => v !== undefined));
 
 export const mesocycleRow = (userId: string, m: Mesocycle) => ({
@@ -42,6 +43,10 @@ export const profileFields = (profile: UserProfile) => ({
   weight_unit: profile.weightUnit,
   auto_progression: profile.autoProgression !== false,
   recovery_adjusts: profile.recoveryAdjusts !== false,
+  // Sent only when set, so a profile without notes never depends on the notes column.
+  ...(profile.notes ? { notes: profile.notes } : {}),
+  // Ranked goals ride along only when they say more than `goal`, so a single-goal profile never depends on the column.
+  ...(profile.goals && (profile.goals.length > 1 || profile.goals[0] !== profile.goal) ? { goals: profile.goals } : {}),
 });
 
 /** Everything in the preferences row except the in-progress workout. */
@@ -102,6 +107,10 @@ export const historyUpsert = (userId: string, h: HistoryInput): OutboxInput =>
 /** Latest value wins: queued saves collapse and the row resolver sends the live workout at send time. */
 export const activeWorkoutUpsert = (userId: string, workout: Workout | null): OutboxInput =>
   ({ kind: "activeWorkout.upsert", key: userId, payload: activeWorkoutRow(userId, workout) });
+
+/** Publish a plan snapshot at a share slug. Replays are idempotent: the slug is the row key. */
+export const planShareUpsert = (userId: string, share: { slug: string; mesocycleId: string; snapshot: unknown }): OutboxInput =>
+  ({ kind: "planShare.upsert", key: share.slug, payload: { slug: share.slug, user_id: userId, mesocycle_id: share.mesocycleId, snapshot: share.snapshot } });
 
 /** The lifter's apply/dismiss choices for one weekly review. Latest map wins: queued saves for the same review collapse. */
 export const weeklyReviewDecisions = (reviewId: string, decisions: Record<string, "applied" | "dismissed">): OutboxInput =>

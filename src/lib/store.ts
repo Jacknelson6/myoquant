@@ -6,10 +6,11 @@ import { idbStorage } from "./idb-storage";
 import { VOLUME_DEFAULTS } from "./volume-defaults";
 import type { SplitTemplate } from "./splits";
 import { currentTrainingWeek } from "./training/weeks";
+import { deleteBlocker, endBlocker } from "./training/plan-menu";
 import { buildSession } from "./training/engine/session";
 import { completeSession, owningMesocycle, prepareSession } from "./training/lifecycle";
 import { getExerciseById } from "./exercises";
-import { shouldCheckNote } from "./notes/flags";
+import { shouldCheckNote } from "./notes/basics";
 import { checkWorkoutNote } from "./notes/client";
 import { getCloudOwner } from "./cloud-version";
 import { queueWrites, setOutboxRowResolver } from "./outbox";
@@ -20,10 +21,12 @@ import { requestPersistentStorage } from "./idb-storage";
 
 export * from "./training/types";
 import { autoProgressionOn } from "./training/types";
+import { goalsOf, migrateProfileGoals, promoteGoal, withGoals } from "./training/goals";
+import { cleanProfileNotes } from "./training/notes";
 import { clearLessonMemory } from "./progress/lesson-memory";
 import { localDay, readinessSnapshot } from "./training/recovery";
 import type { RecoveryCache } from "./wearables/types";
-import type { VolumeLandmarks, MuscleGroup, WeightUnit, UserProfile, Exercise, StimulusCheck, ExerciseFeedback, WorkoutFeedback, WorkoutSet, WorkoutExercise, Workout, CompletedWorkoutRecord, Mesocycle, RecoveryCheckIn, NoteFlag } from "./training/types";
+import type { TrainingGoal, VolumeLandmarks, MuscleGroup, WeightUnit, UserProfile, Exercise, StimulusCheck, ExerciseFeedback, WorkoutFeedback, WorkoutSet, WorkoutExercise, Workout, CompletedWorkoutRecord, Mesocycle, RecoveryCheckIn, NoteFlag } from "./training/types";
 
 // Every cloud write goes through the outbox (src/lib/outbox.ts): queued durably,
 // tried at once, and retried until the server accepts it. Row shapes live in
@@ -41,6 +44,10 @@ export interface AppState {
   updateWeightUnit: (unit: WeightUnit) => void;
   updateAutoProgression: (on: boolean) => void;
   updateRecoveryAdjusts: (on: boolean) => void;
+  /** The lifter's standing notes ("About me"). Empty clears them. */
+  updateProfileNotes: (notes: string) => void;
+  /** The ranked goals (1 to 4, most important first). Keeps `goal` in step (goals.ts). */
+  updateGoals: (goals: TrainingGoal[]) => void;
   updateVolumeLandmarks: (muscle: MuscleGroup, landmarks: VolumeLandmarks) => void;
   resetToDefaults: () => void;
 
@@ -114,15 +121,13 @@ export interface AppState {
   /** Records ids as seen. Queues one preferences write, or none when every id was already seen. */
   markProgressSeen: (list: SeenList, ids: string[]) => void;
   setTrainerTips: (on: boolean) => void;
-  /** Choose an accent theme or trainer outfit by unlock key. Locked keys are stored but shown as the default. */
-  setLook: (look: { theme?: string; outfit?: string }) => void;
 
   // UI state
   hydrated: boolean;
   onboardingComplete: boolean;
   setOnboardingComplete: (val: boolean) => void;
 
-  // Local-cache ownership — which auth user the persisted (IndexedDB) data belongs to.
+  // Local-cache ownership: which auth user the persisted (IndexedDB) data belongs to.
   // null = anonymous (e.g. onboarding before sign-up).
   ownerId: string | null;
   cloudEpoch: number;
@@ -151,17 +156,15 @@ const ACTIVE_WORKOUT_DEBOUNCE_MS = 500;
 
 export type MesocycleGuardResult = { ok: true } | { ok: false; reason: string };
 
-/** A workout in progress (not a finished one open for review) belongs to the plan it was started on. */
-function workoutBlocksMesocycle(
+/** The plan menu's End and Delete rules (shared with the AI connector), as a store result. */
+function planGuard(
   state: { activeWorkout: Workout | null; mesocycles: Mesocycle[] },
   id: string,
-  verb: "end" | "delete",
+  blocker: typeof endBlocker,
 ): MesocycleGuardResult | null {
-  const w = state.activeWorkout;
-  if (!w || w.isReview) return null;
-  const owner = w.mesocycleId ?? state.mesocycles.find((m) => m.active)?.id;
-  if (owner !== id) return null;
-  return { ok: false, reason: `You have a workout in progress. Finish or discard it before you ${verb} this mesocycle.` };
+  const meso = state.mesocycles.find((m) => m.id === id);
+  const refused = meso && blocker(meso, state);
+  return refused ? { ok: false, reason: refused.reason } : null;
 }
 
 const debouncedSyncActiveWorkout = (activeWorkout: Workout | null) => {
@@ -207,14 +210,20 @@ export const useAppStore = create<AppState>()(
     (set, get) => ({
       // Profile
       profile: null,
-      setProfile: (profile) => {
+      setProfile: (input) => {
+        // Onboarding picks one goal; it seeds the ranked list.
+        const profile = { ...input, goals: goalsOf(input) };
         set({ profile });
         void queueWrites((userId) => [profileUpsert(userId, profileFields(profile))]);
       },
       updateProfile: (updates) => {
-        set((state) => ({
-          profile: state.profile ? { ...state.profile, ...updates } : null,
-        }));
+        set((state) => {
+          if (!state.profile) return { profile: null };
+          // A single-goal change (older callers) moves that goal to the top of the ranked list.
+          const goals = updates.goals ? withGoals(updates.goals, updates.goal ?? state.profile.goal)
+            : updates.goal && updates.goal !== state.profile.goal ? { goal: updates.goal, goals: promoteGoal(goalsOf(state.profile), updates.goal) } : {};
+          return { profile: { ...state.profile, ...updates, ...goals } };
+        });
         const profile = get().profile;
         if (profile) void queueWrites((userId) => [profileUpsert(userId, profileFields(profile))]);
       },
@@ -244,6 +253,19 @@ export const useAppStore = create<AppState>()(
         set((state) => ({ profile: state.profile ? { ...state.profile, recoveryAdjusts: on } : null }));
         void queueWrites((userId) => [profileUpsert(userId, { recovery_adjusts: on })]);
       },
+      updateProfileNotes: (text) => {
+        if (!get().profile) return;
+        const notes = cleanProfileNotes(text);
+        set((state) => ({ profile: state.profile ? { ...state.profile, notes } : null }));
+        void queueWrites((userId) => [profileUpsert(userId, { notes: notes ?? null })]);
+      },
+      updateGoals: (list) => {
+        if (!get().profile) return;
+        const next = withGoals(list, get().profile!.goal);
+        set((state) => ({ profile: state.profile ? { ...state.profile, ...next } : null }));
+        // Always sends the list, so dropping back to one goal clears a longer list in the cloud.
+        void queueWrites((userId) => [profileUpsert(userId, { goal: next.goal, goals: next.goals })]);
+      },
       updateVolumeLandmarks: (muscle, landmarks) => {
         set((state) => ({
           profile: state.profile
@@ -259,7 +281,8 @@ export const useAppStore = create<AppState>()(
         const profile = get().profile;
         if (profile) void queueWrites((userId) => [profileUpsert(userId, { volume_landmarks: profile.volumeLandmarks })]);
       },
-      resetToDefaults: () =>
+      // Back to automatic: experience defaults (stored as such, so they follow experience) plus the learned Limit.
+      resetToDefaults: () => {
         set((state) => {
           const trainingAge = state.profile?.trainingAge ?? "intermediate";
           return {
@@ -270,7 +293,10 @@ export const useAppStore = create<AppState>()(
                 }
               : null,
           };
-        }),
+        });
+        const profile = get().profile;
+        if (profile) void queueWrites((userId) => [profileUpsert(userId, { volume_landmarks: profile.volumeLandmarks })]);
+      },
 
       // Mesocycles
       mesocycles: [],
@@ -303,7 +329,7 @@ export const useAppStore = create<AppState>()(
         if (updated) void queueWrites((userId) => [mesocycleUpsert(userId, updated)]);
       },
       deleteMesocycle: (id) => {
-        const refused = workoutBlocksMesocycle(get(), id, "delete");
+        const refused = planGuard(get(), id, deleteBlocker);
         if (refused) return refused;
         set((state) => ({
           mesocycles: state.mesocycles.filter((m) => m.id !== id),
@@ -312,7 +338,7 @@ export const useAppStore = create<AppState>()(
         return { ok: true };
       },
       endMesocycle: (id) => {
-        const refused = workoutBlocksMesocycle(get(), id, "end");
+        const refused = planGuard(get(), id, endBlocker);
         if (refused) return refused;
         get().updateMesocycle(id, { active: false });
         return { ok: true };
@@ -372,7 +398,7 @@ export const useAppStore = create<AppState>()(
         let fresh: Workout;
         if (meso) {
           const session = { workoutId: workout.id, week: workout.targetWeek ?? currentTrainingWeek(meso), checkIn, readiness,
-            profile: state.profile, lookup: getExerciseById, weightUnit };
+            profile: state.profile, lookup: getExerciseById, weightUnit, mesocycles: state.mesocycles };
           try {
             const prepared = prepareSession({ ...session, meso });
             if (prepared.meso !== meso) {
@@ -707,12 +733,6 @@ export const useAppStore = create<AppState>()(
         set({ progressSeen });
         void queueWrites((userId) => [preferencesUpsert(userId, preferencesFields({ progressSeen }))]);
       },
-      setLook: (look) => {
-        const current = get().progressSeen;
-        const progressSeen = { ...current, look: { ...current.look, ...look, at: Math.max(Date.now(), current.look.at + 1) } };
-        set({ progressSeen });
-        void queueWrites((userId) => [preferencesUpsert(userId, preferencesFields({ progressSeen }))]);
-      },
 
       // UI
       hydrated: false,
@@ -755,17 +775,17 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "myoquant-store",
-      version: 1,
-      // No shape change since version 1. Keeps a future version bump from
-      // discarding saved workouts ("couldn't be migrated") before a real migration exists.
-      migrate: (persisted) => persisted as AppState,
-      // Saved progressSeen may predate a field (look, from #48): read it through the same parser as the cloud.
+      version: 2,
+      // v2: ranked goals. A saved profile without them reads as [goal]. Any other version passes through unchanged so
+      // a bump never discards saved workouts ("couldn't be migrated").
+      migrate: (persisted) => migrateProfileGoals(persisted) as AppState,
+      // Saved progressSeen may predate a field or carry a retired one: read it through the same parser as the cloud.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<AppState>;
         return { ...current, ...p, progressSeen: p.progressSeen ? progressSeenFrom(p.progressSeen) : current.progressSeen };
       },
       storage: createJSONStorage(() => idbStorage),
-      // Only persist user data — never functions, the static exercise catalog, or the
+      // Only persist user data: never functions, the static exercise catalog, or the
       // transient `hydrated` flag.
       partialize: (s) => ({
         profile: s.profile,

@@ -55,19 +55,3 @@ export function liftTrend(sessions: Session[], start: number, end: number): {
   }
   return { up, down, same, compared: up + down + same, trainedThisWeek: thisWeek.size, newBests };
 }
-
-/** One sentence for the Progress insight card. */
-export function liftTrendSentence(t: ReturnType<typeof liftTrend>): string {
-  if (t.trainedThisWeek === 0) return "No lifts logged yet this week. Your trend shows up after your next session.";
-  if (t.compared === 0) return "These are your first sessions on this week's lifts. Log them again to see a trend.";
-  const lifts = t.compared === 1 ? "lift" : "lifts";
-  if (t.up === t.compared) {
-    const which = t.compared === 1 ? "the one lift" : `all ${t.compared} lifts`;
-    return `Up on ${which} you repeated this week. Keep the same effort next session.`;
-  }
-  if (t.up === 0 && t.down === 0) return `Holding steady on ${t.compared} ${lifts} this week. Aim for one more rep next time.`;
-  const tail = t.down > 0
-    ? ` Down on ${t.down}; a single dip is normal, two in a row is worth a look.`
-    : " The rest held steady.";
-  return `Up on ${t.up} of ${t.compared} ${lifts} this week.${tail}`;
-}

@@ -25,7 +25,8 @@ export type OutboxKind =
   | "profile.upsert"
   | "preferences.upsert"
   | "activeWorkout.upsert"
-  | "weeklyReview.decisions";
+  | "weeklyReview.decisions"
+  | "planShare.upsert";
 
 const TARGETS: Record<OutboxKind, { table: string; onConflict: string }> = {
   "mesocycle.upsert": { table: "mesocycles", onConflict: "id" },
@@ -36,6 +37,8 @@ const TARGETS: Record<OutboxKind, { table: string; onConflict: string }> = {
   "activeWorkout.upsert": { table: "user_preferences", onConflict: "user_id" },
   // An update, not an upsert: the review row already exists (the edge function made it) and only `decisions` is writable.
   "weeklyReview.decisions": { table: "weekly_reviews", onConflict: "id" },
+  // A frozen, read-only copy of a plan behind a public /p?s=<slug> link (migration 20261208000000_plan_shares).
+  "planShare.upsert": { table: "plan_shares", onConflict: "slug" },
 };
 
 export interface OutboxOp {
@@ -122,11 +125,51 @@ let opCounter = 0;
 const newOpId = () => `${Date.now().toString(36)}-${(opCounter++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const rowKey = (kind: OutboxKind, key: string) => `${TARGETS[kind].table}:${key}`;
 
+// ── Rows the server already holds ───────────────────────────────
+
+/**
+ * The fields of each row the server last accepted from this device, under the cloud epoch it was sent with.
+ * A write whose fields all match is not queued again: the server already has them. Only this device's own sends
+ * fill it. Any cloud read empties it (forgetAcceptedRows), because another device or an agent may have written
+ * since, and app writes from another device never move the epoch. A new epoch also makes every record stale.
+ */
+const accepted = new Map<string, { epoch: number; fields: Map<string, string> }>();
+const acceptedKey = (userId: string, kind: OutboxKind, key: string) => `${userId}|${rowKey(kind, key)}`;
+
+function alreadyAccepted(userId: string, input: OutboxInput): boolean {
+  if (input.kind === "mesocycle.delete") return false;
+  const record = accepted.get(acceptedKey(userId, input.kind, input.key));
+  if (!record || record.epoch !== getCloudEpoch()) return false;
+  return Object.entries(input.payload).every(([field, value]) => record.fields.get(field) === JSON.stringify(value));
+}
+
+function rememberAccepted(op: OutboxOp, body: Record<string, unknown> | null) {
+  const k = acceptedKey(op.userId, op.kind, op.key);
+  if (!body) { accepted.delete(k); return; }
+  const epoch = getCloudEpoch();
+  const current = accepted.get(k);
+  const fields = current && current.epoch === epoch ? current.fields : new Map<string, string>();
+  for (const [field, value] of Object.entries(body)) fields.set(field, JSON.stringify(value));
+  accepted.set(k, { epoch, fields });
+}
+
+/**
+ * The cloud was just read: another device may have changed any row since this device's last send, so no row is
+ * known to hold this device's content any more. The next write of each row goes out.
+ */
+export function forgetAcceptedRows(userId: string) {
+  for (const k of accepted.keys()) if (k.startsWith(`${userId}|`)) accepted.delete(k);
+}
+
 async function enqueue(userId: string, inputs: OutboxInput[]) {
   await withLock(async () => {
     const ops = await load();
     const now = Date.now();
     for (const input of inputs) {
+      const queuedForRow = ops.some((o) => o.userId === userId && rowKey(o.kind, o.key) === rowKey(input.kind, input.key));
+      if (input.kind === "mesocycle.delete") accepted.delete(acceptedKey(userId, input.kind, input.key));
+      // Nothing changed since the server took this row, and no other write to it is waiting: skip it.
+      else if (!queuedForRow && alreadyAccepted(userId, input)) continue;
       // Collapse into the latest queued write for the same row when it is the
       // same kind of upsert and not already on the wire. A delete never
       // collapses, and nothing collapses across a delete.
@@ -145,16 +188,23 @@ async function enqueue(userId: string, inputs: OutboxInput[]) {
 }
 
 let writeChain: Promise<void> = Promise.resolve();
+type Build = (userId: string) => OutboxInput[];
+let batch: Build[] | null = null;
 
 /**
  * Queue writes for the signed-in user and try them right away. `build` runs
- * once the user id is known. Calls are kept in order.
+ * once the user id is known. Calls are kept in order. Writes made together
+ * (one tap often touches several rows) join one batch: one user id read, one
+ * IndexedDB save and one flush, all after the tap's own work has finished.
  */
-export function queueWrites(build: (userId: string) => OutboxInput[]): Promise<void> {
+export function queueWrites(build: Build): Promise<void> {
+  if (batch) { batch.push(build); return writeChain; }
+  const builds: Build[] = batch = [build];
   const run = writeChain.then(async () => {
+    batch = null; // later calls start the next batch
     const userId = await getUserId();
     if (!userId) return;
-    const inputs = build(userId);
+    const inputs = builds.flatMap((b) => b(userId));
     if (inputs.length === 0) return;
     await enqueue(userId, inputs);
     void flushOutbox();
@@ -175,26 +225,29 @@ function classify(error: unknown, status: number): Outcome {
   return "rejected";
 }
 
-async function send(op: OutboxOp): Promise<{ error: unknown; status: number }> {
+async function send(op: OutboxOp): Promise<{ error: unknown; status: number; body: Record<string, unknown> | null }> {
   // Read the epoch now, not when the op was queued: after a refresh the replay
   // must carry the epoch of the data this device now holds.
   const epoch = String(getCloudEpoch());
   const { table, onConflict } = TARGETS[op.kind];
+  const body = op.kind === "mesocycle.delete" ? null
+    : op.kind === "weeklyReview.decisions" ? { decisions: op.payload.decisions }
+    : { ...op.payload, ...(resolveRow?.(op) ?? {}) };
   const request = op.kind === "mesocycle.delete"
     ? supabase.from(table).delete().eq("id", op.key).eq("user_id", op.userId).setHeader("x-myoquant-epoch", epoch)
     : op.kind === "weeklyReview.decisions"
     ? supabase.from(table).update({ decisions: op.payload.decisions }).eq("id", op.key).eq("user_id", op.userId).setHeader("x-myoquant-epoch", epoch)
-    : supabase.from(table).upsert({ ...op.payload, ...(resolveRow?.(op) ?? {}) }, { onConflict }).setHeader("x-myoquant-epoch", epoch);
+    : supabase.from(table).upsert(body!, { onConflict }).setHeader("x-myoquant-epoch", epoch);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      Promise.resolve(request).then(({ error, status }) => ({ error: error as unknown, status })),
-      new Promise<{ error: unknown; status: number }>((resolve) => {
-        timer = setTimeout(() => resolve({ error: { message: "Request timed out" }, status: 0 }), SEND_TIMEOUT_MS);
+      Promise.resolve(request).then(({ error, status }) => ({ error: error as unknown, status, body })),
+      new Promise<{ error: unknown; status: number; body: null }>((resolve) => {
+        timer = setTimeout(() => resolve({ error: { message: "Request timed out" }, status: 0, body: null }), SEND_TIMEOUT_MS);
       }),
     ]);
   } catch (err) {
-    return { error: err, status: 0 };
+    return { error: err, status: 0, body: null };
   } finally {
     clearTimeout(timer);
   }
@@ -249,13 +302,14 @@ async function drain(force: boolean) {
       break;
     }
     inFlightId = op.id;
-    const { error, status } = await send(op);
+    const { error, status, body } = await send(op);
     inFlightId = null;
     const outcome = classify(error, status);
     await withLock(async () => {
       if (!queue) return;
       if (outcome === "ok") {
         queue = queue.filter((o) => o.id !== op.id);
+        rememberAccepted(op, body);
       } else {
         op.attempts += 1;
         op.lastError = describeSyncError(error);
@@ -377,6 +431,8 @@ export async function discardOutbox(userId?: string) {
     queue = userId ? ops.filter((o) => o.userId !== userId) : [];
     await save();
   });
+  if (userId) forgetAcceptedRows(userId);
+  else accepted.clear();
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
   conflictEpoch = null;
@@ -405,6 +461,7 @@ export async function resetOutboxForTests() {
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
   queue = [];
+  accepted.clear();
   conflictEpoch = null;
   lastFailure = null;
   await withLock(save);

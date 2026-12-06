@@ -1,11 +1,18 @@
 import { EXERCISE_DATABASE } from "../exercises.ts";
 import { VOLUME_DEFAULTS } from "../volume-defaults.ts";
 import { calculateAllVolumeProgressions } from "../volume-calc.ts";
-import { ALL_MUSCLE_GROUPS, autoProgressionOn, type Mesocycle, type WorkoutExercise } from "../training/types.ts";
+import { ALL_MUSCLE_GROUPS, autoProgressionOn, type Mesocycle, type MuscleGroup, type VolumeLandmarks, type WorkoutExercise, type WorkoutFeedback } from "../training/types.ts";
+import { effectiveLandmarks } from "../training/landmarks.ts";
 import { completeSession, owningMesocycle, prepareSession, sessionWeek } from "../training/lifecycle.ts";
 import { currentTrainingWeek, isBlockComplete, workoutsForWeek } from "../training/weeks.ts";
 import { newMesocycle } from "../training/plan.ts";
-import { actionScopes, canonicalOperation, operationSchema } from "./schema.ts";
+import { cleanProfileNotes } from "../training/notes.ts";
+import { goalsOf, promoteGoal, withGoals } from "../training/goals.ts";
+import { deleteBlocker, duplicatePlan, endBlocker, skipThisWeek, type PlanRefusal } from "../training/plan-menu.ts";
+import { newShareSlug, planSnapshot } from "../plan-export.ts";
+import { decideSuggestion } from "../review/decide.ts";
+import { actionScopes, actionUndoable, canonicalOperation, operationSchema, type Operation } from "./schema.ts";
+import type { ReadRequest } from "./reads.ts";
 import { AgentError, type Patch, type PreparedChange, type Snapshot } from "./types.ts";
 
 function requireThat(condition: unknown, message: string): asserts condition {
@@ -27,16 +34,48 @@ export function diffValues(before: unknown, after: unknown, path = ""): Prepared
   }
   return [{ path, before: before ?? null, after: after ?? null }];
 }
-/** allowAboveMrv: the lifter tapped Apply in the app, so an MRV overshoot is a warning, not a block. Agents stay strict. */
-export function prepareChange(state: Snapshot, input: unknown, now = Date.now(), newId = () => crypto.randomUUID(), opts: { allowAboveMrv?: boolean } = {}): PreparedChange {
-  const op = canonicalOperation(operationSchema.parse(input));
+/** Everything the engines need about the lifter (profile, library, in-progress workout, every plan), without history. */
+const ENGINE_READ = { profile: true, preferences: true, plans: true } as const;
+/**
+ * The rows prepareChange needs for one change (#66: validating a change reads only the rows it touches). A preview
+ * from this read equals the preview from the full snapshot (tests/preview-reads.test.ts holds them together); an action
+ * that starts reading more of the state must widen its read here.
+ */
+export function changeReads(operation: Operation): ReadRequest {
+  const op = canonicalOperation(operation);
+  const plan = (id: string) => ({ ids: [id] });
+  switch (op.action) {
+    case "create_routine": case "edit_week": case "start_workout": case "finish_workout": return { ...ENGINE_READ };
+    case "rename_plan": case "duplicate_plan": return { plans: plan(op.mesocycleId) };
+    // The plan menu finds the in-progress workout's plan among all plans; delete also counts the plan's history rows.
+    case "skip_week": case "end_plan": case "set_routine_active": return { preferences: true, plans: true };
+    case "delete_plan": return { preferences: true, plans: true, history: { mesocycleId: op.mesocycleId, raw: true } };
+    case "create_share_link": return { preferences: true, plans: plan(op.mesocycleId), shares: true };
+    case "revoke_share_link": return { plans: true, shares: true };
+    // An Apply edits next week with the engine's rules (landmarks, every plan, the in-progress workout).
+    case "decide_review_suggestion": return { ...ENGINE_READ, reviews: { id: op.reviewId } };
+    case "update_settings": return op.settings.weightUnit ? { profile: true, preferences: true, plans: true, history: { raw: true, limit: 1 } } : { profile: true };
+    case "remove_custom_exercise": return { preferences: true, plans: true, history: { raw: true } };
+    case "edit_active_workout": return { preferences: true, plans: true };
+    case "set_workout_note": return { plans: plan(op.mesocycleId), history: { mesocycleId: op.mesocycleId, from: op.completedAt, to: op.completedAt, raw: true } };
+    case "set_favorite": case "save_custom_exercise": case "save_custom_split": case "remove_custom_split":
+    case "log_set": case "set_workout_feedback": case "set_exercise_feedback": case "cancel_workout": return { preferences: true };
+  }
+}
+/** The public page for a share link, as the app's Share plan builds it (`${origin}/p?s=${slug}`). */
+export const shareUrl = (slug: string, origin = "https://myoquant.com") => `${origin}/p?s=${slug}`;
+/** allowAboveMrv: the lifter tapped Apply in the app, so a Limit (MRV) overshoot is a warning, not a block. Agents stay strict.
+ *  shareOrigin: the app origin that serves /p for share links. */
+export function prepareChange(state: Snapshot, input: unknown, now = Date.now(), newId = () => crypto.randomUUID(), opts: { allowAboveMrv?: boolean; shareOrigin?: string } = {}): PreparedChange {
+  const requested = operationSchema.parse(input);
+  const op = canonicalOperation(requested);
   const next = structuredClone(state);
   const warnings: string[] = [];
   const catalog = exerciseCatalog(state);
   const findExercise = (id: string) => catalog.find(e => e.id === id);
   const requireMeso = (id: string) => {
     const meso = next.mesocycles.find(m => m.id === id);
-    requireThat(meso, "Mesocycle not found in your account.");
+    requireThat(meso, "Plan not found in your account.");
     return meso;
   };
   const active = () => {
@@ -49,14 +88,19 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
     for (const ex of exercises) requireThat(findExercise(ex.exerciseId), `Unknown exercise: ${ex.exerciseId}. Search the exercise catalog first.`);
     return exercises.map(e => ({ ...e, sets: [] }));
   };
+  // The plan menu's rules see the plans as they were before this change.
+  const menu = { activeWorkout: state.preferences.activeWorkout, mesocycles: state.mesocycles, history: state.history };
+  const refuse: (r: PlanRefusal) => never = r => { throw new AgentError(r.code, r.reason); };
   const noActive = () => requireThat(!state.preferences.activeWorkout, "Finish or cancel the in-progress workout before changing a routine.");
   let summary: string = op.action.replaceAll("_", " ");
+  const rowChange: Pick<Patch, "shares" | "revokeShares" | "reviewDecisions"> = {}, rowInverse: Pick<Patch, "revokeShares" | "restoreShares" | "reviewDecisions"> = {};
 
   switch (op.action) {
     case "create_routine": {
       requireThat(state.profile, "Set up your training profile before creating a routine.");
       requireThat(new Set(op.workouts.map(w => w.dayOfWeek)).size === op.workouts.length, "Use a different training day for each workout.");
-      const landmarks = { ...VOLUME_DEFAULTS[state.profile.trainingAge], ...state.profile.volumeLandmarks };
+      // Same effective landmarks as the app: experience, learned Limit, overrides, eating phase.
+      const landmarks = effectiveLandmarks({ profile: state.profile, mesocycles: state.mesocycles, lookup: findExercise });
       const priorities = Object.fromEntries(ALL_MUSCLE_GROUPS.map(m => [m, op.musclePriorities?.[m] ?? "normal"])) as NonNullable<Mesocycle["musclePriorities"]>;
       const meso = newMesocycle({ id: `meso-${newId()}`, name: op.name, split: op.split, durationWeeks: op.durationWeeks, active: false, createdAt: now, musclePriorities: priorities,
         workouts: op.workouts.map(w => ({ ...w, id: `workout-${newId()}`, completed: false, exercises: targets(w.exercises) })),
@@ -70,8 +114,8 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
     case "edit_week": {
       const meso = requireMeso(op.mesocycleId);
       noActive();
-      requireThat(!isBlockComplete(meso), "This mesocycle is complete. Create a new block instead.");
-      requireThat(op.week >= currentTrainingWeek(meso) && op.week <= meso.durationWeeks, "Only the current or a future week in this mesocycle can be edited.");
+      requireThat(!isBlockComplete(meso), "This plan is complete. Create a new plan instead.");
+      requireThat(op.week >= currentTrainingWeek(meso) && op.week <= meso.durationWeeks, "Only the current or a future week in this plan can be edited.");
       const before = workoutsForWeek(meso, op.week);
       requireThat(op.workouts.length === before.length && new Set(op.workouts.map(w => w.id)).size === before.length && op.workouts.every(w => before.some(b => b.id === w.id)), "Keep the same workout IDs and number of training days during a mesocycle.");
       const updated = before.map(old => {
@@ -99,12 +143,12 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
         volume[ex.primaryMuscle] += e.targetSets;
         for (const m of ex.secondaryMuscles) volume[m] += e.targetSets * 0.5;
       }
-      const defaults = VOLUME_DEFAULTS[state.profile?.trainingAge ?? "intermediate"];
+      const limits = effectiveLandmarks({ profile: state.profile ?? { trainingAge: "intermediate", dietPhase: "maintenance" }, mesocycles: state.mesocycles, lookup: findExercise });
       for (const muscle of ALL_MUSCLE_GROUPS) {
-        const limit = state.profile?.volumeLandmarks[muscle] ?? defaults[muscle];
-        if (volume[muscle] > limit.mrv && opts.allowAboveMrv) warnings.push(`${muscle} is above MRV: ${volume[muscle]} weighted sets (MRV ${limit.mrv}).`);
-        else requireThat(volume[muscle] <= limit.mrv, `${muscle}: ${volume[muscle]} weighted sets exceeds your MRV (${limit.mrv}). Reduce volume or review your landmarks separately.`);
-        if (volume[muscle] > limit.mav && volume[muscle] <= limit.mrv) warnings.push(`${muscle} is above MAV: ${volume[muscle]} weighted sets.`);
+        const limit = limits[muscle];
+        if (volume[muscle] > limit.mrv && opts.allowAboveMrv) warnings.push(`${muscle} is above its Limit: ${volume[muscle]} weighted sets (Limit ${limit.mrv}).`);
+        else if (volume[muscle] > limit.mrv) throw new AgentError("over_limit", `${muscle} would get ${volume[muscle]} weighted sets this week, over its Limit of ${limit.mrv}, so reduce its sets or change its landmarks first.`);
+        if (volume[muscle] > limit.mav && volume[muscle] <= limit.mrv) warnings.push(`${muscle} is above its Sweet spot: ${volume[muscle]} weighted sets.`);
       }
       meso.weekWorkouts = { ...meso.weekWorkouts, [String(op.week)]: updated };
       summary = `Update week ${op.week} of ${meso.name}. Other weeks, volume landmarks, block duration, and completed history stay intact.`;
@@ -113,19 +157,82 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
         : "Weekly workout targets become that week's sets. Automatic progression is off, so sessions repeat the last logged weight and reps.");
       break;
     }
-    case "rename_routine": requireMeso(op.mesocycleId).name = op.name; summary = `Rename routine to ${op.name}.`; break;
+    case "rename_plan": {
+      const meso = requireMeso(op.mesocycleId), from = meso.name;
+      meso.name = op.name; summary = `Rename ${from} to ${op.name}.`; break;
+    }
+    case "skip_week": {
+      const meso = requireMeso(op.mesocycleId);
+      const skipped = skipThisWeek(meso, menu, op.workoutIds, now);
+      if (!skipped.ok) refuse(skipped.refusal);
+      Object.assign(meso, skipped.fields);
+      summary = `Skip ${skipped.skipped.map(w => w.name).join(", ")} in week ${skipped.week} of ${meso.name}. Skipped workouts close without a record or XP.`;
+      break;
+    }
+    case "duplicate_plan": {
+      const source = requireMeso(op.mesocycleId);
+      const copy = duplicatePlan(source, op.name, { id: `meso-${newId()}`, createdAt: now });
+      next.mesocycles.push(copy);
+      summary = `Duplicate ${source.name} as ${copy.name}: an inactive copy with no logged sessions.`;
+      break;
+    }
+    case "end_plan": {
+      const meso = requireMeso(op.mesocycleId);
+      const blocked = endBlocker(meso, menu); if (blocked) refuse(blocked);
+      meso.active = false; summary = `End ${meso.name}. Its logged sessions and history are kept.`; break;
+    }
     case "set_routine_active": {
       noActive(); const meso = requireMeso(op.mesocycleId);
       if (op.active) {
-        requireThat(!isBlockComplete(meso), "A completed mesocycle cannot be restarted. Create a new routine.");
+        requireThat(!isBlockComplete(meso), "A completed plan cannot be restarted. Create a new routine.");
         requireThat(!next.mesocycles.some(m => m.active && m.id !== meso.id), "End the active routine before activating another. This preserves the current block.");
       }
       meso.active = op.active; summary = `${op.active ? "Activate" : "End"} ${meso.name}. Completed workouts are retained.`; break;
     }
-    case "delete_unused_routine": {
-      noActive(); const meso = requireMeso(op.mesocycleId);
-      requireThat(!meso.active && !(meso.completedWorkouts?.length) && !meso.workouts.some(w => w.completed) && !state.history.some(h => h.mesocycleId === meso.id), "Only unused, inactive routines can be deleted. End a trained routine to keep its history.");
-      next.mesocycles = next.mesocycles.filter(m => m.id !== meso.id); summary = `Delete unused routine ${meso.name}.`; break;
+    case "delete_plan": {
+      const meso = requireMeso(op.mesocycleId);
+      const blocked = deleteBlocker(meso, menu); if (blocked) refuse(blocked);
+      // The old name keeps its old contract, so an agent written against it can never delete the active plan.
+      if (requested.action === "delete_unused_routine" && meso.active) throw new AgentError("plan_is_active", "This plan is active, so end it first or use delete_plan.");
+      next.mesocycles = next.mesocycles.filter(m => m.id !== meso.id); summary = `Delete ${meso.name}. It has no logged sessions.`; break;
+    }
+    case "create_share_link": {
+      // The same frozen snapshot the app's Share plan stores; later plan edits never change it.
+      const meso = requireMeso(op.mesocycleId), slug = newShareSlug();
+      rowChange.shares = [{ slug, mesocycleId: meso.id, snapshot: planSnapshot(meso, findExercise) }];
+      rowInverse.revokeShares = [slug];
+      const live = (state.shares ?? []).filter(s => s.mesocycleId === meso.id && s.revokedAt === null).length;
+      if (live) warnings.push(`${meso.name} already has ${live} live link${live === 1 ? "" : "s"} (list_share_links). This makes another one.`);
+      summary = `Share ${meso.name} at ${shareUrl(slug, opts.shareOrigin)}: anyone with the link sees a read-only copy of the plan as it is now.`;
+      break;
+    }
+    case "revoke_share_link": {
+      const link = (state.shares ?? []).find(s => s.slug === op.slug);
+      if (!link) throw new AgentError("share_not_found", "No share link with that slug in your account. Read list_share_links first.");
+      if (link.revokedAt !== null) throw new AgentError("share_revoked", "That share link is already revoked.");
+      rowChange.revokeShares = [link.slug];
+      rowInverse.restoreShares = [link.slug];
+      summary = `Revoke the share link ${link.slug}${link.mesocycleId ? ` for ${state.mesocycles.find(m => m.id === link.mesocycleId)?.name ?? "a deleted plan"}` : ""}. Its page shows the link is gone.`;
+      warnings.push("Undo (preview_undo) brings the same link back while nothing newer has changed.");
+      break;
+    }
+    case "decide_review_suggestion": {
+      // The review card's rules and plan change (src/lib/review/decide.ts); the card runs this same case (decideOnCard).
+      const review = (state.weeklyReviews ?? []).find(r => r.id === op.reviewId);
+      if (!review) throw new AgentError("review_not_found", "No weekly review with that ID in your account. Read get_weekly_reviews first.");
+      const meso = state.mesocycles.find(m => m.id === review.mesocycleId);
+      const decided = decideSuggestion(meso, review, op.suggestionId, op.decision, { workoutInProgress: !!state.preferences.activeWorkout, lookup: findExercise });
+      // The lifter chose Ember's suggestion, so a Limit (MRV) overshoot is a warning, as when they tap Apply in the app.
+      const edited = decided.edit ? prepareChange(state, decided.edit, now, newId, { allowAboveMrv: true }) : undefined;
+      if (edited) warnings.push(...edited.warnings);
+      const updated = decided.deloaded ?? edited?.patch.mesocycles?.find(m => m.id === review.mesocycleId);
+      if (updated) next.mesocycles = next.mesocycles.map(m => m.id === updated.id ? updated : m);
+      rowChange.reviewDecisions = [{ id: review.id, decisions: decided.decisions }];
+      rowInverse.reviewDecisions = [{ id: review.id, decisions: review.decisions }];
+      const title = `"${decided.proposal.title}" from Ember's week ${review.week} review of ${meso!.name}`;
+      summary = op.decision === "apply" ? `Apply ${title}: ${decided.deloaded ? `the deload moves up to week ${review.week + 1}` : `week ${review.week + 1} changes`}, and the suggestion shows as applied.`
+        : `Dismiss ${title}. The plan stays as it is.`;
+      break;
     }
     case "update_settings": {
       requireThat(Object.keys(op.settings).length, "Provide at least one setting.");
@@ -134,7 +241,19 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
       if (op.settings.weightUnit && op.settings.weightUnit !== before.weightUnit) {
         requireThat(!state.preferences.activeWorkout && !state.history.length && !state.mesocycles.some(m => m.completedWorkouts?.length || [...m.workouts, ...Object.values(m.weekWorkouts ?? {}).flat()].some(w => w.completed || w.exercises.some(e => e.suggestedWeight || e.sets.some(s => s.weight)))), "Units cannot change through an agent after loads are stored. Existing records do not reliably record their original unit.");
       }
-      next.profile = { ...before, ...op.settings, volumeLandmarks: { ...before.volumeLandmarks, ...op.settings.volumeLandmarks } };
+      const { volumeLandmarks: landmarkChanges, ...fields } = op.settings;
+      next.profile = { ...before, ...fields, volumeLandmarks: { ...before.volumeLandmarks } };
+      // "automatic" stores the experience defaults, as the app's reset does, so the muscle follows experience and the learned limit again.
+      for (const [m, value] of Object.entries(landmarkChanges ?? {}) as [MuscleGroup, VolumeLandmarks | "automatic"][]) {
+        next.profile.volumeLandmarks[m] = value === "automatic" ? { ...VOLUME_DEFAULTS[next.profile.trainingAge][m] } : value;
+      }
+      // Ranked goals keep `goal` in step: a new list sets it, a lone goal moves to the top of the list.
+      if (op.settings.goals) Object.assign(next.profile, withGoals(op.settings.goals, before.goal));
+      else if (op.settings.goal && op.settings.goal !== before.goal) next.profile.goals = promoteGoal(goalsOf(before), op.settings.goal);
+      if (op.settings.notes !== undefined) {
+        const notes = cleanProfileNotes(op.settings.notes);
+        if (notes) next.profile.notes = notes; else delete next.profile.notes;
+      }
       summary = `Update settings: ${Object.keys(op.settings).join(", ")}.`; break;
     }
     case "set_favorite": {
@@ -162,12 +281,12 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
     case "remove_custom_split": next.preferences.customSplits = next.preferences.customSplits.filter(s => s.id !== op.splitId); break;
     case "start_workout": {
       noActive(); const meso = requireMeso(op.mesocycleId);
-      requireThat(meso.active && !isBlockComplete(meso), "Choose an active, unfinished mesocycle.");
+      requireThat(meso.active && !isBlockComplete(meso), "Choose an active, unfinished plan.");
       requireThat(op.week === currentTrainingWeek(meso), "Finish the current training week before starting a later week.");
       requireThat(!(meso.completedWorkouts ?? []).some(c => c.week === op.week && c.workoutId === op.workoutId), "This workout slot is already complete.");
       // Same lifecycle as the app: the week's sets are decided once (on its first start), then the session is built.
       const prepared = prepareSession({ meso, workoutId: op.workoutId, week: op.week, checkIn: op.checkIn, profile: state.profile,
-        lookup: (eid: string) => findExercise(eid), weightUnit: state.profile?.weightUnit ?? "kg" });
+        lookup: (eid: string) => findExercise(eid), weightUnit: state.profile?.weightUnit ?? "kg", mesocycles: state.mesocycles });
       if (prepared.meso !== meso) next.mesocycles = next.mesocycles.map(m => m.id === meso.id ? prepared.meso : m);
       next.preferences.activeWorkout = { ...prepared.workout, startedAt: now }; break;
     }
@@ -203,10 +322,28 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
       if (op.stimulus) ex.stimulus = op.stimulus;
       break;
     }
+    case "set_workout_note": {
+      // A finished workout lives on its plan's record and in a history row; both carry its feedback.
+      const meso = next.mesocycles.find(m => m.id === op.mesocycleId);
+      const record = meso?.completedWorkouts?.find(r => r.completedAt === op.completedAt);
+      const rows = next.history.filter(h => h.mesocycleId === op.mesocycleId && h.completedAt === op.completedAt);
+      if (!record && !rows.length) throw new AgentError("workout_not_finished", "No finished workout matches. Notes for the workout in progress go through set_workout_feedback.");
+      const text = op.notes.trim();
+      const withNote = (feedback: WorkoutFeedback | undefined): WorkoutFeedback | undefined => {
+        const rest: WorkoutFeedback = { ...(feedback ?? { jointIssues: "none" }) };
+        delete rest.notes;
+        return text ? { ...rest, notes: text } : feedback ? rest : undefined;
+      };
+      if (record) record.feedback = withNote(record.feedback);
+      for (const w of meso?.workouts ?? []) if (w.completed && w.completedAt === op.completedAt) w.feedback = withNote(w.feedback);
+      for (const h of rows) h.feedback = withNote(h.feedback);
+      summary = text ? `Set the note on ${rows[0]?.name ?? meso?.workouts.find(w => w.id === record?.workoutId)?.name ?? "the workout"} finished ${new Date(op.completedAt).toISOString().slice(0, 10)}.` : "Clear the note on a finished workout.";
+      break;
+    }
     case "finish_workout": {
       const workout = active();
       const meso = owningMesocycle(next.mesocycles, workout);
-      requireThat(meso, "The in-progress workout no longer belongs to an active mesocycle.");
+      requireThat(meso, "The in-progress workout no longer belongs to an active plan.");
       const week = sessionWeek(meso, workout);
       requireThat(week >= 1 && week <= meso.durationWeeks && !(meso.completedWorkouts ?? []).some(c => c.week === week && c.workoutId === workout.id), "This workout slot is invalid or already completed.");
       requireThat(workout.exercises.some(e => e.sets.some(s => s.completed)), "Log at least one set before completing a workout.");
@@ -231,6 +368,13 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
   for (const old of state.mesocycles) if (!next.mesocycles.some(m => m.id === old.id)) { (patch.deleteMesocycleIds ??= []).push(old.id); (inverse.mesocycles ??= []).push(old); }
   const history = next.history.filter(w => !state.history.some(h => h.id === w.id));
   if (history.length) patch.history = history;
+  for (const row of next.history) {
+    const old = state.history.find(h => h.id === row.id);
+    if (!old || same(old.feedback, row.feedback)) continue;
+    (patch.historyFeedback ??= []).push({ id: row.id, feedback: row.feedback ?? null });
+    (inverse.historyFeedback ??= []).push({ id: row.id, feedback: old.feedback ?? null });
+  }
+  Object.assign(patch, rowChange); Object.assign(inverse, rowInverse);
   requireThat(Object.keys(patch).length, "The requested change is already applied or makes no change.");
-  return { action: op.action, scope: actionScopes[op.action], patch, inverse, summary, warnings, diff: diffValues(inverse, patch), undoable: op.action !== "finish_workout" };
+  return { action: op.action, scope: actionScopes[op.action], patch, inverse, summary, warnings, diff: diffValues(inverse, patch), undoable: actionUndoable[op.action] };
 }

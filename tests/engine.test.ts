@@ -245,12 +245,14 @@ test("the week is split evenly over every exercise slot, not evenly over session
   assert.deepEqual(setsIn(meso, "s1"), [2], "the lone exercise on day B does not carry half the week");
 });
 
-test("profile: beginners never drop below 2 left and cutting keeps the same load step", () => {
+test("profile: beginners never drop below 2 left and cutting holds load a little longer", () => {
   const meso = legsMeso();
   meso.completedWorkouts = [record("legs-a", 1, 1000, [squatAt(100, 10)])];
   assert.equal(squat(build(meso, 4, {}, { trainingAge: "beginner", dietPhase: "maintenance" })).targetRIR, 2);
   assert.equal(squat(build(meso, 4)).targetRIR, 0, "defaults to intermediate");
-  assert.equal(squat(build(meso, 2, {}, { trainingAge: "intermediate", dietPhase: "hypocaloric" })).sets[0].weight, 102.5);
+  const cut = squat(build(meso, 2, {}, { trainingAge: "intermediate", dietPhase: "hypocaloric" }));
+  assert.equal(cut.sets[0].weight, 100, "cutting: same weight, more reps first");
+  assert.ok(cut.sets[0].reps > 10);
   assert.equal(squat(build(meso, 2)).sets[0].weight, 102.5, "defaults to maintenance");
 });
 

@@ -43,7 +43,7 @@ function Stepper({
         <IconButton label={`Less ${label.toLowerCase()}`} onClick={onMinus} disabled={minusOff} className="disabled:opacity-30">
           <Minus size={16} aria-hidden="true" />
         </IconButton>
-        <span className="min-w-[72px] text-center text-[15px] font-semibold tabular-nums">{value}</span>
+        <span className="min-w-[72px] text-center text-base font-semibold tabular-nums">{value}</span>
         <IconButton label={`More ${label.toLowerCase()}`} onClick={onPlus} disabled={plusOff} className="disabled:opacity-30">
           <Plus size={16} aria-hidden="true" />
         </IconButton>
@@ -114,7 +114,7 @@ export function ExerciseSettingsSheet({
       }
     >
       <div className="space-y-6 pb-1">
-        <p className="text-sm text-text-muted">Change this if your gym&apos;s machines or dumbbells go up in different jumps.</p>
+        <p className="hidden text-sm text-text-muted md:block">Change this if your gym&apos;s machines or dumbbells go up in different jumps.</p>
 
         <div className="space-y-3">
           <p className="text-sm font-semibold">Rep range</p>

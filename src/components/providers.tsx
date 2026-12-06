@@ -1,16 +1,19 @@
 "use client";
 
 import { useEffect } from "react";
+import dynamic from "next/dynamic";
 import { MotionConfig } from "framer-motion";
 import { ToastProvider } from "@/components/toast";
 import { AuthProvider } from "@/lib/auth";
 import { flushPendingWorkoutSync, useAppStore } from "@/lib/store";
 import { registerCustomExerciseLookup } from "@/lib/exercises";
 import { CloudChanges } from "@/components/cloud-changes";
-import { CelebrationChain } from "@/components/celebrations/celebration-chain";
-import { AccentTheme } from "@/components/look";
 import { startOutboxLoop } from "@/lib/outbox";
 import { captureInstallPrompt } from "@/lib/install";
+
+// Shown only after a session or for a lesson, so they load after the first paint instead of with every page.
+const CelebrationChain = dynamic(() => import("@/components/celebrations/celebration-chain").then((m) => m.CelebrationChain), { ssr: false });
+const LessonDrawerHost = dynamic(() => import("@/components/learn/lesson-drawer").then((m) => m.LessonDrawerHost), { ssr: false });
 
 function CustomExerciseBridge() {
   const customExercises = useAppStore((s) => s.customExercises);
@@ -59,7 +62,7 @@ if (typeof window !== "undefined") {
     try {
       origRelease.call(this, pointerId);
     } catch {
-      // Pointer already released — safe to ignore
+      // Pointer already released: safe to ignore
     }
   };
 }
@@ -76,7 +79,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           <CloudChanges />
           {children}
           <CelebrationChain />
-          <AccentTheme />
+          <LessonDrawerHost />
         </ToastProvider>
       </AuthProvider>
     </MotionConfig>

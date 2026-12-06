@@ -15,17 +15,17 @@ export function AccountSection() {
   return (
     <SettingsGroup
       title="Account"
-      intro="You're using Myoquant without an account. Your training is saved in this browser on this phone and is never sent anywhere."
     >
       <SettingsRow
         label="Your data"
         value="This phone only"
         hint="Clearing your browser's data deletes it. Export a backup now and then (Data, below)."
+        subtext
       />
       {isSupabaseConfigured && (
         <SettingsRow
           label="Create an account"
-          hint="Backs up and syncs your training. What's on this phone moves into the new account."
+          hint="What's on this phone moves into the new account."
           onClick={() => router.push("/auth?account=1")}
         />
       )}

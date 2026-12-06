@@ -56,6 +56,7 @@ export function useHistoryLayer(active: boolean, onPop: () => boolean | void) {
     if (!active) return;
     install();
     let cancelled = false;
+    const path = window.location.pathname;
     const layer: Layer = {
       pop: () => {
         pushed.current = false;
@@ -77,7 +78,8 @@ export function useHistoryLayer(active: boolean, onPop: () => boolean | void) {
       const i = stack.indexOf(layer);
       if (i >= 0) stack.splice(i, 1);
       // Closed by the app (not by back): drop our entry so back does not hit a dead step.
-      if (pushed.current) {
+      // Not when the app has moved to another page (a link out of the view): going back would undo that move.
+      if (pushed.current && window.location.pathname === path) {
         pushed.current = false;
         pendingPops += 1;
         window.history.back();

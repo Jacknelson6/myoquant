@@ -32,9 +32,9 @@ export function ReviewStep({ h, onCreate, onFixDay }: { h: MesocycleDraftState; 
       footer={
         <>
           {!summary.canCreate && <p className="mb-2 text-center text-xs text-text-muted">Fix the items above to create it.</p>}
-          <Button size="lg" pill block onClick={onCreate} disabled={!summary.canCreate || !h.hasProfile}>
+          <Button size="lg" block onClick={onCreate} disabled={!summary.canCreate || !h.hasProfile}>
             <Check size={16} aria-hidden="true" />
-            Create mesocycle
+            Create plan
           </Button>
         </>
       }
@@ -75,7 +75,7 @@ export function ReviewStep({ h, onCreate, onFixDay }: { h: MesocycleDraftState; 
           value={draft.name}
           onChange={(e) => h.setName(e.target.value)}
           placeholder={fallbackName}
-          className="h-12 w-full rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-[15px] text-foreground placeholder:text-text-muted focus:border-white/30"
+          className="h-12 w-full rounded-[16px] border border-white/[0.1] bg-white/[0.04] px-4 text-base text-foreground placeholder:text-text-muted focus:border-white/30"
         />
       </label>
 
@@ -88,7 +88,7 @@ export function ReviewStep({ h, onCreate, onFixDay }: { h: MesocycleDraftState; 
           onChange={(v) => h.setDuration(Number(v))}
           options={DURATION_OPTIONS.map((w) => ({ value: String(w), label: String(w) }))}
         />
-        <p className="mt-2 text-xs text-text-muted">
+        <p className="mt-2 hidden text-xs text-text-muted md:block">
           {plural(draft.durationWeeks - 1, "training week")} and 1 easy deload week
         </p>
       </div>
@@ -101,7 +101,7 @@ export function ReviewStep({ h, onCreate, onFixDay }: { h: MesocycleDraftState; 
 
       <section className="mt-8" aria-labelledby="volume-title">
         <h3 id="volume-title" className="text-xl font-normal tracking-[-0.01em]">Weekly sets</h3>
-        <p className="mt-1 text-sm text-text-muted">
+        <p className="mt-1 hidden text-sm text-text-muted md:block">
           Growing muscles add a few sets each week. Maintained muscles hold steady. The last bar is the deload.
         </p>
         {!h.hasProfile || trained.length === 0 ? (
@@ -120,7 +120,7 @@ export function ReviewStep({ h, onCreate, onFixDay }: { h: MesocycleDraftState; 
                   {v.weeklySets.map((sets, i) => (
                     <span
                       key={i}
-                      className={`flex-1 rounded-md ${i === v.weeklySets.length - 1 ? "bg-white/20" : "bg-white/75"}`}
+                      className={`flex-1 rounded-[4px] ${i === v.weeklySets.length - 1 ? "bg-white/20" : "bg-white/75"}`}
                       style={{ height: `${Math.max(4, (sets / tallest) * 32)}px` }}
                     />
                   ))}
