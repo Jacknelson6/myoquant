@@ -117,7 +117,10 @@ async function start(userId: string, deps: HandlerDeps) {
 function callback(url: URL, deps: HandlerDeps): Response {
   const to = new URL(deps.settingsUrl);
   const code = url.searchParams.get("code"), state = url.searchParams.get("state");
-  if (url.searchParams.get("error") || !code || !state) to.searchParams.set("oura", "cancelled");
+  // The lifter saying no (or coming back without a code) is a cancel; any other Oura error is an error.
+  const error = url.searchParams.get("error");
+  if (error && error !== "access_denied") to.searchParams.set("oura", "error");
+  else if (error || !code || !state) to.searchParams.set("oura", "cancelled");
   else { to.searchParams.set("oura_code", code); to.searchParams.set("oura_state", state); }
   return new Response(null, { status: 302, headers: { Location: to.toString(), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
 }

@@ -122,6 +122,10 @@ test("callback changes nothing: it only hands the code and state back to Setting
   const cancelled = new URL((await callback(`error=access_denied&state=${state}`)).headers.get("location")!);
   assert.equal(cancelled.searchParams.get("oura"), "cancelled");
   assert.equal(cancelled.searchParams.get("oura_code"), null);
+  const failed = new URL((await callback(`error=server_error&state=${state}`)).headers.get("location")!);
+  assert.equal(failed.searchParams.get("oura"), "error", "an Oura failure is an error, not a cancel");
+  const empty = new URL((await callback("")).headers.get("location")!);
+  assert.equal(empty.searchParams.get("oura"), "cancelled", "back without a code is a cancel");
 });
 
 test("complete: exchanges the code with the verifier, stores encrypted tokens, backfills 28 days", async () => {

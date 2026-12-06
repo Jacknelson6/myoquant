@@ -19,7 +19,6 @@ import { LEVEL_TONE } from "@/components/settings/recovery-section";
 /** The Check-in waits this long for a fresh Oura sync; it never blocks starting the workout. */
 const SYNC_WAIT_MS = 2000;
 
-const sleepWords = (mins: number) => `${Math.floor(mins / 60)} h ${mins % 60} min of sleep`;
 
 /** Today's recovery above the soreness questions (spec #52). Soreness answers stay the lifter's own. */
 function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: boolean) => void }) {
@@ -30,7 +29,7 @@ function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: bool
   if (connection.status !== "connected") {
     return (
       <p className="mb-4 rounded-2xl bg-white/[0.05] px-3 py-2.5 text-sm text-text-muted">
-        {connection.status === "not_sharing" ? "Oura is not sharing data, so recovery changes nothing today." : "Reconnect Oura in Settings to use recovery data."}
+        {connection.status === "not_sharing" ? "Oura isn't sharing data" : "Reconnect Oura in Settings"}
       </p>
     );
   }
@@ -38,20 +37,19 @@ function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: bool
   if (!reading) {
     return (
       <p className="mb-4 rounded-2xl bg-white/[0.05] px-3 py-2.5 text-sm text-text-muted">
-        No recovery data for today yet. Open the Oura app to sync.
+        No Oura data yet today
       </p>
     );
   }
   const holds = readinessHoldsLoad(reading, profile);
-  const parts = [reading.score !== undefined ? `Oura readiness ${reading.score}, ${LEVEL_WORDS[reading.level].toLowerCase()}.` : `Recovery ${LEVEL_WORDS[reading.level].toLowerCase()}.`,
-    reading.sleepMinutes !== undefined ? `${sleepWords(reading.sleepMinutes)}.` : ""].filter(Boolean);
+  const parts = [reading.score !== undefined ? `Readiness ${reading.score}` : "Recovery", LEVEL_WORDS[reading.level].toLowerCase()];
   return (
     <div className="mb-4 rounded-2xl bg-white/[0.05] px-3 py-2.5">
       <p className="flex items-center gap-2 text-sm">
         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", TONE_DOT[LEVEL_TONE[reading.level]])} aria-hidden="true" />
-        <span>{parts.join(" ")}</span>
+        <span>{parts.join(", ")}</span>
       </p>
-      <p className="mt-0.5 text-xs text-text-muted">This morning{holds && !ignore ? ". Weights hold today." : ""}</p>
+      {holds && !ignore && <p className="mt-0.5 text-xs text-text-muted">Weights hold today</p>}
       {(reading.level === "low" || reading.level === "very_low") && (
         <button
           type="button"
@@ -60,7 +58,7 @@ function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: bool
           onClick={() => onIgnore(!ignore)}
           className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-3 text-left text-sm text-foreground/85 outline-none focus-visible:ring-2 focus-visible:ring-accent-text"
         >
-          Ignore recovery data today
+          Ignore today
           <span className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors duration-150", ignore ? "bg-accent-text" : "bg-white/15")} aria-hidden="true">
             <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white transition-[left] duration-150 motion-reduce:transition-none", ignore ? "left-[18px]" : "left-0.5")} />
           </span>

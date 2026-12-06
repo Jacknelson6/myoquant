@@ -39,6 +39,7 @@ const db = {
   mesocycles: state.mesocycles.map(m => ({ id: m.id, user_id: user.id, name: m.name, split: m.split, duration_weeks: m.durationWeeks, start_week: m.startWeek, workouts: m.workouts, volume_progression: m.volumeProgression, created_at: new Date(m.createdAt).toISOString(), active: m.active, completed_workouts: m.completedWorkouts, week_workouts: m.weekWorkouts, muscle_priorities: null, report: null })) as Record<string, unknown>[],
   prefs: { user_id: user.id, favorite_exercises: [], custom_splits: [], custom_exercises: [], onboarding_complete: true, active_workout: null } as Record<string, unknown>,
   reviews: [] as Record<string, unknown>[],
+  oura: (process.env.QA_OURA === "connected" ? ouraConnection() : null) as Record<string, unknown> | null,
 };
 const epoch = 0;
 const log: { t: number; method: string; path: string; body?: unknown }[] = [];
@@ -102,11 +103,30 @@ const server = createServer(async (req, res) => {
   else if (path.endsWith("/functions/v1/myoquant-note-check")) {
     result = { flags: /knee|pain|hurt/i.test(String(body.note ?? "")) && body.muscles?.[0] ? [{ muscle: body.muscles[0], kind: "pain", probability: 0.9 }] : [] };
   }
+  else if (path.endsWith("/functions/v1/myoquant-wearables")) {
+    // Oura stand-in. "start" sends the lifter to a local page (Back from it exercises the restored-sheet path);
+    // "complete" connects. QA_OURA=connected starts connected.
+    if (body.action === "start") result = { url: "http://localhost:3129/terms" };
+    else if (body.action === "complete") { db.oura = ouraConnection(); result = { connection: db.oura }; }
+    else if (body.action === "disconnect") { db.oura = null; result = { ok: true }; }
+    else result = { connection: db.oura, days: db.oura ? ouraDays() : [] };
+  }
   else result = [];
   function upsertProfile() { Object.assign(db.profile, rows(body)[0]); status = wantsRows ? 200 : 204; result = wantsRows ? [db.profile] : undefined; }
   if (status === 204 || result === undefined) { res.writeHead(status === 200 ? 204 : status); res.end(); return; }
   res.setHeader("Content-Type", "application/json"); res.writeHead(status); res.end(JSON.stringify(result));
 });
+function ouraConnection() {
+  return { id: "oura-conn", provider: "oura", status: "connected", scopes: ["daily", "heartrate"], connectedAt: Date.now(), lastSyncedAt: Date.now() - 5 * 60_000, lastError: null };
+}
+function ouraDays() {
+  const scores = [82, 76, 61, 88, 70, 52, 79];
+  return scores.map((score, i) => {
+    const d = new Date(Date.now() - (6 - i) * 86_400_000);
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return { day, provider: "oura", readinessScore: score, sleepMinutes: 420, hrvMs: 48, restingHr: 52 };
+  });
+}
 server.listen(3130, "127.0.0.1", () => console.log("Local Supabase browser fixture at 127.0.0.1:3130"));
 process.on("SIGTERM", () => server.close());
 process.on("SIGINT", () => server.close());

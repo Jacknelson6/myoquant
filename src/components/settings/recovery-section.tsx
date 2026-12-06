@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
@@ -11,21 +11,19 @@ import { cn } from "@/lib/utils";
 import { dayBefore, LEVEL_WORDS, levelFor, localDay } from "@/lib/training/recovery";
 import type { RecoveryLevel } from "@/lib/training/types";
 import { completeOuraConnect, disconnectOura, startOuraConnect, syncRecovery } from "@/lib/wearables/client";
+import { CONNECT_IDLE, connectReducer, readConnectReturn, RETURN_PARAMS } from "@/lib/wearables/connect-flow";
+import { OuraWordmark } from "@/components/brand/oura-wordmark";
 import type { WearableStatus } from "@/lib/wearables/types";
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
 export const LEVEL_TONE: Record<RecoveryLevel, Tone> = { good: "good", normal: "neutral", low: "warn", very_low: "bad", none: "neutral" };
-const STATUS_WORDS: Record<WearableStatus, string> = { connected: "Connected", needs_reconnect: "Reconnect Oura", not_sharing: "Not sharing" };
 const STATUS_HINT: Record<WearableStatus, string> = {
   connected: "",
-  needs_reconnect: "Oura access was removed or expired. Connect again to keep using it.",
-  not_sharing: "Oura is not sharing data. Gen3 and later rings need an active Oura Membership.",
+  needs_reconnect: "Tap to reconnect",
+  not_sharing: "Needs an Oura Membership",
 };
-const RETURN_COPY: Record<string, { text: string; tone: "success" | "error" }> = {
-  connected: { text: "Oura connected", tone: "success" },
-  cancelled: { text: "Oura was not connected. Nothing changed.", tone: "success" },
-  error: { text: "Couldn't connect Oura. Try again.", tone: "error" },
-};
+const CONNECTED_TOAST = "Oura connected";
+const ERROR_TOAST = "Couldn't connect Oura. Try again.";
 
 type Mode = "on" | "off";
 const MODES: { value: Mode; label: string }[] = [{ value: "on", label: "On" }, { value: "off", label: "Off" }];
@@ -46,42 +44,65 @@ export function RecoverySection() {
   const adjusts = useAppStore((s) => s.profile?.recoveryAdjusts !== false);
   const updateRecoveryAdjusts = useAppStore((s) => s.updateRecoveryAdjusts);
   const { showToast } = useToast();
-  const [consentOpen, setConsentOpen] = useState(false);
-  const [connecting, setConnecting] = useState(false);
-  const [connectError, setConnectError] = useState<string | null>(null);
+  const [flow, dispatch] = useReducer(connectReducer, CONNECT_IDLE);
+  // Bumped on every open and close, so a start that resolves after the lifter closed the sheet goes nowhere.
+  const attempt = useRef(0);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [disconnectError, setDisconnectError] = useState<string | null>(null);
 
   // Back from Oura's consent page: finish the connect with this session (the code and state come back in the
   // address), say what happened once, and drop them from the address straight away.
+  // A cancel says nothing (nothing changed); only a finished connect or an Oura error gets a toast.
   useEffect(() => {
     if (!user) return;
     const url = new URL(window.location.href);
-    const flag = url.searchParams.get("oura"), code = url.searchParams.get("oura_code"), state = url.searchParams.get("oura_state");
-    if (!flag && !code) {
+    const ret = readConnectReturn(url.searchParams);
+    if (ret.kind === "none") {
       void syncRecovery();
       return;
     }
-    for (const k of ["oura", "oura_code", "oura_state"]) url.searchParams.delete(k);
+    for (const k of RETURN_PARAMS) url.searchParams.delete(k);
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
-    const say = (result: string) => { const copy = RETURN_COPY[result]; if (copy) showToast(copy.text, copy.tone); };
-    if (code && state) void completeOuraConnect(code, state).then(say);
-    else if (flag) { say(flag); void syncRecovery(); }
+    if (ret.kind === "complete") {
+      void completeOuraConnect(ret.code, ret.state).then((r) => showToast(r === "connected" ? CONNECTED_TOAST : ERROR_TOAST, r === "connected" ? "success" : "error"));
+      return;
+    }
+    if (ret.kind === "error") showToast(ERROR_TOAST, "error");
+    void syncRecovery();
   }, [user, showToast]);
+
+  // Back from Oura's page with the browser's Back button: the page comes back from the back-forward cache with the
+  // sheet still open and busy. Reset it so the lifter is never locked in. Also covers the page simply being shown
+  // again when the navigation to Oura never happened.
+  useEffect(() => {
+    const back = () => { attempt.current += 1; dispatch({ type: "returned" }); };
+    const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) back(); };
+    const onVisible = () => { if (document.visibilityState === "visible") back(); };
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
 
   const connection = recovery?.connection ?? null;
 
+  const openConsent = () => { attempt.current += 1; dispatch({ type: "open" }); };
+  const closeConsent = () => { attempt.current += 1; dispatch({ type: "close" }); };
+
   async function connect() {
-    setConnecting(true);
-    setConnectError(null);
+    if (flow.busy) return;
+    const mine = ++attempt.current;
+    dispatch({ type: "start" });
     const res = await startOuraConnect();
+    if (mine !== attempt.current) return; // closed or reset while waiting
     if ("url" in res) {
       window.location.assign(res.url);
       return;
     }
-    setConnecting(false);
-    setConnectError(res.error);
+    dispatch({ type: "failed", error: res.error });
   }
 
   async function disconnect() {
@@ -104,44 +125,32 @@ export function RecoverySection() {
   const overlays = (
     <>
       <Sheet
-        open={consentOpen}
-        onClose={() => !connecting && setConsentOpen(false)}
+        open={flow.open}
+        onClose={closeConsent}
         title="Connect Oura"
-        description="Recovery data can only make your training easier, never harder."
         footer={
           <div className="grid grid-cols-2 gap-3">
-            <Button variant="secondary" onClick={() => setConsentOpen(false)} disabled={connecting}>
+            <Button variant="secondary" onClick={closeConsent}>
               Cancel
             </Button>
-            <Button onClick={connect} disabled={connecting}>
-              {connecting ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
-              Continue to Oura
+            <Button onClick={connect} disabled={flow.busy}>
+              {flow.busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
+              Continue
             </Button>
           </div>
         }
       >
-        <div className="space-y-3 text-sm leading-relaxed text-text-muted">
-          <p>
-            <span className="text-foreground">What Myoquant reads:</span> your daily readiness score and its contributors, sleep time,
-            overnight HRV, lowest resting heart rate and temperature deviation. Nothing else: no heart rate streams, workouts, location or tags.
-          </p>
-          <p>
-            <span className="text-foreground">Why:</span> on a low day the coach keeps your weights where they were instead of adding load.
-            It never adds sets, weight or reps because of recovery data.
-          </p>
-          <p>
-            <span className="text-foreground">Where it is kept:</span> on Myoquant&apos;s servers, for at most 60 days. Your Oura sign-in
-            stays with Oura; Myoquant never sees your password.
-          </p>
-          <p>
-            Your Oura data is never sold, never shown to other people and never sent to any AI, including Claude or ChatGPT.
-            Disconnect at any time to delete it.
-          </p>
-          <p>Gen3 and later rings need an active Oura Membership to share data.</p>
-          <p>
-            <Link href="/privacy" className="text-accent-text underline underline-offset-2">Privacy policy</Link>
-          </p>
-          {connectError && <p role="alert" className="text-danger">{connectError}</p>}
+        <div className="space-y-4 text-sm text-text-muted">
+          <div className="flex justify-center py-4">
+            <OuraWordmark width={72} />
+          </div>
+          <ul className="space-y-2">
+            <li>Readiness, sleep, HRV, heart rate</li>
+            <li>Only ever eases your training</li>
+            <li>Never sold or sent to AI</li>
+          </ul>
+          <Link href="/privacy" className="inline-block text-xs text-text-light underline underline-offset-2">Privacy</Link>
+          {flow.error && <p role="alert" className="text-danger">{flow.error}</p>}
         </div>
       </Sheet>
 
@@ -162,8 +171,7 @@ export function RecoverySection() {
         }
       >
         <div className="space-y-3 text-sm text-text-muted">
-          <p>This removes Myoquant&apos;s access to Oura and deletes every stored Oura reading.</p>
-          <p>Past workouts keep the recovery level they were coached with, as part of your training log.</p>
+          <p>Deletes your Oura data from Myoquant.</p>
           {disconnectError && <p role="alert" className="text-danger">{disconnectError}</p>}
         </div>
       </Sheet>
@@ -173,19 +181,19 @@ export function RecoverySection() {
   if (!user) {
     return (
       <SettingsGroup title="Recovery data">
-        <SettingsRow label="Connect Oura" hint="Wearables need a Myoquant account, so your data can be read on the server." disabled />
+        <SettingsRow label="Connect Oura" hint="Needs an account" disabled />
       </SettingsGroup>
     );
   }
 
   if (!connection) {
     return (
-      <SettingsGroup
-        title="Recovery data"
-        intro="Connect a wearable so the coach can hold your weights on days you slept badly or recovered poorly."
-        overlays={overlays}
-      >
-        <SettingsRow label="Connect Oura" hint="Readiness, sleep, HRV and resting heart rate." onClick={() => setConsentOpen(true)} />
+      <SettingsGroup title="Recovery data" overlays={overlays}>
+        <SettingsRow
+          label="Connect Oura"
+          onClick={openConsent}
+          value={<OuraWordmark className="ml-4 mr-2.5 block" />}
+        />
       </SettingsGroup>
     );
   }
@@ -194,10 +202,10 @@ export function RecoverySection() {
   return (
     <SettingsGroup title="Recovery data" overlays={overlays}>
       <SettingsRow
-        label="Oura"
-        hint={healthy ? syncedAgo(connection.lastSyncedAt) : STATUS_HINT[connection.status]}
-        onClick={healthy ? undefined : () => setConsentOpen(true)}
-        value={<StatusDot tone={healthy ? "good" : "warn"}>{STATUS_WORDS[connection.status]}</StatusDot>}
+        label="Data from Oura"
+        hint={<StatusDot tone={healthy ? "good" : "warn"}>{healthy ? syncedAgo(connection.lastSyncedAt) : STATUS_HINT[connection.status]}</StatusDot>}
+        onClick={healthy ? undefined : openConsent}
+        value={<OuraWordmark className="ml-4 mr-2.5 block" />}
       />
       {healthy && (
         <div className="px-4 py-3">
@@ -220,12 +228,11 @@ export function RecoverySection() {
         </div>
       )}
       <SettingsRow
-        label="Let recovery data adjust my training"
-        hint={adjusts ? "On a low day, weights hold instead of going up." : "Readings show on the Check-in but change nothing."}
+        label="Adjust my training"
       >
         <Segmented
           id="recovery-adjusts"
-          label="Let recovery data adjust my training"
+          label="Adjust my training"
           value={adjusts ? "on" : "off"}
           onChange={(mode: Mode) => updateRecoveryAdjusts(mode === "on")}
           options={MODES}

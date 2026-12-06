@@ -77,7 +77,7 @@ export function readinessSnapshot(days: RecoveryDay[], today: string, healthy = 
 
 /**
  * True when today's reading should hold load: a low or very low reading the lifter did not ignore, with automatic
- * progression on and the "Let recovery data adjust my training" switch on. Deload weeks and First exposure
+ * progression on and the "Adjust my training" switch (Settings, Recovery data) on. Deload weeks and First exposure
  * exercises are left alone by the session builder itself.
  */
 export function readinessHoldsLoad(readiness: ReadinessSnapshot | undefined,
