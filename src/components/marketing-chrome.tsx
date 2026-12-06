@@ -59,6 +59,12 @@ export function MarketingFooter() {
           <Link href="/pricing" className="inline-flex min-h-[44px] min-w-[44px] items-center text-text-muted transition hover:text-foreground">
             Pricing
           </Link>
+          <Link href="/privacy" className="inline-flex min-h-[44px] min-w-[44px] items-center text-text-muted transition hover:text-foreground">
+            Privacy
+          </Link>
+          <Link href="/terms" className="inline-flex min-h-[44px] min-w-[44px] items-center text-text-muted transition hover:text-foreground">
+            Terms
+          </Link>
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] min-w-[44px] items-center text-text-muted transition hover:text-foreground">
             GitHub
           </a>

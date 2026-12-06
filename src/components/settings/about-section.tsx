@@ -23,6 +23,8 @@ export function AboutSection() {
       )}
       <SettingsRow label="Version" value="0.1.0" />
       <SettingsRow label="View source" value="GitHub" href={REPO_URL} />
+      <SettingsRow label="Privacy policy" href="/privacy" />
+      <SettingsRow label="Terms" href="/terms" />
     </SettingsGroup>
   );
 }

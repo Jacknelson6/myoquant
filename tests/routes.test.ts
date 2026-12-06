@@ -12,6 +12,8 @@ const ROUTES: Record<string, string> = {
   "/": "page.tsx",
   "/pricing": "pricing/page.tsx",
   "/features": "features/page.tsx",
+  "/privacy": "privacy/page.tsx",
+  "/terms": "terms/page.tsx",
   "/auth": "auth/page.tsx",
   "/dashboard": "dashboard/page.tsx",
   "/workout": "workout/page.tsx",
