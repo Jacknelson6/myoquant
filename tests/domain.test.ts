@@ -107,6 +107,8 @@ test("week edits reject excess recoverable volume and warn above adaptive volume
   rejectsChange(state, operation, /exceeds your MRV/);
   operation.workouts[0].exercises[0].targetSets = 5;
   assert.match(prepareChange(state, operation, NOW).warnings.join(" "), /Chest is above MAV/);
+  operation.workouts[0].exercises[0].targetSets = 7;
+  assert.match(prepareChange(state, operation, NOW, undefined, { allowAboveMrv: true }).warnings.join(" "), /Chest is above MRV/);
 });
 
 test("an in-progress session blocks routine edits and activation changes", () => {

@@ -94,7 +94,7 @@ export function planApply(state: StoreState, meso: Mesocycle, week: number, p: R
     const snapshot = storeSnapshot(state);
     const op = proposalToOperation(meso, week + 1, p, id => exerciseCatalog(snapshot).find(e => e.id === id));
     if ("kind" in op) { const next = deloadNow(meso, week + 1); return { durationWeeks: next.durationWeeks, weekWorkouts: next.weekWorkouts }; }
-    const weekWorkouts = prepareChange(snapshot, op, now).patch.mesocycles?.[0]?.weekWorkouts;
+    const weekWorkouts = prepareChange(snapshot, op, now, undefined, { allowAboveMrv: true }).patch.mesocycles?.[0]?.weekWorkouts;
     if (!weekWorkouts) throw new Error("no_change");
     return { weekWorkouts };
   } catch (e) {

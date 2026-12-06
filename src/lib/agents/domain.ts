@@ -27,7 +27,8 @@ export function diffValues(before: unknown, after: unknown, path = ""): Prepared
   }
   return [{ path, before: before ?? null, after: after ?? null }];
 }
-export function prepareChange(state: Snapshot, input: unknown, now = Date.now(), newId = () => crypto.randomUUID()): PreparedChange {
+/** allowAboveMrv: the lifter tapped Apply in the app, so an MRV overshoot is a warning, not a block. Agents stay strict. */
+export function prepareChange(state: Snapshot, input: unknown, now = Date.now(), newId = () => crypto.randomUUID(), opts: { allowAboveMrv?: boolean } = {}): PreparedChange {
   const op = canonicalOperation(operationSchema.parse(input));
   const next = structuredClone(state);
   const warnings: string[] = [];
@@ -101,8 +102,9 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
       const defaults = VOLUME_DEFAULTS[state.profile?.trainingAge ?? "intermediate"];
       for (const muscle of ALL_MUSCLE_GROUPS) {
         const limit = state.profile?.volumeLandmarks[muscle] ?? defaults[muscle];
-        requireThat(volume[muscle] <= limit.mrv, `${muscle}: ${volume[muscle]} weighted sets exceeds your MRV (${limit.mrv}). Reduce volume or review your landmarks separately.`);
-        if (volume[muscle] > limit.mav) warnings.push(`${muscle} is above MAV: ${volume[muscle]} weighted sets.`);
+        if (volume[muscle] > limit.mrv && opts.allowAboveMrv) warnings.push(`${muscle} is above MRV: ${volume[muscle]} weighted sets (MRV ${limit.mrv}).`);
+        else requireThat(volume[muscle] <= limit.mrv, `${muscle}: ${volume[muscle]} weighted sets exceeds your MRV (${limit.mrv}). Reduce volume or review your landmarks separately.`);
+        if (volume[muscle] > limit.mav && volume[muscle] <= limit.mrv) warnings.push(`${muscle} is above MAV: ${volume[muscle]} weighted sets.`);
       }
       meso.weekWorkouts = { ...meso.weekWorkouts, [String(op.week)]: updated };
       summary = `Update week ${op.week} of ${meso.name}. Other weeks, volume landmarks, block duration, and completed history stay intact.`;
