@@ -47,8 +47,8 @@ export function RestTimer({
   onPreset,
 }: {
   rest: RestState;
-  /** e.g. "Next: set 2 of 3, 60 kg × 8" */
-  next?: string;
+  /** e.g. { label: "Next: set 2", chip: "60 kg × 8" } */
+  next?: { label: string; chip?: string };
   onChange: (rest: RestState) => void;
   onSkip: () => void;
   /** Called with the chosen length in seconds; the parent restarts the rest at that length. */
@@ -175,9 +175,14 @@ export function RestTimer({
         </div>
       )}
 
-      <p className="truncate px-4 pb-3 pt-1.5 text-center text-xs text-text-muted">
-        {done ? "Rest over. " : ""}
-        {next}
+      <p className="flex items-center justify-center gap-2 truncate px-4 pb-3 pt-1.5 text-xs text-text-muted">
+        <span className="truncate">
+          {done ? "Rest over. " : ""}
+          {next?.label}
+        </span>
+        {next?.chip && (
+          <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 tabular-nums text-foreground/85">{next.chip}</span>
+        )}
       </p>
     </motion.div>
   );

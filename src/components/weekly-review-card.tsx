@@ -123,11 +123,11 @@ export function WeeklyReviewCard({ review: r }: { review: WeeklyReviewState }) {
                           </p>
                         ) : (
                           <div className="mt-3 flex gap-2">
-                            <Button variant="ghost" size="sm" className="flex-1" onClick={() => r.decide(i, "dismissed")}>Dismiss</Button>
+                            <Button variant="ghost" size="sm" className="flex-1" disabled={r.deciding !== null} onClick={() => r.decide(i, "dismissed")}>{r.deciding === i ? "Saving..." : "Dismiss"}</Button>
                             {r.workoutInProgress ? (
                               <p className="flex-[2] self-center text-xs text-text-muted">Finish your workout to apply this.</p>
                             ) : (
-                              <Button variant="secondary" size="sm" className="flex-[2]" onClick={() => r.decide(i, "applied")}>Apply</Button>
+                              <Button variant="secondary" size="sm" className="flex-[2]" disabled={r.deciding !== null} onClick={() => r.decide(i, "applied")}>{r.deciding === i ? "Applying..." : "Apply"}</Button>
                             )}
                           </div>
                         )}

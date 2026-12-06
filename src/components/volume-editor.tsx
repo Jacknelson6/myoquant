@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef, type ReactNode } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Minus, Plus, AlertTriangle, ChevronDown, ChevronUp } from "lucide-react";
 import type { MuscleGroup, VolumeLandmarks } from "@/lib/store";
 import { spring } from "@/lib/motion";
+import { createHoldRepeater } from "@/lib/ui-polish";
 import { getVolumeZoneColor, getVolumeZoneLabel, recalculateRamp } from "@/lib/volume-calc";
 
 interface VolumeEditorProps {
@@ -13,6 +14,37 @@ interface VolumeEditorProps {
   landmarks: VolumeLandmarks;
   durationWeeks: number;
   onChange: (muscle: MuscleGroup, newProgression: number[]) => void;
+}
+
+/** Round +/- button: tap steps once, press and hold repeats. */
+function StepButton({ label, step, children }: { label: string; step: () => void; children: ReactNode }) {
+  // Keep the latest step so a long hold never repeats a stale value.
+  const stepRef = useRef(step);
+  useEffect(() => { stepRef.current = step; });
+  const holdRef = useRef<ReturnType<typeof createHoldRepeater> | null>(null);
+  useEffect(() => {
+    const hold = createHoldRepeater(() => stepRef.current());
+    holdRef.current = hold;
+    return hold.stop;
+  }, []);
+  const start = () => holdRef.current?.start();
+  const stop = () => holdRef.current?.stop();
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onPointerDown={start}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      // Keyboard activation has no pointer events (detail is 0); pointer clicks already stepped.
+      onClick={(e) => { if (e.detail === 0) step(); }}
+      className="min-h-[44px] min-w-[44px] rounded-full bg-white/[0.06] flex items-center justify-center touch-none select-none active:scale-95 transition-transform pointer-fine:hover:bg-white/[0.1]"
+    >
+      {children}
+    </button>
+  );
 }
 
 export function VolumeEditor({
@@ -62,6 +94,7 @@ export function VolumeEditor({
       {/* Header - always visible */}
       <button
         onClick={() => setExpanded(!expanded)}
+        aria-expanded={expanded}
         className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between"
       >
         <div className="flex items-center gap-3">
@@ -180,21 +213,15 @@ export function VolumeEditor({
                   <div className="text-xs text-text-muted">Start near the minimum to grow ({landmarks.mev})</div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => adjustStart(-1)}
-                    className="min-h-[44px] min-w-[44px] rounded-full bg-white/[0.06] flex items-center justify-center active:scale-95 transition-transform pointer-fine:hover:bg-white/[0.1]"
-                  >
+                  <StepButton label="Fewer sets in the first week" step={() => adjustStart(-1)}>
                     <Minus size={16} />
-                  </button>
+                  </StepButton>
                   <span className="num-display text-[22px] w-8 text-center">
                     {startSets}
                   </span>
-                  <button
-                    onClick={() => adjustStart(1)}
-                    className="min-h-[44px] min-w-[44px] rounded-full bg-white/[0.06] flex items-center justify-center active:scale-95 transition-transform pointer-fine:hover:bg-white/[0.1]"
-                  >
+                  <StepButton label="More sets in the first week" step={() => adjustStart(1)}>
                     <Plus size={16} />
-                  </button>
+                  </StepButton>
                 </div>
               </div>
 
@@ -207,21 +234,15 @@ export function VolumeEditor({
                   <div className="text-xs text-text-muted">Stay at or under your limit ({landmarks.mrv})</div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => adjustPeak(-1)}
-                    className="min-h-[44px] min-w-[44px] rounded-full bg-white/[0.06] flex items-center justify-center active:scale-95 transition-transform pointer-fine:hover:bg-white/[0.1]"
-                  >
+                  <StepButton label="Fewer sets in the hardest week" step={() => adjustPeak(-1)}>
                     <Minus size={16} />
-                  </button>
+                  </StepButton>
                   <span className="num-display text-[22px] w-8 text-center">
                     {peakSets}
                   </span>
-                  <button
-                    onClick={() => adjustPeak(1)}
-                    className="min-h-[44px] min-w-[44px] rounded-full bg-white/[0.06] flex items-center justify-center active:scale-95 transition-transform pointer-fine:hover:bg-white/[0.1]"
-                  >
+                  <StepButton label="More sets in the hardest week" step={() => adjustPeak(1)}>
                     <Plus size={16} />
-                  </button>
+                  </StepButton>
                 </div>
               </div>
 

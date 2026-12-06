@@ -73,6 +73,7 @@ export function AgentConnections() {
   const [app, setApp] = useState<App>("claude");
   const [copied, setCopied] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState<Grant | null>(null);
+  const [revokeError, setRevokeError] = useState("");
 
   const refresh = useCallback(async () => {
     if (!user) { setLoading(false); return; }
@@ -89,6 +90,12 @@ export function AgentConnections() {
     finally { setLoading(false); }
   }, [user]);
   useEffect(() => { void refresh(); }, [refresh]);
+  // Grants change in other apps; refresh when the user comes back to this one.
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") void refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
 
   const copy = async () => {
     try {
@@ -98,7 +105,7 @@ export function AgentConnections() {
     } catch { showToast("Couldn't copy. Press and hold the link to copy it.", "error"); }
   };
   const revoke = async (grant: Grant) => {
-    setBusy(true); setError("");
+    setBusy(true); setError(""); setRevokeError("");
     try {
       const { data, error } = await supabase.rpc("agent_revoke_key", { p_id: grant.id });
       if (error || !data) throw error ?? new Error("Grant not found");
@@ -110,7 +117,7 @@ export function AgentConnections() {
         } catch (e) { console.error("Could not revoke the Supabase OAuth grant", e); }
       }
       setConfirmRevoke(null); await refresh(); showToast("Access revoked", "success");
-    } catch { setError("Couldn't revoke this app. Try again."); }
+    } catch { setRevokeError("Couldn't revoke this app. Check your connection and try again."); }
     finally { setBusy(false); }
   };
 
@@ -165,17 +172,18 @@ export function AgentConnections() {
         </Sheet>
         <Sheet
           open={!!confirmRevoke}
-          onClose={() => setConfirmRevoke(null)}
+          onClose={() => { setConfirmRevoke(null); setRevokeError(""); }}
           title="Revoke access?"
           description={confirmRevoke ? appName(confirmRevoke) : undefined}
           footer={
             <div className="grid grid-cols-2 gap-3">
-              <Button variant="secondary" onClick={() => setConfirmRevoke(null)}>Cancel</Button>
+              <Button variant="secondary" onClick={() => { setConfirmRevoke(null); setRevokeError(""); }}>Cancel</Button>
               <Button variant="danger" disabled={busy} onClick={() => confirmRevoke && void revoke(confirmRevoke)}>Revoke access</Button>
             </div>
           }
         >
           <p className="text-sm text-text-muted">Its next request will be rejected, and it will need your approval to connect again.</p>
+          {revokeError && <p role="alert" className="mt-3 text-sm text-danger">{revokeError}</p>}
         </Sheet>
       </>}
     >
@@ -207,7 +215,7 @@ export function AgentConnections() {
               label={appName(grant)}
               hint={`Connected ${fmtDate(grant.createdAt)} · ${scopes.length ? `can edit ${scopes.join(", ")}` : "read only"}`}
             >
-              <Button variant="secondary" size="sm" disabled={busy} onClick={() => setConfirmRevoke(grant)}>Revoke</Button>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => { setRevokeError(""); setConfirmRevoke(grant); }}>Revoke</Button>
             </SettingsRow>
           );
         })}

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, createContext, useContext } from "rea
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle, XCircle, X, Undo2 } from "lucide-react";
 import { toastAnimation } from "@/lib/motion";
+import { showOneToast, toastDuration } from "@/lib/ui-polish";
 
 interface Toast {
   id: string;
@@ -31,12 +32,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const showToast = useCallback((message: string, type: "success" | "error") => {
     const id = crypto.randomUUID();
-    setToasts((prev) => [...prev, { id, message, type }]);
+    setToasts((prev) => showOneToast(prev, { id, message, type }));
   }, []);
 
   const showUndoToast = useCallback((message: string, onUndo: () => void, duration = 10000) => {
     const id = crypto.randomUUID();
-    setToasts((prev) => [...prev, { id, message, type: "undo", duration, onUndo }]);
+    setToasts((prev) => showOneToast(prev, { id, message, type: "undo" as const, duration, onUndo }));
   }, []);
 
   const dismiss = useCallback((id: string) => {
@@ -54,7 +55,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast, showUndoToast }}>
       {children}
-      <div className="fixed top-[max(env(safe-area-inset-top),16px)] left-4 right-4 z-[calc(var(--z-banner)+1)] flex flex-col gap-2 pointer-events-none">
+      {/* Sits below the page header so it never covers the title. */}
+      <div aria-live="polite" aria-atomic="false" className="fixed top-[calc(max(env(safe-area-inset-top),12px)_+_64px)] left-4 right-4 z-[calc(var(--z-banner)+1)] flex flex-col gap-2 pointer-events-none">
         <AnimatePresence>
           {toasts.map((toast) => (
             <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} onUndo={handleUndo} />
@@ -74,7 +76,7 @@ function ToastItem({
   onDismiss: (id: string) => void;
   onUndo: (id: string) => void;
 }) {
-  const duration = toast.duration ?? (toast.type === "undo" ? 10000 : 3000);
+  const duration = toastDuration(toast.type, toast.duration);
 
   useEffect(() => {
     const timer = setTimeout(() => onDismiss(toast.id), duration);
@@ -84,6 +86,7 @@ function ToastItem({
   return (
     <motion.div
       {...toastAnimation}
+      role={toast.type === "error" ? "alert" : "status"}
       className="pointer-events-auto glass-card rounded-sm p-3 flex items-center gap-3"
     >
       {toast.type === "success" && (

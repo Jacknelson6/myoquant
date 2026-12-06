@@ -4,6 +4,7 @@ import { analytics, trainingHistory } from "./analytics.ts";
 import { prepareChange, exerciseCatalog, planTarget } from "./domain.ts";
 import { actionScopes, muscle, operationSchema, type Scope } from "./schema.ts";
 import { AgentError, type AgentRepository, type Identity, type Preview } from "./types.ts";
+import { progressFor } from "../progress/engine.ts";
 import { SPLIT_TEMPLATES } from "../splits.ts";
 import { SPLIT_TEMPLATES as ROUTINE_TEMPLATES } from "../split-templates.ts";
 import { VOLUME_DEFAULTS } from "../volume-defaults.ts";
@@ -42,7 +43,7 @@ const sessionTargets = (e: WorkoutExercise) => ({ exerciseId: e.exerciseId, targ
   ...(e.repsInReserve !== undefined ? { repsInReserve: e.repsInReserve } : {}),
   sets: e.sets.map(s => ({ target: s.target ?? null })) });
 
-export function createAgentServer(repo: AgentRepository, identity: Identity) {
+export function createAgentServer(repo: AgentRepository, identity: Identity, now: () => number = Date.now) {
   const server = new McpServer({ name: "myoquant", version: "1.0.0" }, { instructions });
   const requireScope = (scope: Scope) => {
     if (!identity.scopes.includes(scope)) throw new AgentError("insufficient_scope", `This connection requires ${scope}.`);
@@ -100,6 +101,10 @@ export function createAgentServer(repo: AgentRepository, identity: Identity) {
   tool("get_analytics", "Calculate performance, estimated 1RM, volume, adherence and recovery signals from real synced training data, plus the RP engine state for the active block (week set decisions with reasons, reps left logged, performance trends, proposals). Optional date, exercise and mesocycle filters.", { from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional(), mesocycleId: z.string().optional(), exerciseId: z.string().optional() }, async args => {
     if (args.from && args.to && Date.parse(args.from) > Date.parse(args.to)) throw new AgentError("invalid_range", "from must precede to.");
     return analytics(await repo.snapshot(), { ...args, from: args.from ? Date.parse(args.from) : undefined, to: args.to ? Date.parse(args.to) : undefined });
+  });
+  tool("get_progress", "Read the lifter's progress from the same engine the app uses: streak (current and longest in calendar weeks, this week's day dots, streak passes, a calendar of past weeks), XP and level (total XP, level, progress into the level, XP to the next level, XP by source), badges (each badge's tier, progress toward the next tier and when the current tier was earned), personal records, trainer lessons due and cosmetic unlocks. Read-only; progress is computed from training history and cannot be written through this connection.", {}, async () => {
+    const state = await repo.snapshot();
+    return { revision: state.revision, ...progressFor(state, now()) };
   });
   tool("search_exercises", "Search built-in and personal exercises by name, muscle or equipment. Returns IDs needed to build routines and log workouts.", { ...pagination, query: z.string().max(100).default(""), muscle: muscle.optional(), equipment: z.string().max(100).optional() }, async args => {
     const state = await repo.snapshot();

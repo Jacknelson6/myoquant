@@ -21,6 +21,8 @@ export function useWeeklyReview() {
   const week = meso ? reviewableWeek(meso) : null;
   const [review, setReview] = useState<StoredReview | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Index of the suggestion being applied or dismissed right now. */
+  const [deciding, setDeciding] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [itemErrors, setItemErrors] = useState<Record<number, string>>({});
   const [loadFailed, setLoadFailed] = useState(false);
@@ -66,26 +68,34 @@ export function useWeeklyReview() {
   const pending = proposals.filter((p) => !review?.decisions[p.index]).length;
 
   async function decide(i: number, d: Decision) {
-    if (!review || !meso || !week) return;
+    if (!review || !meso || !week || deciding !== null) return;
     if (d === "applied") {
       if (store.activeWorkout) return; // never change the plan under a workout in progress
       try { store.updateMesocycle(meso.id, planApply(store, meso, week, review.proposals[i])); }
-      catch (e) { setItemErrors((x) => ({ ...x, [i]: (e as Error).message })); return; }
+      catch (e) {
+        const reason = (e as Error).message;
+        setItemErrors((x) => ({ ...x, [i]: reason }));
+        showToast(`Couldn't apply that change. ${reason}`, "error");
+        return;
+      }
     }
+    setDeciding(i);
     const decisions = { ...review.decisions, [i]: d };
     setReview({ ...review, decisions });
     setItemErrors((x) => Object.fromEntries(Object.entries(x).filter(([k]) => Number(k) !== i)));
-    try { await saveDecisions(review.id, decisions); }
-    catch {
+    try {
+      await saveDecisions(review.id, decisions);
+      showToast(d === "applied" ? "Change applied to your plan." : "Suggestion dismissed.", "success");
+    } catch {
       // Keep the choice on screen: an applied change already edited the plan, so reverting would invite a double apply.
       // The next save writes the full decisions map, which retries this one.
       showToast("Couldn't save your choice. Check your connection and try again.", "error");
-    }
+    } finally { setDeciding(null); }
   }
 
   return {
     visible: visible && !!meso && week !== null,
-    week, review, busy, error, loadFailed, itemErrors,
+    week, review, busy, error, loadFailed, itemErrors, deciding,
     proposals, volume, verdict, text, pending,
     workoutInProgress: !!store.activeWorkout,
     decide, retry: loadFailed ? load : generate,

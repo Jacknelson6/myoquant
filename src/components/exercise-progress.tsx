@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, Dumbbell } from "lucide-react";
@@ -26,7 +27,7 @@ interface ExerciseRecord {
 export function ExerciseProgress() {
   const mesocycles = useAppStore((s) => s.mesocycles);
   const customExercises = useAppStore((s) => s.customExercises);
-  const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? "lbs");
+  const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const exercises = useMemo(() => {

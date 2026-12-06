@@ -1,9 +1,24 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+let scrollLocks = 0;
+let savedOverflow = "";
+function lockBodyScroll() {
+  if (scrollLocks++ === 0) {
+    savedOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+  }
+  return () => {
+    if (--scrollLocks === 0) document.body.style.overflow = savedOverflow;
+  };
+}
+
+const noopSubscribe = () => () => {};
 
 /** iOS sheet curve: fast start, long gentle settle. */
 const SHEET_EASE = [0.32, 0.72, 0, 1] as const;
@@ -29,6 +44,8 @@ interface SheetProps {
 export function Sheet({ open, onClose, title, description, children, footer, className, hideClose }: SheetProps) {
   const reduce = useReducedMotion();
 
+  useEffect(() => (open ? lockBodyScroll() : undefined), [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -36,11 +53,15 @@ export function Sheet({ open, onClose, title, description, children, footer, cla
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  return (
+  // Portal to <body> so a sheet opened from inline text (a Term inside a <p>) never nests block markup in it.
+  const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  if (!mounted) return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-[var(--z-modal)] flex items-end justify-center bg-black/60 desktop:items-center"
+          className="fixed inset-0 z-[var(--z-modal)] flex items-end justify-center overscroll-contain bg-black/60 desktop:items-center"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -80,13 +101,14 @@ export function Sheet({ open, onClose, title, description, children, footer, cla
                 )}
               </div>
             )}
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 pt-3">{children}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4 pt-3">{children}</div>
             {footer && (
               <div className="shrink-0 border-t border-border px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)]">{footer}</div>
             )}
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

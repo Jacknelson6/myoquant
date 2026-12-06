@@ -1,11 +1,13 @@
 "use client";
 
+import { DEFAULT_WEIGHT_UNIT, landmarksWithDefaults } from "./settings-logic";
 import { supabase } from "./supabase";
 import { cancelPendingWorkoutSync, useAppStore } from "./store";
 import { getCloudOwner, notifyCloudConflict, setCloudEpoch } from "./cloud-version";
 import { activeWorkoutUpsert, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert } from "./cloud-rows";
 import { hasUnsyncedHistory } from "./training/sync-history";
 import { CloudRefreshError } from "./cloud-refresh-error";
+import { addsToSeen, mergeProgressSeen, progressSeenFrom } from "./progress/seen";
 import { flushOutboxWithin, queueWrites } from "./outbox";
 import { reportCloudRefreshed, reportSyncError } from "./sync-status";
 import type { Mesocycle, Split, Workout } from "./store";
@@ -211,16 +213,21 @@ export async function hydrateFromCloud(userId: string, options: { acceptRemote?:
       : ((prefs?.active_workout ?? null) as Workout | null);
     const keptLocalWorkout = activeWorkout !== null && activeWorkout === local.activeWorkout
       && JSON.stringify(activeWorkout) !== JSON.stringify(prefs?.active_workout ?? null);
+    // Seen state merges as a union so two devices never re-celebrate or re-teach. A local addition is pushed back.
+    const cloudSeen = progressSeenFrom(prefs?.progress_seen);
+    const progressSeen = localIsOurs ? mergeProgressSeen(cloudSeen, local.progressSeen) : cloudSeen;
+    const pushSeen = localIsOurs && addsToSeen(cloudSeen, local.progressSeen);
     const hasData = !!profile || cloudMesos.length > 0 || !!prefs;
     if (hasData || options.acceptRemote || newAgentData) {
       failureReason = "storage";
       // Data and its epoch persist together in IndexedDB, including crash/reload.
       useAppStore.setState({
-        profile: profile ? { name: profile.name ?? "", trainingAge: profile.training_age ?? "intermediate", goal: profile.goal ?? "hypertrophy", availableDays: profile.available_days ?? 4, volumeLandmarks: profile.volume_landmarks ?? {}, dietPhase: profile.diet_phase ?? "maintenance", weightUnit: profile.weight_unit ?? "kg", autoProgression: profile.auto_progression !== false } : null,
+        profile: profile ? { name: profile.name ?? "", trainingAge: profile.training_age ?? "intermediate", goal: profile.goal ?? "hypertrophy", availableDays: profile.available_days ?? 4, volumeLandmarks: landmarksWithDefaults(profile.training_age ?? "intermediate", profile.volume_landmarks), dietPhase: profile.diet_phase ?? "maintenance", weightUnit: profile.weight_unit ?? DEFAULT_WEIGHT_UNIT, autoProgression: profile.auto_progression !== false } : null,
         mesocycles: merged,
         favoriteExercises: prefs?.favorite_exercises ?? [], customExercises: prefs?.custom_exercises ?? [], customSplits: prefs?.custom_splits ?? [],
         onboardingComplete: prefs?.onboarding_complete ?? false,
         activeWorkout,
+        progressSeen,
         cloudEpoch: snapshotEpoch,
       });
     }
@@ -228,11 +235,12 @@ export async function hydrateFromCloud(userId: string, options: { acceptRemote?:
     reportCloudRefreshed();
     // Local work is already persisted. The re-push goes through the outbox, so a
     // failed send is retried instead of dropped, and never fails the hydrate.
-    if (repush.length > 0 || keptLocalWorkout) {
+    if (repush.length > 0 || keptLocalWorkout || pushSeen) {
       try {
         await queueWrites((ownerId) => ownerId !== userId ? [] : [
           ...repush.map((meso) => mesocycleUpsert(userId, meso)),
           ...(keptLocalWorkout ? [activeWorkoutUpsert(userId, activeWorkout)] : []),
+          ...(pushSeen ? [preferencesUpsert(userId, preferencesFields({ progressSeen }))] : []),
         ]);
       } catch (err) { console.error("hydrateFromCloud: failed to queue the re-push", err); reportSyncError(err); }
     }
@@ -266,6 +274,7 @@ export async function pushLocalDataToCloud(userId: string) {
         customSplits: store.customSplits,
         customExercises: store.customExercises,
         onboardingComplete: store.onboardingComplete,
+        progressSeen: store.progressSeen,
       })),
       activeWorkoutUpsert(userId, store.activeWorkout),
     ];

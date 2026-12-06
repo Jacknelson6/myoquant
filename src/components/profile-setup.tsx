@@ -3,12 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { User, Target, CheckCircle, Check, ChevronRight, ChevronLeft, Dumbbell } from "lucide-react";
-import { useAppStore, type TrainingAge, type Goal, type UserProfile } from "@/lib/store";
+import { Target, CheckCircle, Check, ChevronRight, ChevronLeft, Dumbbell } from "lucide-react";
+import { useAppStore, type TrainingAge, type Goal, type UserProfile, type WeightUnit } from "@/lib/store";
+import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 import { useAuth } from "@/lib/auth";
 import { VOLUME_DEFAULTS } from "@/lib/volume-defaults";
 import { spring, slideVariants, slideTransition } from "@/lib/motion";
 import { Button, IconButton } from "@/components/ui";
+import { TrainerSays } from "@/components/trainer/trainer";
 
 const TRAINING_AGES: { value: TrainingAge; label: string; desc: string }[] = [
   { value: "beginner", label: "Beginner", desc: "< 1 year training" },
@@ -20,6 +22,11 @@ const GOALS: { value: Goal; label: string; desc: string }[] = [
   { value: "hypertrophy", label: "Hypertrophy", desc: "Maximize muscle growth" },
   { value: "strength", label: "Strength", desc: "Build max strength" },
   { value: "maintenance", label: "Maintenance", desc: "Maintain current physique" },
+];
+
+const UNITS: { value: WeightUnit; label: string; desc: string }[] = [
+  { value: "kg", label: "Kilograms", desc: "kg" },
+  { value: "lbs", label: "Pounds", desc: "lbs" },
 ];
 
 export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
@@ -38,6 +45,7 @@ export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
   });
   const [trainingAge, setTrainingAge] = useState<TrainingAge>("intermediate");
   const [goal, setGoal] = useState<Goal>("hypertrophy");
+  const [unit, setUnit] = useState<WeightUnit>(DEFAULT_WEIGHT_UNIT);
 
   function next() {
     setDirection(1);
@@ -56,7 +64,7 @@ export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
       goal,
       availableDays: 4,
       dietPhase: "maintenance",
-      weightUnit: "kg",
+      weightUnit: unit,
       volumeLandmarks: VOLUME_DEFAULTS[trainingAge],
     };
     setProfile(profile);
@@ -80,7 +88,7 @@ export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
       goal: "hypertrophy",
       availableDays: 4,
       dietPhase: "maintenance",
-      weightUnit: "kg",
+      weightUnit: DEFAULT_WEIGHT_UNIT,
       volumeLandmarks: VOLUME_DEFAULTS["intermediate"],
     };
     setProfile(profile);
@@ -119,7 +127,7 @@ export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
       </div>
 
       {/* Steps */}
-      <div className="flex-1 overflow-hidden relative px-4">
+      <div className="flex-1 overflow-y-auto overscroll-contain relative px-4 pb-4">
         <AnimatePresence mode="wait" custom={direction}>
           {step === 0 && (
             <motion.div
@@ -130,11 +138,11 @@ export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
               animate="center"
               exit="exit"
               transition={slideTransition}
-              className="absolute inset-x-4 top-0"
+              className="w-full"
             >
-              <div aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-sm bg-accent/10 mb-4">
-                <User size={28} className="text-accent-text" />
-              </div>
+              <TrainerSays pose="cheering" size={64} className="mb-5">
+                <p>Hi, I&apos;m Myo, your trainer. A few quick questions and your first plan is ready.</p>
+              </TrainerSays>
               <h2 className="text-2xl font-bold mb-2">About you</h2>
               <p className="text-sm text-text-muted mb-6">
                 Tell us about your training experience so we can personalize your volume recommendations.
@@ -146,6 +154,8 @@ export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
                 maxLength={60}
                 type="text"
                 autoComplete="name"
+                enterKeyHint="next"
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); next(); } }}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your name"
@@ -189,7 +199,7 @@ export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
               animate="center"
               exit="exit"
               transition={slideTransition}
-              className="absolute inset-x-4 top-0"
+              className="w-full"
             >
               <div aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-sm bg-accent/10 mb-4">
                 <Target size={28} className="text-accent-text" />
@@ -225,7 +235,26 @@ export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
                 })}
               </div>
 
-              {/* Available training days removed: set per mesocycle in the builder */}
+              <div className="block text-sm font-medium mb-3" id="unit-label">Weight unit</div>
+              <div role="radiogroup" aria-labelledby="unit-label" className="grid grid-cols-2 gap-2">
+                {UNITS.map((u) => {
+                  const selected = unit === u.value;
+                  return (
+                    <button
+                      key={u.value}
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setUnit(u.value)}
+                      className={`flex min-h-[56px] items-center justify-between gap-3 rounded-sm px-4 py-3 text-left transition-colors ${
+                        selected ? "bg-accent/15 border-2 border-accent" : "bg-surface border-2 border-transparent ring-1 ring-inset ring-border"
+                      }`}
+                    >
+                      <span className="block font-medium text-sm">{u.label}</span>
+                      {selected && <Check size={18} aria-hidden="true" className="shrink-0 text-accent-text" />}
+                    </button>
+                  );
+                })}
+              </div>
             </motion.div>
           )}
 
@@ -238,7 +267,7 @@ export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
               animate="center"
               exit="exit"
               transition={slideTransition}
-              className="absolute inset-x-4 top-0"
+              className="w-full"
             >
               <div aria-hidden="true" className="flex h-14 w-14 items-center justify-center rounded-sm bg-accent/10 mb-4">
                 <CheckCircle size={28} className="text-accent-text" />
@@ -264,7 +293,7 @@ export function ProfileSetup({ onComplete }: { onComplete: () => void }) {
       </div>
 
       {/* Navigation */}
-      <div className="px-4 pb-8 flex gap-3">
+      <div className="px-4 pt-2 pb-[max(env(safe-area-inset-bottom),24px)] flex gap-3">
         {step > 0 && (
           <IconButton label="Back" onClick={prev} className="h-12 w-12">
             <ChevronLeft size={20} />

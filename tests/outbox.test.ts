@@ -244,6 +244,20 @@ test("active workout saves collapse to one queued op carrying the latest workout
   assert.equal((body[0].body as { active_workout: { exercises: { sets: { reps: number }[] }[] } }).active_workout.exercises[0].sets[0].reps, 10);
 });
 
+test("a pending active workout save is queued at once when the page is hidden", async () => {
+  respond = offline;
+  const { flushPendingWorkoutSync } = await import("../src/lib/store.ts");
+  useAppStore.getState().updateWorkoutSets(0, [{ setIdx: 0, patch: { reps: 11 } }, { setIdx: 0, patch: { weight: 70 } }]);
+  flushPendingWorkoutSync();
+  await outbox.settleOutbox();
+  const queued = (await outbox.readOutbox()).filter(op => op.kind === "activeWorkout.upsert");
+  assert.equal(queued.length, 1, "queued without waiting out the debounce");
+  sent = []; respond = ok;
+  await outbox.flushOutbox({ force: true });
+  const set = (writesTo("/rest/v1/user_preferences")[0].body as { active_workout: { exercises: { sets: { reps: number; weight: number }[] }[] } }).active_workout.exercises[0].sets[0];
+  assert.deepEqual([set.weight, set.reps], [70, 11], "both patches landed in one write");
+});
+
 test("weekly review decisions are queued, collapse by review id (latest wins), and replay after offline as an update", async () => {
   const { saveDecisions } = await import("../src/lib/review/client.ts");
   respond = offline;

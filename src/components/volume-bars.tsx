@@ -14,7 +14,7 @@ const SHORT_LABELS: Record<MuscleGroup, string> = {
   Biceps: "Biceps",
   Triceps: "Triceps",
   Quads: "Quads",
-  Hamstrings: "Hams",
+  Hamstrings: "Hamstrings",
   Glutes: "Glutes",
   Calves: "Calves",
   Abs: "Abs",

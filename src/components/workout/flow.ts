@@ -1,6 +1,6 @@
 // Pure rules for the live workout screen (no React, no store), so they can be tested on their own.
 // The screen calls these after a set is logged and applies the patches they return.
-import type { Exercise, ExerciseFeedback, MuscleGroup, SetTarget, WeightUnit, WorkoutExercise, WorkoutFeedback, WorkoutSet } from "../../lib/training/types.ts";
+import type { Exercise, ExerciseFeedback, MuscleGroup, SetTarget, StimulusCheck, WeightUnit, WorkoutExercise, WorkoutFeedback, WorkoutSet } from "../../lib/training/types.ts";
 import { dropOffTargets, nudgeNextSet, repsAtWeight, retargetRemaining, type RepRange } from "../../lib/training/engine/progression.ts";
 
 export type SetField = "w" | "r";
@@ -177,37 +177,98 @@ export function sessionJoint(exercises: Pick<WorkoutExercise, "feedback">[]): Wo
   return JOINT_TO_SESSION[answered.reduce((worst, j) => (JOINT_RANK[j] > JOINT_RANK[worst] ? j : worst), answered[0])];
 }
 
-/** ", 60 kg × 8" style tail for a set, empty when there is nothing to say. */
-export function formatTarget(set: WorkoutSet | undefined, unit: string): string {
-  if (!set) return "";
+/** "60 kg × 8" style chip for a set, undefined when there is nothing to show. */
+export function setChip(set: WorkoutSet | undefined, unit: string): string | undefined {
+  if (!set) return undefined;
   const w = set.weight > 0 ? `${set.weight} ${unit}` : set.bodyweight ? "bodyweight" : "";
-  if (w && set.reps > 0) return `, ${w} × ${set.reps}`;
-  if (w) return `, ${w}`;
-  if (set.reps > 0) return `, ${set.reps} reps`;
-  return "";
+  if (w && set.reps > 0) return `${w} × ${set.reps}`;
+  if (w) return w;
+  if (set.reps > 0) return `${set.reps} reps`;
+  return undefined;
 }
 
 /**
- * The rest timer's "Next:" line: the next set to do, same exercise first, then the following exercises
- * (wrapping round). Undefined when every set is done.
+ * The rest timer's footer: "Next: set 2" plus a weight × reps chip for the next set to do, same exercise first,
+ * then the following exercises (wrapping round). Undefined when every set is done.
  */
 export function nextSetLabel(
   exercises: Pick<WorkoutExercise, "exerciseId" | "sets">[],
   fromIdx: number,
   unit: WeightUnit,
   nameOf: (exerciseId: string) => string | undefined,
-): string | undefined {
+): { label: string; chip?: string } | undefined {
   const idxs = exercises.map((_, i) => i);
   for (const i of [...idxs.slice(fromIdx), ...idxs.slice(0, fromIdx)]) {
     const ex = exercises[i];
     const setIdx = ex?.sets.findIndex((s) => !s.completed) ?? -1;
     if (!ex || setIdx < 0) continue;
     const name = i === fromIdx ? "" : `${nameOf(ex.exerciseId) ?? "Next exercise"}, `;
-    return `Next: ${name}set ${setIdx + 1} of ${ex.sets.length}${formatTarget(ex.sets[setIdx], unit)}`;
+    return { label: `Next: ${name}set ${setIdx + 1}`, chip: setChip(ex.sets[setIdx], unit) };
   }
   return undefined;
 }
 
-/** The effort chip text for a week's reps-left target. */
-export const effortLabel = (rir: number | undefined) =>
-  rir == null ? null : rir === 0 ? "Go until you can't do another" : `Stop with about ${rir} rep${rir === 1 ? "" : "s"} left`;
+/** The one chip under an exercise name: rep range and reps left, e.g. "8-12 · 2 left", or "To failure". */
+export function targetChip(range: RepRange, rir: number | undefined): string {
+  if (rir === 0) return "To failure";
+  if (rir == null) return `${range.min}-${range.max} reps`;
+  return `${range.min}-${range.max} reps · ${rir} ${rir === 1 ? "rep" : "reps"} left`;
+}
+
+/** A planned set as chip text: "135 × 11", "BW × 12" for bodyweight, or just "7 reps" when no weight is known yet. */
+export function plannedSetText(weight: number, reps: number, bodyweight?: boolean): string {
+  if (bodyweight && weight === 0) return `BW × ${reps}`;
+  return weight > 0 ? `${weight} × ${reps}` : `${reps} reps`;
+}
+
+/** A set saved as skipped: closed out with no weight and no reps (a logged set always has reps). */
+export const isSkippedSet = (set: Pick<WorkoutSet, "weight" | "reps" | "completed">) =>
+  set.completed && set.weight === 0 && set.reps === 0;
+
+/** Indices of the cards that show their muscle label: the first card for each primary muscle. */
+export function muscleLabelCards(
+  exercises: Pick<WorkoutExercise, "exerciseId">[],
+  lookup: (id: string) => Pick<Exercise, "primaryMuscle"> | undefined,
+): Set<number> {
+  const seen = new Set<MuscleGroup>();
+  const out = new Set<number>();
+  exercises.forEach((ex, i) => {
+    const m = lookup(ex.exerciseId)?.primaryMuscle;
+    if (!m || seen.has(m)) return;
+    seen.add(m);
+    out.add(i);
+  });
+  return out;
+}
+
+/** The workout header line, e.g. "Wk 3 · Day 2". */
+export const sessionHeader = (week: number, day: number) => `Wk ${week} · Day ${day}`;
+
+/** The workout feedback saved at finish. Joint pain comes only from the per-exercise answers. */
+export function finishFeedback(derivedJoint: WorkoutFeedback["jointIssues"] | null, notes: string): WorkoutFeedback {
+  return { jointIssues: derivedJoint ?? "none", notes: notes.trim() || undefined };
+}
+
+export type StimulusDraft = Partial<StimulusCheck>;
+
+/**
+ * Week 1 stimulus check: effort and pump are two separate answers, and each
+ * pick sets only its own half. The check is saved once both halves are in.
+ */
+export function answerStimulus(
+  prev: StimulusDraft | undefined,
+  field: keyof StimulusCheck,
+  value: 0 | 1 | 2 | 3,
+): { draft: StimulusDraft; check: StimulusCheck | null } {
+  const draft: StimulusDraft = { ...prev, [field]: value };
+  const check = draft.challenge !== undefined && draft.pump !== undefined ? { challenge: draft.challenge, pump: draft.pump } : null;
+  return { draft, check };
+}
+
+/**
+ * Which exercise card may show the trainer beside its note, so only one trainer is on screen: none while the
+ * Lesson bubble shows, else the current exercise's card.
+ */
+export function trainerCardIndex(lessonShowing: boolean, currentExerciseIdx: number): number {
+  return lessonShowing ? -1 : currentExerciseIdx;
+}

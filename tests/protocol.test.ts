@@ -7,6 +7,7 @@ import { AgentError, type AgentRepository, type Identity, type Preview, type Sna
 import { prepareChange } from "../src/lib/agents/domain.ts";
 import { scopes } from "../src/lib/agents/schema.ts";
 import { analytics, trainingHistory } from "../src/lib/agents/analytics.ts";
+import { progressFor } from "../src/lib/progress/engine.ts";
 import { applyPatch, completeSlot, completeThroughWeek, fixtureSnapshot, NOW } from "./fixtures.ts";
 
 const token = "header.payload.signature";
@@ -40,7 +41,7 @@ function backend(readOnly = false, initial: Snapshot = fixtureSnapshot()) {
 }
 async function connected(readOnly = false, initial?: Snapshot) {
   const db = backend(readOnly, initial);
-  const handler = createMcpHandler({ ...oauthOptions, repository: hash => {
+  const handler = createMcpHandler({ ...oauthOptions, now: () => NOW, repository: hash => {
     assert.equal(hash, GRANT_HASH); return db.repo;
   }, allowedOrigins: ["https://myoquant.example"] });
   const client = new Client({ name: "myoquant-test-agent", version: "1.0.0" });
@@ -290,4 +291,26 @@ test("analytics reports engine week decisions, reps left and trends instead of l
   assert.deepEqual(engine.recentRepsInReserve[0], { completedAt: NOW - 1000, week: 1, exerciseId: "bb-flat-bench", repsInReserve: 2, targetRIR: null });
   assert.ok(engine.performance.some(p => p.exerciseId === "bb-flat-bench" && p.trend === "same"));
   assert.ok(Array.isArray(engine.proposals));
+});
+
+test("get_progress returns the progress engine's output for the snapshot and writes nothing", async () => {
+  const snap = fixtureSnapshot(); completeThroughWeek(snap, 1);
+  for (const readOnly of [true, false]) {
+    const { client, db } = await connected(readOnly, snap);
+    try {
+      const tool = (await client.listTools()).tools.find(t => t.name === "get_progress");
+      assert.ok(tool, "get_progress is offered to every grant");
+      assert.equal(tool.annotations?.readOnlyHint, true);
+      const before = JSON.stringify(db.read());
+      const progress = dataOf(await client.callTool({ name: "get_progress", arguments: {} }));
+      assert.deepEqual(progress.streak, JSON.parse(JSON.stringify(progressFor(snap, NOW).streak)));
+      assert.deepEqual(progress.xp, JSON.parse(JSON.stringify(progressFor(snap, NOW).xp)));
+      assert.ok((progress.xp as { total: number }).total > 0);
+      assert.deepEqual(progress.badges, JSON.parse(JSON.stringify(progressFor(snap, NOW).badges)));
+      assert.ok((progress.badges as { id: string; tier: number }[]).some(b => b.id === "first-session" && b.tier === 1));
+      assert.match(tool.description ?? "", /level/);
+      assert.match(tool.description ?? "", /badges/);
+      assert.equal(JSON.stringify(db.read()), before, "no progress state is written");
+    } finally { await client.close(); }
+  }
 });

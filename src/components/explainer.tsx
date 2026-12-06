@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { HelpCircle } from "lucide-react";
+import Link from "next/link";
 import { Sheet } from "@/components/ui";
+import { TrainerAvatar } from "@/components/trainer/trainer";
 import { cn } from "@/lib/utils";
 
 /**
- * A small help button that opens the explanation in the standard bottom sheet,
- * so pages stay about the numbers and the words are one tap away.
- * `compact` shows just the icon (for page headers).
+ * A small help button: the trainer explains the page in the standard bottom sheet, so pages stay about the
+ * numbers and the words are one tap away. `compact` shows just the icon (for page headers).
  */
 export function Explainer({
   title = "How to read this",
@@ -16,8 +17,6 @@ export function Explainer({
   className,
   compact = false,
 }: {
-  /** Kept for call sites; the sheet no longer remembers an open state. */
-  id?: string;
   title?: string;
   children: React.ReactNode;
   className?: string;
@@ -41,33 +40,16 @@ export function Explainer({
         {!compact && <span>{title}</span>}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={title}>
-        <div className="space-y-3 pb-2 text-sm leading-relaxed text-text-muted">{children}</div>
+        <div className="flex gap-3 pb-2">
+          <TrainerAvatar pose="thinking" size={56} />
+          <div className="min-w-0 flex-1 space-y-3 text-sm leading-relaxed text-text-muted">
+            {children}
+            <Link href="/guidebook" className="inline-flex min-h-[44px] items-center font-medium text-accent-text">
+              Open the Guidebook
+            </Link>
+          </div>
+        </div>
       </Sheet>
-    </>
-  );
-}
-
-/** Plain-English meaning of each volume landmark, shared by every volume screen. */
-export function VolumeLandmarksGlossary() {
-  return (
-    <>
-      <p>
-        <strong className="text-foreground">Sets per week</strong> means hard sets for a muscle across the whole week. A hard set is one you take close to failure.
-        More sets grow more muscle, up to the point you can no longer recover.
-      </p>
-      <ul className="space-y-1">
-        <li><strong className="text-foreground">Keep:</strong> enough to keep the muscle you have.</li>
-        <li><strong className="text-foreground">Grow:</strong> the least work that still builds muscle. Blocks start here.</li>
-        <li><strong className="text-foreground">Sweet spot:</strong> where most people grow best.</li>
-        <li><strong className="text-foreground">Limit:</strong> the most you can recover from. Going past it makes you weaker, not bigger.</li>
-      </ul>
-      <p>
-        Each week adds a few sets, climbing from Grow toward your Limit. The last week is a <strong className="text-foreground">deload</strong>: fewer, easier sets so your body recovers before the next block.
-      </p>
-      <p>
-        <strong className="text-foreground">Reps left</strong> is how many more reps you could have done when you stopped. 3 left is comfortable; 0 left is all-out.
-        Effort climbs week by week alongside the sets.
-      </p>
     </>
   );
 }

@@ -12,6 +12,7 @@ import { MesocycleDetail } from "@/components/mesocycle-detail";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page-transition";
 import { AuthGuard } from "@/components/auth-guard";
 import { spring } from "@/lib/motion";
+import { useHistoryLayer } from "@/lib/use-history-layer";
 import { Button, Sheet, SectionTitle, StatusDot } from "@/components/ui";
 
 const emptySubscribe = () => () => {};
@@ -68,6 +69,9 @@ function MesocycleContent() {
     () => false
   );
   const storeHydrated = useAppStore((s) => s.hydrated);
+
+  // Swipe-back closes the detail view instead of leaving the page.
+  useHistoryLayer(!!detailId, () => { setDetailId(null); });
 
   const needsSetup = ssrHydrated && storeHydrated && !profile && !onboardingComplete;
 

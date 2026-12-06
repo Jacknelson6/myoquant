@@ -3,11 +3,12 @@
 import React, { useMemo } from "react";
 import { History } from "lucide-react";
 import { useAppStore, type WorkoutSet } from "@/lib/store";
+import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 
 // --- Exercise history sheet ---
 export function ExerciseHistoryList({ exerciseId }: { exerciseId: string }) {
   const mesocycles = useAppStore((s) => s.mesocycles);
-  const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? "kg");
+  const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
 
   const history = useMemo(() => {
     const entries: { mesoName: string; week: number; completedAt: number; sets: WorkoutSet[] }[] = [];

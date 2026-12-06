@@ -372,8 +372,9 @@ suite("workout screen helpers", () => {
   test("the rest line names the next set, wrapping to earlier exercises and naming a different lift", () => {
     const ex = (id: string, sets: WorkoutSet[]) => ({ exerciseId: id, sets });
     const list = [ex("a", [done(60, 8), { weight: 60, reps: 8, completed: false }]), ex("b", [done(40, 10)]), ex("c", [{ weight: 20, reps: 12, completed: false }])];
-    assert.equal(nextSetLabel(list, 0, "kg", () => "Name"), "Next: set 2 of 2, 60 kg × 8");
-    assert.equal(nextSetLabel(list, 1, "kg", (id) => (id === "c" ? "Curl" : undefined)), "Next: Curl, set 1 of 1, 20 kg × 12");
+    assert.deepEqual(nextSetLabel(list, 0, "kg", () => "Name"), { label: "Next: set 2", chip: "60 kg × 8" });
+    assert.deepEqual(nextSetLabel(list, 1, "kg", (id) => (id === "c" ? "Curl" : undefined)), { label: "Next: Curl, set 1", chip: "20 kg × 12" });
+    assert.deepEqual(nextSetLabel([ex("d", [{ weight: 0, reps: 0, completed: false }])], 0, "kg", () => "x"), { label: "Next: set 1", chip: undefined });
     assert.equal(nextSetLabel([ex("b", [done(40, 10)])], 0, "kg", () => "x"), undefined);
   });
 });
@@ -398,5 +399,58 @@ suite("changing the rep range mid-session", () => {
     const sets: WorkoutSet[] = [{ weight: 60, reps: 15, completed: false, target: { weight: 60, reps: 15 } }];
     const out = retargetForRange({ sets, range: { min: 5, max: 10 }, step: 2.5, isTyped: () => false });
     assert.deepEqual(out[0].patch, { target: { weight: 60, reps: 10 }, reps: 10 });
+  });
+});
+
+suite("ending or deleting a mesocycle while a workout is in progress", () => {
+  const startA = () => useAppStore.getState().startWorkout({ ...fixtureWorkout("workout-a"), targetWeek: 2 }, { Chest: 0, Back: 0 });
+
+  test("deleting the plan under a workout in progress is refused and nothing changes", () => {
+    startA();
+    const result = useAppStore.getState().deleteMesocycle(meso().id);
+    assert.equal(result.ok, false);
+    assert.match(result.ok ? "" : result.reason, /workout in progress/i);
+    assert.equal(useAppStore.getState().mesocycles.length, 1);
+    assert.ok(useAppStore.getState().activeWorkout);
+  });
+
+  test("ending the plan under a workout in progress is refused and it stays active", () => {
+    startA();
+    const result = useAppStore.getState().endMesocycle(meso().id);
+    assert.equal(result.ok, false);
+    assert.equal(meso().active, true);
+  });
+
+  test("with no workout open, ending and deleting both go through", () => {
+    assert.deepEqual(useAppStore.getState().endMesocycle(meso().id), { ok: true });
+    assert.equal(meso().active, false);
+    assert.deepEqual(useAppStore.getState().deleteMesocycle(meso().id), { ok: true });
+    assert.equal(useAppStore.getState().mesocycles.length, 0);
+  });
+
+  test("viewing a finished workout does not block ending the plan", () => {
+    useAppStore.setState({ activeWorkout: { ...fixtureWorkout("workout-a"), isReview: true, completed: true } });
+    assert.deepEqual(useAppStore.getState().endMesocycle(meso().id), { ok: true });
+  });
+
+  test("a workout that belongs to a different mesocycle does not block deleting this one", () => {
+    useAppStore.setState({ activeWorkout: { ...fixtureWorkout("workout-a"), mesocycleId: "some-other-meso" } });
+    assert.deepEqual(useAppStore.getState().deleteMesocycle(meso().id), { ok: true });
+  });
+});
+
+suite("creating a mesocycle", () => {
+  test("the profile's training days follow the new plan's days a week", () => {
+    useAppStore.setState({ profile: { ...fixtureSnapshot().profile!, availableDays: 4 } });
+    const plan = { ...fixtureMesocycle(), id: "meso-3day", workouts: [fixtureWorkout("d1"), fixtureWorkout("d2"), fixtureWorkout("d3")] };
+    useAppStore.getState().createMesocycle(plan);
+    assert.equal(useAppStore.getState().profile?.availableDays, 3);
+  });
+
+  test("a plan that already matches leaves the profile alone", () => {
+    const profile = { ...fixtureSnapshot().profile!, availableDays: 2 };
+    useAppStore.setState({ profile });
+    useAppStore.getState().createMesocycle({ ...fixtureMesocycle(), id: "meso-2day" });
+    assert.equal(useAppStore.getState().profile, profile);
   });
 });

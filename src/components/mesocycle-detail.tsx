@@ -8,11 +8,13 @@ import { useAppStore, type MuscleGroup, ALL_MUSCLE_GROUPS } from "@/lib/store";
 import { VOLUME_DEFAULTS } from "@/lib/volume-defaults";
 import { calculateVolumeProgression } from "@/lib/volume-calc";
 import { VolumeChart } from "./volume-chart";
-import { Explainer, VolumeLandmarksGlossary } from "./explainer";
+import { Term, TrainerAvatar } from "./trainer/trainer";
 import { VolumeEditor } from "./volume-editor";
+import { MesocyclePath } from "./mesocycle-path";
 import { Button, IconButton, Sheet, Segmented, StatusDot } from "@/components/ui";
+import { useToast } from "@/components/toast";
 
-type Tab = "chart" | "edit";
+type Tab = "path" | "chart" | "edit";
 
 interface MesocycleDetailProps {
   mesocycleId: string;
@@ -26,8 +28,10 @@ export function MesocycleDetail({ mesocycleId, onBack }: MesocycleDetailProps) {
   const profile = useAppStore((s) => s.profile);
   const updateMesocycle = useAppStore((s) => s.updateMesocycle);
   const deleteMesocycle = useAppStore((s) => s.deleteMesocycle);
+  const endMesocycle = useAppStore((s) => s.endMesocycle);
+  const { showToast } = useToast();
 
-  const [tab, setTab] = useState<Tab>("chart");
+  const [tab, setTab] = useState<Tab>("path");
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup>(
     ALL_MUSCLE_GROUPS[0]
   );
@@ -48,13 +52,19 @@ export function MesocycleDetail({ mesocycleId, onBack }: MesocycleDetailProps) {
   );
 
   const handleDelete = () => {
-    deleteMesocycle(mesocycleId);
+    const result = deleteMesocycle(mesocycleId);
+    if (!result.ok) {
+      setShowDeleteConfirm(false);
+      showToast(result.reason, "error");
+      return;
+    }
     onBack();
   };
 
   const handleEndMesocycle = () => {
-    updateMesocycle(mesocycleId, { active: false });
+    const result = endMesocycle(mesocycleId);
     setShowEndConfirm(false);
+    if (!result.ok) showToast(result.reason, "error");
   };
 
   if (!mesocycle || !profile) return null;
@@ -115,6 +125,7 @@ export function MesocycleDetail({ mesocycleId, onBack }: MesocycleDetailProps) {
           value={tab}
           onChange={setTab}
           options={[
+            { value: "path", label: "Path" },
             { value: "chart", label: "Charts" },
             { value: "edit", label: "Edit volume" },
           ]}
@@ -122,9 +133,15 @@ export function MesocycleDetail({ mesocycleId, onBack }: MesocycleDetailProps) {
       </div>
 
       <div className="px-4 pb-24">
-        <Explainer id="volume-landmarks" title="What do these numbers mean?" className="mb-4">
-          <VolumeLandmarksGlossary />
-        </Explainer>
+        <div className="mb-4 flex items-center gap-2 text-sm text-text-muted">
+          <TrainerAvatar pose="thinking" size={36} />
+          <p className="min-w-0 flex-1 leading-relaxed">
+            Tap to learn: <Term id="keep" />, <Term id="grow" />, <Term id="sweet-spot" />, <Term id="limit" />, <Term id="reps-left" />,{" "}
+            <Term id="deload" />.
+          </p>
+        </div>
+        {tab === "path" && <MesocyclePath meso={mesocycle} />}
+
         {tab === "chart" && (
           <div className="space-y-4">
             {/* Muscle selector (zone legend renders inside VolumeChart) */}

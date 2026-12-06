@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calendarWeek, coachMessage, effortInWords, plural, weekProgress, weekState } from "../src/lib/home-summary.ts";
+import { calendarWeek, coachMessage, effortInWords, perfectWeeksLine, plural, startTarget, weekProgress, weekState } from "../src/lib/home-summary.ts";
 import { liftTrend, liftTrendSentence } from "../src/lib/progress-summary.ts";
 import { visibleProposals, weeklyVerdict } from "../src/lib/review/card-logic.ts";
 import { completeSlot, completeThroughWeek, fixtureSnapshot, NOW } from "./fixtures.ts";
@@ -89,4 +89,23 @@ test("lift trend compares this week's best with the last earlier session", () =>
   assert.deepEqual({ up: t.up, down: t.down, compared: t.compared, trained: t.trainedThisWeek, newBests: t.newBests },
     { up: 2, down: 1, compared: 3, trained: 4, newBests: 2 });
   assert.match(liftTrendSentence(t), /^Up on 2 of 3 lifts this week\./);
+});
+
+test("start target names the next open workout, and says so when nothing is left", () => {
+  const state = fixtureSnapshot();
+  const meso = state.mesocycles[0];
+  const first = startTarget(meso);
+  assert.equal(first.kind, "workout");
+  assert.ok(first.kind === "workout" && first.week === 1 && first.workout.id === "workout-a");
+  completeSlot(state, 1, 0);
+  const second = startTarget(meso);
+  assert.ok(second.kind === "workout" && second.workout.id === "workout-b");
+  completeThroughWeek(state, 4);
+  assert.deepEqual(startTarget(meso), { kind: "allDone" });
+});
+
+test("the streak page counts perfect weeks gently, with no stray spacing", () => {
+  assert.equal(perfectWeeksLine(0), "No perfect weeks yet.");
+  assert.equal(perfectWeeksLine(1), "1 perfect week so far.");
+  assert.equal(perfectWeeksLine(5), "5 perfect weeks so far.");
 });

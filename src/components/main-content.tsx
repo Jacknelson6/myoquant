@@ -24,7 +24,7 @@ export function MainContent({ children }: { children: React.ReactNode }) {
   // Active workout takes full screen — no sidebar offset or card wrapper
   if (isActiveWorkoutPage) {
     return (
-      <main className="safe-area-top min-h-screen has-bottom-nav">
+      <main className="min-h-screen">
         {children}
       </main>
     );

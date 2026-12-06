@@ -34,8 +34,8 @@ export function VolumeChart({
   // RIR per week, same targets the workout screen enforces (counts down
   // from the end of the meso; deload week returns 8).
   const rirPerWeek = useMemo(
-    () => safeProgression.map((_, i) => getRIRForWeek(i + 1, weeks)),
-    [safeProgression, weeks]
+    () => Array.from({ length: weeks }, (_, i) => getRIRForWeek(i + 1, weeks)),
+    [weeks]
   );
 
   const maxSets = Math.max(...safeProgression, landmarks.mrv, 1);

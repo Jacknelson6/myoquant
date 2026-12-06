@@ -17,7 +17,10 @@ const ROUTES: Record<string, string> = {
   "/workout": "workout/page.tsx",
   "/mesocycle": "mesocycle/page.tsx",
   "/progress": "progress/page.tsx",
+  "/progress/badges": "progress/badges/page.tsx",
   "/settings": "settings/page.tsx",
+  "/streak": "streak/page.tsx",
+  "/guidebook": "guidebook/page.tsx",
   "/oauth/consent": "oauth/consent/page.tsx",
   "not-found": "not-found.tsx",
 };

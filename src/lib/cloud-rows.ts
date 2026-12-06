@@ -1,5 +1,6 @@
 import type { OutboxInput } from "./outbox";
 import type { Mesocycle, UserProfile, Workout } from "./training/types";
+import type { ProgressSeen } from "./progress/seen";
 
 /**
  * The one place that turns app state into cloud rows. Each builder returns an
@@ -48,6 +49,7 @@ export interface PreferenceFields {
   customSplits?: unknown[];
   customExercises?: unknown[];
   onboardingComplete?: boolean;
+  progressSeen?: ProgressSeen;
 }
 
 export const preferencesFields = (prefs: PreferenceFields): Record<string, unknown> => ({
@@ -55,6 +57,7 @@ export const preferencesFields = (prefs: PreferenceFields): Record<string, unkno
   ...(prefs.customSplits !== undefined ? { custom_splits: prefs.customSplits } : {}),
   ...(prefs.customExercises !== undefined ? { custom_exercises: prefs.customExercises } : {}),
   ...(prefs.onboardingComplete !== undefined ? { onboarding_complete: prefs.onboardingComplete } : {}),
+  ...(prefs.progressSeen !== undefined ? { progress_seen: prefs.progressSeen } : {}),
 });
 
 export interface HistoryInput {

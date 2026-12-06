@@ -1,4 +1,4 @@
-import type { Mesocycle } from "./training/types.ts";
+import type { Mesocycle, Workout } from "./training/types.ts";
 import { currentTrainingWeek, isBlockComplete, plannedWorkout, workoutsForWeek } from "./training/weeks.ts";
 import { getRIRForWeek, isDeloadWeek } from "./rir.ts";
 import { isLoggedSet } from "./training/metrics.ts";
@@ -6,6 +6,11 @@ import { isLoggedSet } from "./training/metrics.ts";
 /** "1 set", "2 sets". One helper so counts never read "1 sets". */
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/** The streak page's count of perfect weeks, gentle when there are none yet. */
+export function perfectWeeksLine(n: number): string {
+  return n === 0 ? "No perfect weeks yet." : `${plural(n, "perfect week")} so far.`;
 }
 
 /** Monday 00:00 to Sunday 23:59 (local time) of the week containing `now`. */
@@ -151,4 +156,18 @@ export function coachMessage(input: {
 
 function lowerFirst(s: string): string {
   return s ? s[0].toLowerCase() + s.slice(1) : s;
+}
+
+/**
+ * What Start workout launches: the first slot of the current week with no completion record,
+ * or "allDone" when there is nothing left to start (every week of the block is logged).
+ */
+export type StartTarget = { kind: "workout"; workout: Workout; week: number } | { kind: "allDone" };
+
+export function startTarget(meso: Mesocycle): StartTarget {
+  if (isBlockComplete(meso)) return { kind: "allDone" };
+  const week = currentTrainingWeek(meso);
+  const done = meso.completedWorkouts ?? [];
+  const next = workoutsForWeek(meso, week).find((w) => !done.some((c) => c.workoutId === w.id && c.week === week));
+  return next ? { kind: "workout", workout: next, week } : { kind: "allDone" };
 }

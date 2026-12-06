@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { ArrowUpRight, Target, TrendingUp } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Target, TrendingUp } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useAppStore, type Workout, type WorkoutSet, type CompletedWorkoutRecord, type Mesocycle } from "@/lib/store";
 import { getExerciseById } from "@/lib/exercises";
@@ -10,7 +10,9 @@ import { workoutsForWeek } from "@/lib/training/weeks";
 import { buildSession } from "@/lib/training/engine/session";
 import { explainWeek } from "@/lib/training/lifecycle";
 import { getRIRForWeek, isDeloadWeek } from "@/lib/rir";
-import { Button, InsightCard, SectionTitle, Stat, StatusDot, type Tone } from "@/components/ui";
+import { Button, SectionTitle, Stat, StatusDot, type Tone } from "@/components/ui";
+import { TermText, TrainerSays } from "@/components/trainer/trainer";
+import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 
 interface WorkoutSummaryProps {
   workout: Workout;
@@ -64,7 +66,8 @@ function priorSessions(
 
 export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps) {
   const reduce = useReducedMotion();
-  const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? "kg");
+  const [whyOpen, setWhyOpen] = useState(false);
+  const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
   const profile = useAppStore((s) => s.profile);
   const mesocycles = useAppStore((s) => s.mesocycles);
   const meso = useMemo(() => mesocycles.find((m) => m.workouts.some((w) => w.id === workout.id)), [mesocycles, workout.id]);
@@ -322,28 +325,43 @@ export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps)
           )}
         </motion.section>
 
-        {setLines.length > 0 && (
-          <motion.section {...fade(0.12)} className="mb-6" aria-labelledby="sets-title">
-            <SectionTitle>
-              <span id="sets-title">Your sets this week</span>
-            </SectionTitle>
-            <div className="card space-y-2 px-4 py-3.5 text-[15px] leading-relaxed text-foreground/85">
-              {setLines.map((line, i) => (
-                <p key={i}>{line}</p>
-              ))}
-            </div>
-          </motion.section>
-        )}
-
-        {coach && coach.length > 0 && (
-          <motion.div {...fade(0.15)}>
-            <InsightCard title="Your coach" meta="Just now">
-              <div className="space-y-2">
-                {coach.map((line, i) => (
-                  <p key={i}>{line}</p>
-                ))}
+        {(setLines.length > 0 || (coach && coach.length > 0)) && (
+          <motion.div {...fade(0.12)}>
+            <button
+              type="button"
+              aria-expanded={whyOpen}
+              aria-controls="summary-why"
+              onClick={() => setWhyOpen((o) => !o)}
+              className="flex h-11 items-center gap-1 text-sm font-medium text-foreground/80"
+            >
+              Why?
+              <ChevronDown size={16} className={whyOpen ? "rotate-180 transition-transform" : "transition-transform"} aria-hidden="true" />
+            </button>
+            {whyOpen && (
+              <div id="summary-why" className="mt-2">
+                {setLines.length > 0 && (
+                  <section className="mb-6" aria-labelledby="sets-title">
+                    <SectionTitle>
+                      <span id="sets-title">Your sets this week</span>
+                    </SectionTitle>
+                    <div className="card space-y-2 px-4 py-3.5 text-[15px] leading-relaxed text-foreground/85">
+                      {setLines.map((line, i) => (
+                        <p key={i}><TermText text={line} /></p>
+                      ))}
+                    </div>
+                  </section>
+                )}
+                {coach && coach.length > 0 && (
+                  <TrainerSays pose="thinking" className="mt-3">
+                    <div className="space-y-2">
+                      {coach.map((line, i) => (
+                        <p key={i}><TermText text={line} /></p>
+                      ))}
+                    </div>
+                  </TrainerSays>
+                )}
               </div>
-            </InsightCard>
+            )}
           </motion.div>
         )}
       </div>

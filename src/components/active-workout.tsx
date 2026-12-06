@@ -6,13 +6,18 @@ import { IconButton, StatusDot } from "@/components/ui";
 import { spring } from "@/lib/motion";
 import { WorkoutSummary } from "./workout-summary";
 import { useWorkoutSession } from "./workout/use-workout-session";
+import { sessionHeader, trainerCardIndex } from "./workout/flow";
 import { WorkoutExerciseCard } from "./workout/exercise-card";
 import { WorkoutOverlays } from "./workout/overlays";
 import { WorkoutDock } from "./workout/dock";
+import { SetInputAccessory } from "./workout/input-accessory";
+import { TrainerBubbleSlot } from "./trainer/trainer";
+import { useTrainerLesson } from "./trainer/use-trainer-lesson";
 
 export function ActiveWorkout() {
   const session = useWorkoutSession();
   const { activeWorkout, activeMesocycle, isReview, currentWeek, dayNumber, remainingSets, overlay, setOverlay } = session;
+  const lesson = useTrainerLesson(isReview ? null : activeWorkout);
 
   if (!activeWorkout) return null;
   if (overlay?.kind === "summary") {
@@ -20,7 +25,7 @@ export function ActiveWorkout() {
   }
 
   const mesoName = activeMesocycle?.name ?? "";
-  const { allCompletedSets, allTotalSets, allLoggedSets } = session;
+  const { allCompletedSets, allTotalSets } = session;
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -36,17 +41,12 @@ export function ActiveWorkout() {
               className="truncate text-xs text-text-muted"
               title={`Week ${currentWeek} · Day ${dayNumber}${mesoName ? ` · ${mesoName}` : ""}`}
             >
-              Week {currentWeek} · Day {dayNumber}
+              {sessionHeader(currentWeek, dayNumber)}
               {isReview && activeWorkout.completedAt
                 ? ` · logged ${new Date(activeWorkout.completedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
-                : mesoName
-                  ? ` · ${mesoName}`
-                  : ""}
+                : ""}
             </p>
           </div>
-          <p className="shrink-0 text-xs text-text-muted tabular-nums">
-            {allLoggedSets}/{allTotalSets} sets
-          </p>
           <IconButton
             label="Mesocycle calendar"
             tone="subtle"
@@ -83,15 +83,23 @@ export function ActiveWorkout() {
 
       {/* Exercise list. Bottom padding clears the floating rest timer / finish bar. */}
       <div className="flex-1 overflow-y-auto pb-[calc(10rem+env(safe-area-inset-bottom,0px))]">
+        {/* The trainer's Lesson sits in the flow above the lifts, so it never covers a set row or the rest timer. */}
+        <TrainerBubbleSlot concept={lesson.concept} onDismiss={lesson.dismiss} className="px-4 pt-3" />
         <div className="divide-y divide-border">
           {session.exercises.map((exercise, exerciseIdx) => (
-            <WorkoutExerciseCard key={`${exercise.exerciseId}-${exerciseIdx}`} session={session} exerciseIdx={exerciseIdx} />
+            <WorkoutExerciseCard
+              key={`${exercise.exerciseId}-${exerciseIdx}`}
+              session={session}
+              exerciseIdx={exerciseIdx}
+              trainer={exerciseIdx === trainerCardIndex(!!lesson.concept, session.firstIncompleteExIdx)}
+            />
           ))}
         </div>
       </div>
 
       <WorkoutOverlays session={session} />
       <WorkoutDock session={session} />
+      {!session.isReview && <SetInputAccessory />}
     </div>
   );
 }

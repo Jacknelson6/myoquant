@@ -126,8 +126,8 @@ export function ReviewStep({ h, onCreate, onFixDay }: { h: MesocycleDraftState; 
                   ))}
                 </div>
                 {v.peakZone && (
-                  <StatusDot className="mt-2" tone={ZONE_TONE[v.peakZone] ?? "neutral"}>
-                    {v.priority === "maintenance" ? "Maintain" : `Peaks: ${v.peakZone}`}
+                  <StatusDot className="mt-2 normal-case tracking-normal" tone={ZONE_TONE[v.peakZone] ?? "neutral"}>
+                    {v.priority === "maintenance" ? "Maintain" : `Hardest week: ${v.peakZone.toLowerCase()}`}
                   </StatusDot>
                 )}
               </li>

@@ -26,19 +26,20 @@ card). No stock or generated photography.
 
 ## Theme
 
-Dark-only training instrument. Near-black three-tier surface system so cards and
-inputs read as depth, not boxes. Single purple brand accent reserved for primary
-action / active state. Semantic colors for set state and volume zones only.
+Dark-only training instrument. Mono charcoal three-tier surface system so cards
+and inputs read as depth, not boxes. The brand accent is monochrome (white light,
+not a hue), reserved for primary action and active state; levels unlock light
+accent themes that swap it. Semantic colors for set state and volume zones only.
 
 ## Color
 
 OKLCH-friendly hex tokens (CSS custom properties under `@theme inline`).
 
 ### Surfaces (three-tier: deepest → elevated)
-- `--color-background` `#131417`: page bg, input bg (deepest)
-- `--color-surface` `#22252b`: cards, content areas (cool slate)
+- `--color-background` `#0e0f11`: page bg, input bg (deepest, mono charcoal)
+- `--color-surface` `#1b1c1f`: cards, content areas
 - `--color-elevated` `#4a4b50`: elevated panels, focused inputs
-- `--color-surface-hover` `#2f3033`
+- `--color-surface-hover` `#26272b`
 
 ### Text (on dark)
 - `--color-foreground` `#f4f6f8`: primary (near-white)
@@ -46,11 +47,26 @@ OKLCH-friendly hex tokens (CSS custom properties under `@theme inline`).
 - `--color-text-light` `rgba(244,246,248,.55)`: tertiary
 - `--color-text-disabled` `rgba(244,246,248,.2)`
 
-### Brand
-- `--color-accent` `#534AB7` (purple): fills only (primary buttons, active pills) with white text
-- `--color-accent-text` `#a99ff5`: any purple text or icon on a dark surface (7:1 on background)
-- `--color-accent-hover` `#6358c7`
-- `--color-accent-muted` `rgba(83,74,183,.15)`
+### Brand accent (monochrome by default)
+- `--color-accent` `#f2f3f5`: fills only (primary buttons, active pills) with dark text (`text-background`)
+- `--color-accent-text` `#eceef1`: emphasis text or icons on a dark surface
+- `--color-accent-hover` `#ffffff`
+- `--color-accent-muted` `rgba(255,255,255,.08)`
+
+The `--color-accent*` tokens read runtime vars (`--accent`, `--accent-hover`,
+`--accent-muted`, `--accent-text`), so an accent theme can swap them.
+
+### Accent themes (cosmetic unlocks)
+Levels unlock light accent tints, set as `data-accent` on `<html>` by
+`AccentTheme` (`src/components/look.tsx`); keys live in `THEME_KEYS`
+(`src/lib/progress/unlocks.ts`). Each tint keeps dark text on a filled accent and
+accent text on charcoal well above 4.5:1. They change how the app looks, never
+what can be trained.
+- Mono (default, level 1) `#f2f3f5`
+- Teal (level 2) `#5eead4`
+- Amber (level 4) `#fcd34d`
+- Violet (level 6) `#c4b5fd`
+- Rose (level 8) `#fda4af`
 
 ### Semantic
 - success `#22c55e` · warning `#f59e0b` · danger `#ef4444` · info `#3b82f6` · teal `#14B8A6` (set-complete check)
@@ -58,10 +74,10 @@ OKLCH-friendly hex tokens (CSS custom properties under `@theme inline`).
 ### Volume zones (charts)
 - under-MEV / MEV→MAV (green) → MAV→MRV (orange) → over-MRV (red); deload gray.
 
-### Muscle palette (purple family, `muscle-colors.ts`)
-All ten muscles are shades of the brand purple (#4338A0 deepest → #A099E0 lightest)
-for on-brand differentiation. NOTE: shades are close; never rely on hue alone:
-always pair with a muscle label.
+### Muscle palette (greys, `muscle-colors.ts`)
+All ten muscles are distinct greys (`#83868d` deepest to `#eceef1` lightest) so
+charts stay readable while the app stays mono. Shades are close; never rely on
+tone alone: always pair with a muscle label.
 
 ### Borders
 - `--color-border` `rgba(244,246,248,.1)` · `--color-border-strong` `rgba(244,246,248,.2)`
@@ -108,8 +124,8 @@ Framer Motion, spring-based (`src/lib/motion.ts`). Springs over duration easing.
 
 ## Surfaces and kit (current)
 
-- **Card surfaces**: `--color-card` `#1c1f25` base with `--color-card-top` `#2b323d` as the soft top-left gradient highlight. Use `.card` (gradient, hairline border, 16 to 18px radius) or `.card-flat`. `glass-card` is legacy.
+- **Card surfaces**: `--color-card` `#17181b` base with `--color-card-top` `#2a2c31` as the soft top-left gradient highlight. Use `.card` (gradient, hairline border, 16 to 18px radius) or `.card-flat`. `glass-card` is legacy.
 - **Numerals**: `.num-display` for big light-weight numbers with small muted units. Status labels use `.status-label` with a colored dot.
 - **Kit** (`src/components/ui`, import from `@/components/ui`): `Button` (primary, secondary, outline, ghost, danger; 44px minimum), `IconButton` (label required), `Sheet` (the one overlay: bottom sheet on phones, panel on desktop), `Segmented` (tabs and segmented choices), `Card`, `Stat`, `BigNumber`, `StatusDot`, `SectionTitle`, `InsightCard`.
-- **Z-index tokens**: `--z-nav` 40, `--z-overlay` 60, `--z-modal` 80, `--z-toast` 90, `--z-banner` 95, `--z-splash` 100. Never use arbitrary z values.
+- **Z-index tokens**: `--z-sticky` 10 (sticky headers inside content), `--z-nav` 40, `--z-overlay` 60, `--z-modal` 80, `--z-toast` 90, `--z-banner` 95, `--z-splash` 100. Never use arbitrary z values.
 - **Copy rules**: sentence case, no em dashes, "Sign in", "mesocycle", priority tiers Emphasize / Grow / Maintain / Skip.

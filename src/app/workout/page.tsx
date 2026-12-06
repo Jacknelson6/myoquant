@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Dumbbell, Calendar } from "lucide-react";
 import { useAppStore, type Workout } from "@/lib/store";
+import { useToast } from "@/components/toast";
+import { startTarget } from "@/lib/home-summary";
 import { ActiveWorkout } from "@/components/active-workout";
 import { WeekOverview } from "@/components/week-overview";
 import { RecoveryCheckInSheet } from "@/components/recovery-checkin";
@@ -32,6 +34,7 @@ function WorkoutContent() {
   );
   const storeHydrated = useAppStore((s) => s.hydrated);
   const router = useRouter();
+  const { showToast } = useToast();
   const activeWorkout = useAppStore((s) => s.activeWorkout);
   const pendingStart = useAppStore((s) => s.pendingStart);
   const requestStart = useAppStore((s) => s.requestStart);
@@ -52,12 +55,9 @@ function WorkoutContent() {
     const week = Number(params.get("week"));
     if (week > 0) setInitialWeek(week);
     if (params.get("start") === "1" && !activeWorkout && !pendingStart) {
-      const currentWeek = currentTrainingWeek(activeMeso);
-      const completedHistory = activeMeso.completedWorkouts ?? [];
-      const next = workouts.find(
-        (w) => !completedHistory.some((cw) => cw.workoutId === w.id && cw.week === currentWeek)
-      );
-      if (next) requestStart({ ...next, targetWeek: currentWeek } as Workout & { targetWeek?: number });
+      const target = startTarget(activeMeso);
+      if (target.kind === "workout") requestStart({ ...target.workout, targetWeek: target.week } as Workout & { targetWeek?: number });
+      else showToast("Every workout in this mesocycle is already logged.", "success");
     }
     if (params.has("start") || params.has("week")) window.history.replaceState(null, "", window.location.pathname);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -71,6 +71,16 @@ function WorkoutContent() {
         <div className="card mb-3 h-40 p-5" />
         <div className="card h-20 p-5" />
       </div>
+    );
+  }
+
+  // A workout in progress always comes first, even if its mesocycle was changed underneath it
+  if (activeWorkout) {
+    return (
+      <>
+        <ActiveWorkout />
+        <RecoveryCheckInSheet />
+      </>
     );
   }
 
@@ -98,20 +108,10 @@ function WorkoutContent() {
     );
   }
 
-  // Show the active workout companion directly
-  if (activeWorkout) {
-    return (
-      <>
-        <ActiveWorkout />
-        <RecoveryCheckInSheet />
-      </>
-    );
-  }
-
   // No workout open: show the week at a glance.
   return (
     <PageTransition>
-      <ProposalCards className="px-4 pt-[max(env(safe-area-inset-top),16px)]" />
+      <ProposalCards className="px-4 pt-4" />
       <WeekOverview key={initialWeek ?? 0} initialWeek={initialWeek} />
       <RecoveryCheckInSheet />
     </PageTransition>

@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 import { useMemo } from "react";
 import {
   LineChart,
@@ -67,7 +68,7 @@ function ChartTooltipWithUnit({ active, payload, label, unit }: CustomTooltipPro
   return (
     <div className="rounded-sm bg-surface border border-border-strong p-2 text-xs shadow-lg">
       <p className="text-text-muted mb-0.5">{typeof label === "number" ? formatDay(label) : label}</p>
-      <p className="text-accent-text font-medium tabular-nums">{payload[0].value} {unit ?? "lbs"}</p>
+      <p className="text-accent-text font-medium tabular-nums">{payload[0].value} {unit ?? DEFAULT_WEIGHT_UNIT}</p>
     </div>
   );
 }
@@ -75,7 +76,7 @@ function ChartTooltipWithUnit({ active, payload, label, unit }: CustomTooltipPro
 /** Heaviest weight per session for one lift, as a small line chart. Shown inside an opened lift row. */
 export function LiftTrendChart({ exerciseId }: { exerciseId: string }) {
   const mesocycles = useAppStore((s) => s.mesocycles);
-  const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? "lbs");
+  const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
 
   const chartData = useMemo(() => {
     const points: DataPoint[] = [];

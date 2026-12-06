@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { ExerciseFeedback, WorkoutFeedback } from "@/lib/store";
 import { Button, Sheet } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { JOINT_OPTIONS, JOINT_TO_SESSION } from "./flow";
+import { finishFeedback, JOINT_OPTIONS } from "./flow";
 
 // --- Single-choice row used by the feedback sheets ---
 export function ChoiceRow<T extends string | number>({
@@ -85,7 +85,7 @@ export function ExerciseFeedbackSheet({
   );
 }
 
-// --- Workout feedback sheet (joint pain only when no exercise answer exists) ---
+// --- Workout feedback sheet: notes only. Joint pain was already asked once per exercise. ---
 export function WorkoutFeedbackSheet({
   open,
   derivedJoint,
@@ -98,47 +98,32 @@ export function WorkoutFeedbackSheet({
   onSubmit: (feedback: WorkoutFeedback) => void;
   onClose: () => void;
 }) {
-  const [joint, setJoint] = useState<ExerciseFeedback["jointFeel"] | null>(null);
   const [notes, setNotes] = useState("");
-
-  function submit(skip?: boolean) {
-    const asked = joint ? JOINT_TO_SESSION[joint] : null;
-    onSubmit({
-      jointIssues: derivedJoint ?? (skip ? "none" : asked ?? "none"),
-      notes: skip ? undefined : notes.trim() || undefined,
-    });
-  }
 
   return (
     <Sheet
       open={open}
       onClose={onClose}
       title="Anything to note?"
-      description="A quick note helps the coach plan your next sessions."
       footer={
         <div className="flex gap-2">
-          <Button variant="ghost" onClick={() => submit(true)} className="flex-1">
+          <Button variant="ghost" onClick={() => onSubmit(finishFeedback(derivedJoint, ""))} className="flex-1">
             Skip
           </Button>
-          <Button onClick={() => submit()} className="flex-[2]">
+          <Button onClick={() => onSubmit(finishFeedback(derivedJoint, notes))} className="flex-[2]">
             See results
           </Button>
         </div>
       }
     >
-      <div className="space-y-5 pb-1">
-        {derivedJoint === null && (
-          <ChoiceRow label="Any joint pain today?" value={joint} options={JOINT_OPTIONS} onChange={setJoint} />
-        )}
-        <label className="block">
-          <span className="mb-2 block text-sm text-text-muted">Notes (optional)</span>
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="How the session went, anything that felt off"
-            className="h-24 w-full resize-none rounded-xl border border-border bg-background p-3 text-sm placeholder:text-text-muted focus:border-border-strong"
-          />
-        </label>
+      <div className="pb-1">
+        <textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          aria-label="Notes"
+          placeholder="Optional"
+          className="h-24 w-full resize-none rounded-xl border border-border bg-background p-3 text-sm placeholder:text-text-muted focus:border-border-strong"
+        />
       </div>
     </Sheet>
   );

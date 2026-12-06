@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useAppStore, type Goal, type TrainingAge, type UserProfile } from "@/lib/store";
 import { Button, Segmented, Sheet } from "@/components/ui";
+import { useToast } from "@/components/toast";
+import { nameSaveResult } from "@/lib/settings-logic";
 import { SettingsGroup, SettingsRow } from "./settings-row";
 
 type Field = "name" | "trainingAge" | "goal" | "dietPhase" | "days";
@@ -43,6 +45,7 @@ export function ProfileSection() {
   const [open, setOpen] = useState(false);
   const [field, setField] = useState<Field>("name");
   const [nameDraft, setNameDraft] = useState("");
+  const { showToast } = useToast();
 
   const show = (f: Field) => {
     if (f === "name") setNameDraft(profile?.name ?? "");
@@ -55,8 +58,12 @@ export function ProfileSection() {
     close();
   };
   const saveName = () => {
-    const name = nameDraft.trim();
-    if (name) updateProfile({ name });
+    const result = nameSaveResult(nameDraft);
+    if (!result.ok) {
+      showToast(result.error, "error");
+      return;
+    }
+    updateProfile({ name: result.name });
     close();
   };
 
@@ -72,7 +79,7 @@ export function ProfileSection() {
           description={meta.description}
           footer={
             field === "name" ? (
-              <Button block onClick={saveName} disabled={!nameDraft.trim()}>
+              <Button block onClick={saveName}>
                 Save
               </Button>
             ) : undefined

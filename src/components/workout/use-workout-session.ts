@@ -17,9 +17,15 @@ import { loadStepFor, repRangeFor } from "@/lib/training/engine/progression";
 import { getRIRForWeek } from "@/lib/rir";
 import { autoProgressionOn } from "@/lib/training/types";
 import { useToast } from "@/components/toast";
+import { celebrationChain, storeProgress } from "@/lib/progress/celebrations";
+import { progressDelta } from "@/lib/progress/engine";
+import { isLoggedSet } from "@/lib/training/metrics";
+import { showCelebrations } from "@/components/celebrations/queue";
 import { defaultRestSeconds, type RestState } from "./rest-timer";
-import { afterSetLogged, nextSetLabel, sessionJoint, skipped, stimulusHosts } from "./flow";
+import { afterSetLogged, answerStimulus, type StimulusDraft, muscleLabelCards, nextSetLabel, sessionJoint, skipped, stimulusHosts, type SetField, type SetPatch } from "./flow";
+import { acceptsTap, parseRepsInput, parseWeightInput, undoLogPatches, unlogPatches, weightCommitPatches } from "./set-input";
 import { applyExerciseOverride, constrainRepRange, retargetForRange, type ExerciseOverride } from "./exercise-settings";
+import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 
 // The week a session is intended for is stamped onto the workout object when it
 // starts, so it survives reloads (activeWorkout is persisted; viewingWeek is not).
@@ -48,6 +54,7 @@ type Progression = { prevReps: number[]; prevWeight: number[]; suggestedReps: nu
 export function useWorkoutSession() {
   const activeWorkout = useAppStore((s) => s.activeWorkout);
   const updateWorkoutSet = useAppStore((s) => s.updateWorkoutSet);
+  const updateWorkoutSets = useAppStore((s) => s.updateWorkoutSets);
   const updateWorkoutExercise = useAppStore((s) => s.updateWorkoutExercise);
   const completeWorkout = useAppStore((s) => s.completeWorkout);
   const cancelWorkout = useAppStore((s) => s.cancelWorkout);
@@ -57,13 +64,13 @@ export function useWorkoutSession() {
   const updateWorkoutFeedbackStore = useAppStore((s) => s.updateWorkoutFeedback);
   const setRepsInReserve = useAppStore((s) => s.setRepsInReserve);
   const setStimulus = useAppStore((s) => s.setStimulus);
-  const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? "kg");
+  const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
   const autoProgression = useAppStore((s) => autoProgressionOn(s.profile));
   const updateMesocycle = useAppStore((s) => s.updateMesocycle);
   // Subscribe to the data, not the getter, otherwise week add/remove (and any
   // other mesocycle edit) never re-renders this component or the calendar grid.
   const activeMesocycle = useAppStore((s) => s.mesocycles.find((m) => m.active));
-  const { showToast } = useToast();
+  const { showToast, showUndoToast } = useToast();
 
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [viewingWeek, setViewingWeek] = useState<number | null>(null);
@@ -75,14 +82,17 @@ export function useWorkoutSession() {
   // A rest length the user picked from the timer; wins over the per-exercise default this session.
   const [restPreset, setRestPreset] = useState<number | null>(null);
   // Inputs the user has typed into, so untouched suggested targets keep their muted look.
+  // Keys carry the session (see typedKey), so another workout day starts with none typed.
   const [touched, setTouched] = useState<Set<string>>(() => new Set());
+  // When each set's log button last counted a tap, to swallow a double tap.
+  const lastLogTapRef = useRef<Map<string, number>>(new Map());
   // "That looked easy" hints (set key -> suggested weight), shown once per set.
   const [nudges, setNudges] = useState<Record<string, number>>({});
   const nudgedRef = useRef<Set<string>>(new Set());
   // Reps-left questions the lifter skipped or wants to change; week 1 stimulus answers waiting for their second tap.
   const [skippedLeft, setSkippedLeft] = useState<Set<string>>(() => new Set());
   const [reopenedLeft, setReopenedLeft] = useState<Set<string>>(() => new Set());
-  const [stimDraft, setStimDraft] = useState<Record<string, Partial<StimulusCheck>>>({});
+  const [stimDraft, setStimDraft] = useState<Record<string, StimulusDraft>>({});
   // Keyed by exerciseId (indexes shift on delete/reorder) and reset whenever a
   // different session starts (day switch / redo replace activeWorkout in place).
   const shownExerciseFeedbackRef = useRef<Set<string>>(new Set());
@@ -169,6 +179,15 @@ export function useWorkoutSession() {
   const remainingSets = allTotalSets - allCompletedSets;
 
   const exerciseKey = (exerciseId: string) => `${sessionKey}|${exerciseId}`;
+  /** Memory of a field the lifter typed, scoped to this session. */
+  const typedKey = (exerciseId: string, setIdx: number, field: SetField) => `${sessionKey}|${exerciseId}-${setIdx}-${field}`;
+  const isTypedIn = (exerciseId: string) => (i: number, field: SetField) => touched.has(typedKey(exerciseId, i, field));
+  /** The live sets, read from the store rather than this render, so a value committed on blur a moment ago is seen. */
+  const liveExercise = (exerciseIdx: number) => useAppStore.getState().activeWorkout?.exercises[exerciseIdx];
+  const focusSetInput = (exerciseIdx: number, setIdx: number, field: SetField) => {
+    if (typeof document === "undefined") return;
+    document.querySelector<HTMLInputElement>(`[data-set-input="${exerciseIdx}-${setIdx}-${field}"]`)?.focus();
+  };
 
   const markTouched = (key: string) =>
     setTouched((prev) => {
@@ -195,37 +214,48 @@ export function useWorkoutSession() {
   }
 
   function handleCompleteSet(exerciseIdx: number, setIdx: number) {
-    const ex = exercises[exerciseIdx];
-    const set = ex.sets[setIdx];
+    const ex = liveExercise(exerciseIdx);
+    const set = ex?.sets[setIdx];
+    if (!ex || !set || set.completed) return;
+    const tapKey = `${sessionKey}|${exerciseIdx}-${setIdx}`;
+    const now = Date.now();
+    if (!acceptsTap(lastLogTapRef.current.get(tapKey), now)) return;
+    lastLogTapRef.current.set(tapKey, now);
     const key = `${exerciseIdx}-${setIdx}`;
     // A weight must be entered before logging. 0 is allowed (bodyweight or a
     // machine with no added load) once typed in, so a blank field never logs.
-    if (!set || (set.weight <= 0 && !set.bodyweight)) {
+    if (set.weight <= 0 && !set.bodyweight) {
       setShakeWeightKey(key);
       setTimeout(() => setShakeWeightKey((k) => (k === key ? null : k)), 2500);
+      focusSetInput(exerciseIdx, setIdx, "w");
       return;
     }
     if (set.reps <= 0) {
       setShakeRepsKey(key);
       setTimeout(() => setShakeRepsKey((k) => (k === key ? null : k)), 2500);
+      focusSetInput(exerciseIdx, setIdx, "r");
       return;
     }
 
-    updateWorkoutSet(exerciseIdx, setIdx, { completed: true, timestamp: Date.now() });
     clearNudge(exerciseIdx, setIdx);
+    const loggedSets = ex.sets.map((s, i) => (i === setIdx ? { ...s, completed: true } : s));
 
     // Coach the sets still to do: fill them after a first set, or offer heavier after an easy one.
     const examData = getExerciseById(ex.exerciseId);
     const after = afterSetLogged({
-      exercise: { ...ex, sets: ex.sets.map((s, i) => (i === setIdx ? { ...s, completed: true } : s)) },
+      exercise: { ...ex, sets: loggedSets },
       setIdx,
       range: repRangeFor(ex, examData),
       step: loadStepFor(examData, weightUnit, undefined, ex.loadStep),
       weekRIR,
       autoProgression,
-      isTyped: (i, field) => touched.has(`${ex.exerciseId}-${i}-${field}`),
+      isTyped: isTypedIn(ex.exerciseId),
     });
-    after.patches.forEach((p) => updateWorkoutSet(exerciseIdx, p.setIdx, p.patch));
+    // The log and the coaching it triggers land in one write, and one Undo reverts both.
+    const applied: SetPatch[] = [{ setIdx, patch: { completed: true, timestamp: now } }, ...after.patches];
+    updateWorkoutSets(exerciseIdx, applied);
+    const before = ex.sets;
+    showUndoToast(`Set ${setIdx + 1} logged`, () => handleUndoLog(exerciseIdx, before, applied), 6000);
     if (after.nudge) {
       const nudgeKey = `${sessionKey}|${ex.exerciseId}-${after.nudge.setIdx}`;
       if (!nudgedRef.current.has(nudgeKey)) {
@@ -238,7 +268,7 @@ export function useWorkoutSession() {
     if (remainingSets - 1 > 0) startRest(exerciseIdx);
     else setRest(null);
 
-    const allSetsComplete = ex.sets.map((s, i) => (i === setIdx ? { ...s, completed: true } : s)).every((s) => s.completed);
+    const allSetsComplete = loggedSets.every((s) => s.completed);
     if (allSetsComplete) {
       if (!ex.feedback && !shownExerciseFeedbackRef.current.has(ex.exerciseId)) {
         shownExerciseFeedbackRef.current.add(ex.exerciseId);
@@ -248,40 +278,56 @@ export function useWorkoutSession() {
     }
   }
 
-  /** Tapping a logged set's tick undoes it: the set goes back to editable, and its rest timer stops. */
-  function handleUncompleteSet(exerciseIdx: number, setIdx: number) {
-    updateWorkoutSet(exerciseIdx, setIdx, { completed: false, timestamp: undefined });
+  /** Undo from the toast: the set goes back to editable, the values its log carried revert, and its rest timer stops. */
+  function handleUndoLog(exerciseIdx: number, before: WorkoutSet[], applied: SetPatch[]) {
+    const now = liveExercise(exerciseIdx)?.sets;
+    if (!now) return;
+    updateWorkoutSets(exerciseIdx, undoLogPatches({ before, applied, now }));
     setRest((r) => (r && r.exerciseIdx === exerciseIdx ? null : r));
   }
 
-  function handleWeightInput(exerciseIdx: number, setIdx: number, value: string) {
-    markTouched(`${exercises[exerciseIdx].exerciseId}-${setIdx}-w`);
-    clearNudge(exerciseIdx, setIdx);
-    if (value === "") {
-      updateWorkoutSet(exerciseIdx, setIdx, { weight: 0, bodyweight: false });
-      return;
-    }
-    const num = parseFloat(value);
-    if (isNaN(num) || num < 0) return;
-    // Typing 0 means "no added weight" and counts as a real entry.
-    const patch = { weight: num, bodyweight: num === 0 };
-    updateWorkoutSet(exerciseIdx, setIdx, patch);
-    // Carry the weight to the sets still to do. Lighter sets keep their own lighter weight.
-    // Correcting a set that is already logged changes only that set.
-    const edited = exercises[exerciseIdx].sets[setIdx];
-    if (edited?.completed) return;
-    exercises[exerciseIdx].sets.forEach((s, i) => {
-      if (i === setIdx || s.completed) return;
-      if (s.target?.downSet && !edited?.target?.downSet) return;
-      updateWorkoutSet(exerciseIdx, i, patch);
-    });
+  /** A tap on a logged set's tick un-logs it, with an Undo that logs it again. */
+  function handleUncompleteSet(exerciseIdx: number, setIdx: number) {
+    const ex = liveExercise(exerciseIdx);
+    if (!ex) return;
+    const applied = unlogPatches(ex.sets, setIdx);
+    if (applied.length === 0) return;
+    const tapKey = `${sessionKey}|${exerciseIdx}-${setIdx}`;
+    const now = Date.now();
+    if (!acceptsTap(lastLogTapRef.current.get(tapKey), now)) return;
+    lastLogTapRef.current.set(tapKey, now);
+    updateWorkoutSets(exerciseIdx, applied);
+    const before = ex.sets;
+    showUndoToast(`Set ${setIdx + 1} unlogged`, () => {
+      const live = liveExercise(exerciseIdx)?.sets;
+      if (live) updateWorkoutSets(exerciseIdx, undoLogPatches({ before, applied, now: live }));
+    }, 6000);
   }
 
-  function handleRepInput(exerciseIdx: number, setIdx: number, value: string) {
-    markTouched(`${exercises[exerciseIdx].exerciseId}-${setIdx}-r`);
-    const num = parseInt(value, 10);
-    if (!isNaN(num) && num >= 0) updateWorkoutSet(exerciseIdx, setIdx, { reps: num });
-    else if (value === "") updateWorkoutSet(exerciseIdx, setIdx, { reps: 0 });
+  /** The log button: logs a set still to do, un-logs a logged one. */
+  function handleToggleSet(exerciseIdx: number, setIdx: number) {
+    if (liveExercise(exerciseIdx)?.sets[setIdx]?.completed) handleUncompleteSet(exerciseIdx, setIdx);
+    else handleCompleteSet(exerciseIdx, setIdx);
+  }
+
+  /** Commit a typed weight (on blur or Next). It carries to later sets the lifter has not typed, in one write. */
+  function handleWeightInput(exerciseIdx: number, setIdx: number, raw: string) {
+    const ex = liveExercise(exerciseIdx);
+    const value = parseWeightInput(raw);
+    if (!ex || !value) return;
+    markTouched(typedKey(ex.exerciseId, setIdx, "w"));
+    clearNudge(exerciseIdx, setIdx);
+    const typed = isTypedIn(ex.exerciseId);
+    updateWorkoutSets(exerciseIdx, weightCommitPatches({ sets: ex.sets, setIdx, value, isTyped: (i) => typed(i, "w") }));
+  }
+
+  /** Commit typed reps (on blur or Next). */
+  function handleRepInput(exerciseIdx: number, setIdx: number, raw: string) {
+    const ex = liveExercise(exerciseIdx);
+    const reps = parseRepsInput(raw);
+    if (!ex || reps === null) return;
+    markTouched(typedKey(ex.exerciseId, setIdx, "r"));
+    updateWorkoutSet(exerciseIdx, setIdx, { reps });
   }
 
   // --- Reps left and stimulus questions (per exercise, after its last set) ---
@@ -295,13 +341,15 @@ export function useWorkoutSession() {
   }
   const reopenRepsLeft = (exerciseId: string) => setReopenedLeft((prev) => new Set(prev).add(exerciseKey(exerciseId)));
   const dismissRepsLeft = (exerciseId: string) => setSkippedLeft((prev) => new Set(prev).add(exerciseKey(exerciseId)));
-  function changeStimulus(exerciseIdx: number, exerciseId: string, next: Partial<StimulusCheck>) {
-    if (next.challenge !== undefined && next.pump !== undefined) {
-      setStimulus(exerciseIdx, { challenge: next.challenge, pump: next.pump });
-    } else {
-      setStimDraft((prev) => ({ ...prev, [exerciseKey(exerciseId)]: next }));
-    }
+  // Effort and pump are separate answers: each pick sets only its own half, and the check saves once both are in.
+  function pickStimulus(exerciseIdx: number, exerciseId: string, saved: StimulusCheck | undefined, field: keyof StimulusCheck, value: 0 | 1 | 2 | 3) {
+    const key = exerciseKey(exerciseId);
+    const { draft, check } = answerStimulus(saved ?? stimDraft[key], field, value);
+    setStimDraft((prev) => ({ ...prev, [key]: draft }));
+    if (check) setStimulus(exerciseIdx, check);
   }
+  const stimulusDraft = (exerciseId: string): StimulusDraft | undefined => stimDraft[exerciseKey(exerciseId)];
+
 
   // --- Finishing ---
   function handleEndWorkout() {
@@ -374,6 +422,9 @@ export function useWorkoutSession() {
   }
 
   function handleSaveAndFinish() {
+    // Progress before anything changes, so a redo that replaces its record does not celebrate twice.
+    const before = storeProgress(useAppStore.getState(), Date.now());
+    const sets = activeWorkout ? activeWorkout.exercises.reduce((n, ex) => n + ex.sets.filter(isLoggedSet).length, 0) : 0;
     // Replace (not duplicate) an existing record for this workout+week, e.g.
     // redoing a completed day. Duplicates corrupt the count-based week math.
     if (activeWorkout && activeMesocycle) {
@@ -384,8 +435,13 @@ export function useWorkoutSession() {
         });
       }
     }
-    completeWorkout(currentWeek);
+    const sessionId = completeWorkout(currentWeek);
     setOverlay(null);
+    if (sessionId) {
+      const state = useAppStore.getState();
+      const after = storeProgress(state, Date.now());
+      showCelebrations(celebrationChain({ sessionId, delta: progressDelta(before, after), after, sets }, state.progressSeen));
+    }
     // You land back on your week view; the next workout waits until you press Start.
     showToast("Workout saved", "success");
   }
@@ -466,7 +522,7 @@ export function useWorkoutSession() {
         sets: ex.sets,
         range: repRangeFor(updated, examData),
         step: loadStepFor(examData, weightUnit, undefined, updated.loadStep),
-        isTyped: (i, field) => touched.has(`${ex.exerciseId}-${i}-${field}`),
+        isTyped: isTypedIn(ex.exerciseId),
       }).forEach((p) => updateWorkoutSet(exerciseIdx, p.setIdx, p.patch));
     }
     if (activeMesocycle) {
@@ -484,21 +540,22 @@ export function useWorkoutSession() {
     allCompletedSets, allTotalSets, allLoggedSets, remainingSets,
     // derived
     // The week 1 stimulus check only feeds the weekly set decision, so it is skipped with progression off.
+    muscleLabels: muscleLabelCards(exercises, getExerciseById),
     stimulusHostMap: autoProgression ? stimulusHosts(exercises, getExerciseById) : new Map(),
     firstIncompleteExIdx: exercises.findIndex((ex) => ex.sets.some((s) => !s.completed)),
     derivedJoint: sessionJoint(exercises),
     restActive: !!rest && rest.session === sessionKey && remainingSets > 0 && !isReview,
     nextLabel: rest ? nextSetLabel(exercises, rest.exerciseIdx, weightUnit, (id) => getExerciseById(id)?.name) : undefined,
     // coaching state
-    touched, nudges, shakeWeightKey, shakeRepsKey, skippedLeft, reopenedLeft, stimDraft, exerciseRefs,
+    touched, typedKey, nudges, shakeWeightKey, shakeRepsKey, skippedLeft, reopenedLeft, exerciseRefs,
     exerciseKey,
     // rest timer
     rest, setRest, setRestPreset,
     // overlay
     overlay, setOverlay,
     // handlers
-    handleCompleteSet, handleUncompleteSet, handleWeightInput, handleRepInput,
-    pickRepsLeft, reopenRepsLeft, dismissRepsLeft, changeStimulus,
+    handleCompleteSet, handleUncompleteSet, handleToggleSet, handleWeightInput, handleRepInput,
+    pickRepsLeft, reopenRepsLeft, dismissRepsLeft, pickStimulus, stimulusDraft,
     handleEndWorkout, confirmEndWorkout, finishNow, discardWorkout,
     handleExerciseFeedbackSubmit, handleExerciseFeedbackDismiss, handleWorkoutFeedbackSubmit,
     handleSaveAndFinish, redoWorkout, performSwitchDay, handleSwitchDay, handleSwap, saveExerciseSettings,

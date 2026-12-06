@@ -36,6 +36,7 @@ Supported transport: **Streamable HTTP**, stateless JSON responses. Every reques
 | `list_mesocycles`, `get_mesocycle` | Blocks, completion, effective targets for a week, the engine's per-set targets and reasons, the week's sets per muscle against the plan, recovery weeks and proposals | `data:read` |
 | `list_routines`, `get_routine` | Deprecated aliases of `list_mesocycles` and `get_mesocycle` (same input and output) | `data:read` |
 | `get_workout_history`, `get_analytics` | Logged sets, performance, estimated 1RM, weighted muscle volume, feedback, and the RP engine's state for the active block (`engine`) | `data:read` |
+| `get_progress` | Streak (current, longest, week dots, passes) and XP (total, level, progress to next, XP by source), computed by the same progress engine as the app. Read-only: progress is derived from history and cannot be written | `data:read` |
 | `search_exercises`, `list_splits`, `get_preferences` | Built-in/personal exercise catalogs, split templates and favorites | `data:read` |
 | `get_active_workout` | Current session, sets with their engine targets, reasons, reps left, week, feedback, and the owning block's week sets and proposals | `data:read` |
 | `preview_change` | Validate a typed operation and return an exact diff | Operation's write scope |

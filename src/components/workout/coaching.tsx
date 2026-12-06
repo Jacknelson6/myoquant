@@ -1,43 +1,49 @@
 "use client";
 
-import { Sparkles, ShieldAlert, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { StimulusCheck } from "@/lib/store";
-import { Button } from "@/components/ui";
+import { Button, Sheet } from "@/components/ui";
+import { Term, TrainerSays } from "@/components/trainer/trainer";
 import { cn } from "@/lib/utils";
 import { firstExposurePrompt } from "@/lib/training/engine/progression";
 import { CHALLENGE_OPTIONS, PUMP_CHECK_OPTIONS, REPS_LEFT_OPTIONS } from "./flow";
 
-/** One calm line from the coach under the exercise name. At most two lines. */
-export function CoachLine({ text }: { text: string }) {
+/** The coach's note for one exercise, opened from the sparkle button on its card. */
+export function CoachSheet({ open, exerciseName, text, onClose }: { open: boolean; exerciseName: string; text: string; onClose: () => void }) {
   return (
-    <p className="mt-2 flex items-start gap-2 text-sm text-foreground/80">
-      <Sparkles size={14} className="mt-[3px] shrink-0 text-accent-text" aria-hidden="true" />
-      <span className="line-clamp-2">{text}</span>
-    </p>
+    <Sheet open={open} onClose={onClose} title="Coach" description={exerciseName}>
+      <TrainerSays pose="thinking" size={64} className="pb-1">
+        <p className="text-[15px] leading-relaxed">{text}</p>
+      </TrainerSays>
+    </Sheet>
   );
 }
 
 /** Progress is paused on this exercise because of joint pain last time. */
-export function PainNotice({ onSwap }: { onSwap: () => void }) {
+export function PainNotice({ onSwap, trainer = true }: { onSwap: () => void; trainer?: boolean }) {
   return (
-    <div className="card-flat mt-2 flex items-center gap-3 p-3">
-      <ShieldAlert size={16} className="shrink-0 text-text-muted" aria-hidden="true" />
-      <p className="min-w-0 flex-1 text-sm text-foreground/80">
-        Paused progress here because of joint pain last time. Want to swap this exercise?
-      </p>
-      <Button size="sm" variant="secondary" onClick={onSwap}>
-        Swap
-      </Button>
-    </div>
+    <TrainerSays
+      pose="concerned"
+      size={44}
+      avatar={trainer}
+      className="mt-2"
+      action={
+        <Button size="sm" variant="secondary" onClick={onSwap} className="-my-1 shrink-0">
+          Swap
+        </Button>
+      }
+    >
+      <p>Paused here after joint pain last time. Swap it?</p>
+    </TrainerSays>
   );
 }
 
 /** First time with this lift: ask for a starting weight instead of guessing one. */
-export function FirstExposureNote({ min, max, targetRIR }: { min: number; max: number; targetRIR: number }) {
+export function FirstExposureNote({ min, max, targetRIR, trainer = true }: { min: number; max: number; targetRIR: number; trainer?: boolean }) {
   return (
-    <p className="card-flat mt-2 p-3 text-sm text-foreground/80">
-      {firstExposurePrompt({ min, max }, targetRIR)}
-    </p>
+    <TrainerSays pose="thinking" size={44} avatar={trainer} className="mt-2">
+      <p>{firstExposurePrompt({ min, max }, targetRIR)}</p>
+    </TrainerSays>
   );
 }
 
@@ -82,7 +88,7 @@ function Chips<T extends number>({
   );
 }
 
-/** Asked once per exercise, after its last set. One tap saves; the X leaves it blank. Never blocks the next lift. */
+/** Asked once per exercise, after its last set: one inline chip row. One tap saves; the X leaves it blank. Never blocks the next lift. */
 export function RepsLeftQuestion({
   value,
   suggested,
@@ -97,12 +103,10 @@ export function RepsLeftQuestion({
   onDismiss: () => void;
 }) {
   if (value !== undefined) {
-    const shown = value >= 4 ? "4 or more" : String(value);
+    const shown = value >= 4 ? "4+" : String(value);
     return (
       <p className="mt-3 flex items-center justify-between gap-2 text-sm text-text-muted">
-        <span>
-          Last set: {shown} {value === 1 ? "rep" : "reps"} left
-        </span>
+        <span>{shown} left</span>
         <button
           type="button"
           className="h-11 px-2 text-sm text-foreground/80 underline-offset-2 pointer-fine:hover:underline"
@@ -114,50 +118,50 @@ export function RepsLeftQuestion({
     );
   }
   return (
-    <div className="card-flat mt-3 p-3">
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <p className="text-sm text-foreground/80">How many reps did you have left on that last set?</p>
-        <button
-          type="button"
-          aria-label="Skip this question"
-          onClick={onDismiss}
-          className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-text-muted pointer-fine:hover:text-foreground"
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
+    <div className="mt-3 flex items-center gap-2">
+      <p className="shrink-0 text-sm text-foreground/80"><Term id="reps-left">Reps left</Term>?</p>
+      <div className="min-w-0 flex-1">
+        <Chips label="Reps left on the last set" options={REPS_LEFT_OPTIONS} suggested={suggested} onPick={onPick} />
       </div>
-      <Chips label="Reps left on the last set" options={REPS_LEFT_OPTIONS} suggested={suggested} onPick={onPick} />
+      <button
+        type="button"
+        aria-label="Skip this question"
+        onClick={onDismiss}
+        className="-mr-2 flex h-11 w-9 shrink-0 items-center justify-center text-text-muted pointer-fine:hover:text-foreground"
+      >
+        <X size={16} aria-hidden="true" />
+      </button>
     </div>
   );
 }
 
-/** Week 1 only: how hard the muscle worked and how big the pump was. Saved once both are tapped. */
+/** Week 1 only: two compact rows for the muscle, effort and pump. Each saves only its own answer. */
 export function StimulusQuestion({
   muscle,
-  draft,
   saved,
-  onChange,
+  draft,
+  onPick,
 }: {
   muscle: string;
-  draft: Partial<StimulusCheck>;
   saved?: StimulusCheck;
-  onChange: (next: Partial<StimulusCheck>) => void;
+  draft?: Partial<StimulusCheck>;
+  onPick: (field: keyof StimulusCheck, value: 0 | 1 | 2 | 3) => void;
 }) {
   const value = saved ?? draft;
+  const m = muscle.toLowerCase();
   return (
-    <div className="card-flat mt-3 space-y-3 p-3">
-      <div>
-        <p className="mb-2 text-sm text-foreground/80">How hard did your {muscle.toLowerCase()} work?</p>
-        <Chips
-          label={`How hard your ${muscle.toLowerCase()} worked`}
-          options={CHALLENGE_OPTIONS}
-          value={value.challenge}
-          onPick={(challenge) => onChange({ ...value, challenge })}
-        />
+    <div className="mt-3 space-y-2">
+      <div className="flex items-center gap-2">
+        <p className="w-14 shrink-0 text-sm text-foreground/80">Effort</p>
+        <div className="min-w-0 flex-1">
+          <Chips label={`How hard your ${m} worked`} options={CHALLENGE_OPTIONS} value={value?.challenge} onPick={(v) => onPick("challenge", v)} />
+        </div>
       </div>
-      <div>
-        <p className="mb-2 text-sm text-foreground/80">Pump?</p>
-        <Chips label="Pump" options={PUMP_CHECK_OPTIONS} value={value.pump} onPick={(pump) => onChange({ ...value, pump })} />
+      <div className="flex items-center gap-2">
+        <p className="w-14 shrink-0 text-sm text-foreground/80">Pump</p>
+        <div className="min-w-0 flex-1">
+          <Chips label={`Pump in your ${m}`} options={PUMP_CHECK_OPTIONS} value={value?.pump} onPick={(v) => onPick("pump", v)} />
+        </div>
       </div>
     </div>
   );

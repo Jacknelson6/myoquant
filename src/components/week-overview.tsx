@@ -6,12 +6,15 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, Eye, Play } from "lucide
 import { Button, IconButton, Sheet } from "@/components/ui";
 import { useAppStore, type Mesocycle, type Workout, type WorkoutExercise, type WeightUnit, type CompletedWorkoutRecord } from "@/lib/store";
 import type { UserProfile } from "@/lib/training/types";
+import { useNow } from "@/lib/use-now";
 import { currentTrainingWeek, workoutsForWeek } from "@/lib/training/weeks";
 import { buildSession } from "@/lib/training/engine/session";
 import { getExerciseById } from "@/lib/exercises";
 import { getRIRForWeek } from "@/lib/rir";
 import { cn } from "@/lib/utils";
 import { spring } from "@/lib/motion";
+import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
+import { plannedSetText } from "@/components/workout/flow";
 
 type Stamped = Workout & { targetWeek?: number };
 
@@ -40,15 +43,15 @@ export function resolveDay(
   return { workout, dayNumber, week, exercises };
 }
 
-/** One set as a chip: "135 × 11", or "BW × 12" for bodyweight. */
+/** One set as a chip: "135 × 11", "BW × 12" for bodyweight, or "7 reps" when no weight is known yet. */
 function SetChip({ weight, reps, bodyweight, count, unit, muted }: { weight: number; reps: number; bodyweight?: boolean; count: number; unit: string; muted?: boolean }) {
   const bw = !!bodyweight && weight === 0;
   return (
     <span
       className={cn("rounded-md bg-white/[0.05] px-1.5 py-0.5 text-xs tabular-nums", muted ? "text-foreground/70" : "text-foreground")}
-      aria-label={`${count > 1 ? `${count} sets of ` : ""}${bw ? "bodyweight" : `${weight} ${unit}`} for ${reps} reps`}
+      aria-label={`${count > 1 ? `${count} sets of ` : ""}${bw ? "bodyweight for " : weight > 0 ? `${weight} ${unit} for ` : ""}${reps} reps`}
     >
-      {bw ? "BW" : weight} × {reps}
+      {plannedSetText(weight, reps, bodyweight)}
       {count > 1 && <span className="text-text-muted"> · {count} sets</span>}
     </span>
   );
@@ -116,10 +119,11 @@ function effortLabel(week: number, total: number) {
  */
 export function WeekOverview({ initialWeek }: { initialWeek?: number }) {
   const meso = useAppStore((s) => s.mesocycles.find((m) => m.active));
-  const unit = useAppStore((s) => s.profile?.weightUnit ?? "kg");
+  const unit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
   const profile = useAppStore((s) => s.profile);
   const requestStart = useAppStore((s) => s.requestStart);
   const viewCompletedWorkout = useAppStore((s) => s.viewCompletedWorkout);
+  useNow(); // re-render on return to the app so "this week" rolls over
   const thisWeek = meso ? currentTrainingWeek(meso) : 1;
   const [week, setWeek] = useState(() => Math.min(Math.max(initialWeek ?? thisWeek, 1), meso?.durationWeeks ?? 1));
   const [openIds, setOpenIds] = useState<Set<string> | null>(null);
@@ -150,7 +154,7 @@ export function WeekOverview({ initialWeek }: { initialWeek?: number }) {
   const doneCount = days.filter((d) => d.record).length;
 
   return (
-    <div className="px-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] pt-[max(env(safe-area-inset-top),24px)] desktop:pb-8">
+    <div className="px-4 pb-4 pt-6">
       <div className="mb-1 flex items-center justify-between gap-2">
         <IconButton label="Previous week" onClick={() => goToWeek(Math.max(1, week - 1))} disabled={week <= 1} className="disabled:opacity-30">
           <ChevronLeft size={18} />
@@ -267,7 +271,7 @@ export function DayPreviewSheet({
   /** Offered for days not yet done; the caller confirms before discarding progress. */
   onSwitch?: () => void;
 }) {
-  const unit = useAppStore((s) => s.profile?.weightUnit ?? "kg");
+  const unit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
   const profile = useAppStore((s) => s.profile);
   const day = useMemo(() => resolveDay(meso, workout, dayNumber, week, unit, profile), [meso, workout, dayNumber, week, unit, profile]);
   const done = !!day.record;

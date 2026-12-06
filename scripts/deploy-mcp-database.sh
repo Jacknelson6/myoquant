@@ -10,7 +10,7 @@ if [[ ! "$project_ref" =~ ^[a-z]{20}$ ]] || [[ "$mode" != "--dry-run" && "$mode"
   exit 2
 fi
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-migrations=("20260909000000_agent_mcp.sql" "20260910000000_app_cloud_snapshot.sql" "20261116200000_agent_oauth.sql" "20261116210000_oauth_token_guards.sql" "20261116300000_weekly_reviews.sql" "20261116310000_weekly_review_attempts.sql" "20261116320000_note_check_attempts.sql" "20261201000000_active_workout_no_revision.sql" "20261201000100_prune_agent_history.sql" "20261202000000_mesocycle_training_state.sql" "20261202100000_delete_my_data.sql" "20261203000000_profile_auto_progression.sql")
+migrations=("20260909000000_agent_mcp.sql" "20260910000000_app_cloud_snapshot.sql" "20261116200000_agent_oauth.sql" "20261116210000_oauth_token_guards.sql" "20261116300000_weekly_reviews.sql" "20261116310000_weekly_review_attempts.sql" "20261116320000_note_check_attempts.sql" "20261201000000_active_workout_no_revision.sql" "20261201000100_prune_agent_history.sql" "20261202000000_mesocycle_training_state.sql" "20261202100000_delete_my_data.sql" "20261203000000_profile_auto_progression.sql" "20261205000000_progress_seen.sql")
 release_dir="$(mktemp -d "${TMPDIR:-/tmp}/myoquant-migration.XXXXXX")"
 trap 'rm -rf "$release_dir"' EXIT
 mkdir -p "$release_dir/supabase/migrations"

@@ -9,12 +9,14 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui";
 import { layoutSpring } from "@/lib/motion";
 import type { MuscleGroup, RecoveryCheckIn, Soreness, Workout } from "@/lib/training/types";
+import { TrainerBubbleSlot } from "@/components/trainer/trainer";
+import { useTrainerLesson } from "@/components/trainer/use-trainer-lesson";
 
 // Status color lives only in the small dot; the choice itself stays monochrome.
 const OPTIONS: { value: Soreness; label: string; dot: string }[] = [
-  { value: 0, label: "Healed a while ago", dot: "bg-success" },
-  { value: 1, label: "Healed just in time", dot: "bg-warning" },
-  { value: 2, label: "Still sore", dot: "bg-danger" },
+  { value: 0, label: "Fresh", dot: "bg-success" },
+  { value: 1, label: "Okay", dot: "bg-warning" },
+  { value: 2, label: "Sore", dot: "bg-danger" },
 ];
 
 /** iOS sheet curve (UIKit-like): fast start, long gentle settle. */
@@ -38,6 +40,7 @@ export function RecoveryCheckInSheet() {
   // Start the workout only after the sheet has slid away, so its exit is never cut off when the page swaps underneath.
   const [leaving, setLeaving] = useState<{ checkIn?: RecoveryCheckIn } | null>(null);
   const muscles = useMemo(() => musclesOf(pending), [pending]);
+  const lesson = useTrainerLesson(pending);
   if (!pending) return null;
 
   function start(withCheckIn: boolean) {
@@ -84,7 +87,7 @@ export function RecoveryCheckInSheet() {
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-sm font-medium text-accent-text">{pending.name}</p>
-            <p className="mb-1 text-lg font-semibold">Did your muscles heal?</p>
+            <p className="mb-1 text-lg font-semibold">Any soreness?</p>
           </div>
           <button
             type="button"
@@ -95,13 +98,14 @@ export function RecoveryCheckInSheet() {
             <X size={18} />
           </button>
         </div>
-        <p className="mb-4 text-sm text-text-muted">This tells us whether to add sets. Not sure? Skip, and we&apos;ll assume you&apos;ve healed.</p>
+        <p className="mb-4 text-sm text-text-muted">Not sure? Skip.</p>
+        <TrainerBubbleSlot concept={lesson.concept} onDismiss={lesson.dismiss} className="mb-4" />
         <div className="space-y-3">
           {muscles.map((m) => {
             const selected = checkIn[m] ?? 0;
             return (
               <div key={m}>
-                <p className="mb-1.5 text-sm text-foreground/85">When did your {m.toLowerCase()} stop feeling sore?</p>
+                <p className="mb-1.5 text-sm text-foreground/85">{m}</p>
                 <div role="radiogroup" aria-label={`${m} soreness`} className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[0.05] p-1">
                   {OPTIONS.map((o) => {
                     const on = selected === o.value;

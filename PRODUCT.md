@@ -30,17 +30,37 @@ plan → train → progress → next block — without friction or data loss.
 ## Brand Personality
 
 Precise, science-driven, focused. The voice of a knowledgeable coach who
-respects your time: confident and direct, never hype-y or gamified. Three words:
+respects your time: confident and direct, never hype-y. Three words:
 **clinical, confident, calm**. The interface should feel like a serious training
-instrument — dark, dense where it counts, quiet everywhere else.
+instrument: dark, dense where it counts, quiet everywhere else.
+
+## Calm gamification
+
+The owner asked for streaks, XP, badges, unlocks and a trainer character, so
+Myoquant rewards consistency, calmly:
+
+- **Rewards follow training, never the other way round.** Streaks count weeks
+  where the planned sessions were done (rest days never break them); XP and
+  badges come from finished sessions, hard sets and personal bests. Everything is
+  derived from training history, so nothing can be farmed or bought.
+- **Unlocks are cosmetic only.** Levels open accent themes and trainer outfits.
+  No training feature is ever locked behind a level.
+- **The trainer teaches.** Myo explains one concept at a time, at the moment it
+  matters, and cheers finished work. One or two short lines, easy to dismiss,
+  tips can be switched off.
+- **Still no hype.** Celebrations are one screen each with one button and a skip,
+  shown once. No countdowns, no loss-aversion nags, no leaderboards, no fake
+  urgency, no purchases.
 
 ## Anti-references
 
-- Gamified consumer fitness apps (badges, streaks, confetti, mascots).
+- Hype-driven gamified fitness apps: guilt notifications, streak countdowns,
+  leaderboards, loot boxes, rewards that can be bought, mascots that nag.
 - Neon-gradient "bro" aesthetics and hero-metric dashboards.
 - Cluttered all-in-one trackers (MyFitnessPal-style density without hierarchy).
 - Social-feed fitness apps — no feed, no vanity, no comparison.
-- Playful/cartoonish styling. This is an instrument, not a toy.
+- Playful/cartoonish styling. This is an instrument, not a toy; the trainer is
+  drawn calm and grounded, a coach rather than a cartoon.
 
 Positive touchstones: **RP Hyper** (dark, dense, RIR week/day grid), **Whoop /
 Oura** (calm, trustworthy data), **Linear** (crisp, fast, consistent product UI).

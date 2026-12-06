@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { deleteMyData } from "@/lib/delete-data";
 import { useAppStore } from "@/lib/store";
-import { importBackup } from "@/lib/backup";
+import { backupData, importBackup } from "@/lib/backup";
+import { browserExportEnv, exportBackupFile } from "@/lib/export-backup";
 import { useToast } from "@/components/toast";
 import { Button, Sheet } from "@/components/ui";
 import { SettingsGroup, SettingsRow } from "./settings-row";
@@ -24,27 +25,13 @@ export function DataSection() {
   const router = useRouter();
   const { showToast } = useToast();
 
-  const handleExport = useCallback(() => {
+  const handleExport = useCallback(async () => {
     try {
-      const state = useAppStore.getState();
-      const data = {
-        profile: state.profile,
-        mesocycles: state.mesocycles,
-        customExercises: state.customExercises,
-        customSplits: state.customSplits,
-        favoriteExercises: state.favoriteExercises,
-        onboardingComplete: state.onboardingComplete,
-        exportedAt: new Date().toISOString(),
-        version: "0.2.0",
-      };
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `myoquant-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast("Backup exported", "success");
+      const data = backupData(useAppStore.getState());
+      const filename = `myoquant-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      const result = await exportBackupFile(JSON.stringify(data, null, 2), filename, browserExportEnv());
+      if (result === "shared" || result === "downloaded") showToast("Backup exported", "success");
+      else if (result === "failed") showToast("Couldn't export backup", "error");
     } catch {
       showToast("Couldn't export backup", "error");
     }

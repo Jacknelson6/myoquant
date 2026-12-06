@@ -52,7 +52,7 @@ _Avoid_: Engine note, reason (in the UI)
 ## Adapting
 
 **Check-in**:
-The soreness question asked before a **Session**, scored by when each muscle healed: a while ago, just in time, or still sore.
+The soreness question asked before a **Session** ("Any soreness?"), answered per muscle as Fresh, Okay or Sore.
 _Avoid_: Recovery feedback, soreness survey
 
 **Stimulus check**:
@@ -73,3 +73,41 @@ _Avoid_: Recovery day (in code), light day
 
 **Deload**:
 The easy final week of a **Mesocycle**, or one brought forward by a **Proposal**, that clears fatigue before the next block.
+
+## Progress
+
+**Streak**:
+The number of calendar weeks (Monday to Sunday) in a row in which the lifter finished every **Session** planned for that week. Rest days never break it, a finished **Deload** week counts, and the week in progress never breaks it.
+_Avoid_: Daily streak, chain
+
+**Pass**:
+A missed week forgiven automatically so the **Streak** survives. One is earned for every 4 perfect weeks, and a lifter holds at most 2. It is never bought.
+_Avoid_: Streak freeze, shield, repair
+
+**XP**:
+Points derived from **Session** history: for each **Session**, hard set, personal best, perfect week, finished **Deload** and finished **Mesocycle**. Hard sets earn nothing beyond a muscle's planned sets for the week, and a redone **Session** never earns twice.
+_Avoid_: Points, score, coins
+
+**Level**:
+A rank reached by total **XP**. Each **Level** needs a bit more **XP** than the one before. Levels never lock training features.
+_Avoid_: Rank, tier (for levels)
+
+**Badge**:
+A collectible award for a milestone, such as a first personal best or a finished **Mesocycle**, some with tiers.
+_Avoid_: Achievement (in code names), trophy
+
+**Unlock**:
+A cosmetic reward a **Level** opens, such as an accent theme, an app icon or a **Trainer** outfit. Never a training feature.
+_Avoid_: Reward (alone), perk
+
+**Trainer**:
+Myoquant's original character, who delivers **Lessons** and **Coach lines** in a short bubble.
+_Avoid_: Mascot, avatar, assistant
+
+**Lesson**:
+One training concept the **Trainer** teaches once, in one or two lines, when the lifter first meets it.
+_Avoid_: Tip, tutorial, explainer
+
+**Guidebook**:
+The longer, always available write-up of every **Lesson**.
+_Avoid_: Help, FAQ, glossary (in the UI)

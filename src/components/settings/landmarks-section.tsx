@@ -4,21 +4,24 @@ import { useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { useAppStore, ALL_MUSCLE_GROUPS, type MuscleGroup, type VolumeLandmarks } from "@/lib/store";
 import { VOLUME_DEFAULTS } from "@/lib/volume-defaults";
+import { landmarksWithDefaults } from "@/lib/settings-logic";
 import { useToast } from "@/components/toast";
 import { Button, IconButton, Sheet } from "@/components/ui";
 import { SettingsGroup, SettingsRow } from "./settings-row";
+import { Term } from "@/components/trainer/trainer";
+import type { ConceptId } from "@/lib/progress/curriculum";
 
-const LANDMARKS: { key: keyof VolumeLandmarks; label: string; full: string; shade: string }[] = [
-  { key: "mv", label: "Keep", full: "Enough to keep the muscle you have", shade: "bg-white/25" },
-  { key: "mev", label: "Grow", full: "The least that still builds muscle", shade: "bg-white/45" },
-  { key: "mav", label: "Sweet spot", full: "Where most people grow best", shade: "bg-white/70" },
-  { key: "mrv", label: "Limit", full: "The most you can recover from", shade: "bg-white" },
+const LANDMARKS: { key: keyof VolumeLandmarks; label: string; concept: ConceptId; full: string; shade: string }[] = [
+  { key: "mv", label: "Keep", concept: "keep", full: "Enough to keep the muscle you have", shade: "bg-white/25" },
+  { key: "mev", label: "Grow", concept: "grow", full: "The least that still builds muscle", shade: "bg-white/45" },
+  { key: "mav", label: "Sweet spot", concept: "sweet-spot", full: "Where most people grow best", shade: "bg-white/70" },
+  { key: "mrv", label: "Limit", concept: "limit", full: "The most you can recover from", shade: "bg-white" },
 ];
 
 const same = (a: VolumeLandmarks, b: VolumeLandmarks) => a.mv === b.mv && a.mev === b.mev && a.mav === b.mav && a.mrv === b.mrv;
 
 export function LandmarksSection() {
-  const profile = useAppStore((s) => s.profile);
+  const rawProfile = useAppStore((s) => s.profile);
   const updateVolumeLandmarks = useAppStore((s) => s.updateVolumeLandmarks);
   const resetToDefaults = useAppStore((s) => s.resetToDefaults);
   const { showToast } = useToast();
@@ -27,7 +30,8 @@ export function LandmarksSection() {
   // The muscle stays set after the sheet closes so its content holds during the exit animation.
   const [muscle, setMuscle] = useState<MuscleGroup>(ALL_MUSCLE_GROUPS[0]);
 
-  const trainingAge = profile?.trainingAge ?? "intermediate";
+  const trainingAge = rawProfile?.trainingAge ?? "intermediate";
+  const profile = rawProfile ? { ...rawProfile, volumeLandmarks: landmarksWithDefaults(trainingAge, rawProfile.volumeLandmarks) } : null;
   const defaults = VOLUME_DEFAULTS[trainingAge];
   const isModified = (m: MuscleGroup) => !!profile && !same(profile.volumeLandmarks[m], defaults[m]);
   const anyModified = ALL_MUSCLE_GROUPS.some(isModified);
@@ -95,7 +99,7 @@ export function LandmarksSection() {
                 {LANDMARKS.map((l) => (
                   <div key={l.key} className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-[15px]">{l.label}</p>
+                      <p className="text-[15px]"><Term id={l.concept}>{l.label}</Term></p>
                       <p className="text-xs leading-snug text-text-muted">
                         {l.full}
                         {lm[l.key] !== defaults[muscle][l.key] && <span className="tabular-nums"> (default {defaults[muscle][l.key]})</span>}

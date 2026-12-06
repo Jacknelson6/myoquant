@@ -10,7 +10,7 @@ import { workoutsForWeek } from "@/lib/training/weeks";
 import { getExerciseById } from "@/lib/exercises";
 import { buildSession } from "@/lib/training/engine/session";
 import { autoProgressionOn } from "@/lib/training/types";
-import { coachMessage, effortInWords, plural, weekProgress, weekState, weekStrip } from "@/lib/home-summary";
+import { coachMessage, effortInWords, plural, startTarget, weekProgress, weekState, weekStrip } from "@/lib/home-summary";
 import { ProfileSetup } from "@/components/profile-setup";
 import { FirstRunInstallGuide } from "@/components/install-guide";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page-transition";
@@ -18,11 +18,16 @@ import { AuthGuard } from "@/components/auth-guard";
 import { WeeklyReviewCard } from "@/components/weekly-review-card";
 import { ProposalCards } from "@/components/proposal-card";
 import { WeekStrip } from "@/components/home/week-strip";
+import { ProgressCard } from "@/components/home/progress-card";
+import { useProgress } from "@/components/use-progress";
 import { useWeeklyReview } from "@/components/home/use-weekly-review";
 import { Button, Card, InsightCard, SectionTitle, StatusDot } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { getRIRForWeek } from "@/lib/rir";
 import { fadeSlide } from "@/lib/motion";
+import { useNow } from "@/lib/use-now";
+import { localDayKey } from "@/lib/ui-polish";
+import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 
 const emptySubscribe = () => () => {};
 
@@ -48,6 +53,8 @@ function greeting(now: Date): string {
 
 function DashboardContent() {
   const router = useRouter();
+  const now = useNow();
+  const dayKey = localDayKey(now);
   const profile = useAppStore((s) => s.profile);
   const onboardingComplete = useAppStore((s) => s.onboardingComplete);
   const mesocycles = useAppStore((s) => s.mesocycles);
@@ -59,24 +66,26 @@ function DashboardContent() {
     () => false
   );
   const storeHydrated = useAppStore((s) => s.hydrated);
+  const workoutInProgress = useAppStore((s) => !!s.activeWorkout && !s.activeWorkout.isReview);
   const review = useWeeklyReview();
 
   const needsSetup = ssrHydrated && storeHydrated && !profile && !onboardingComplete;
 
   // One source of truth for the week: weekState drives the hero, the strip, the stats and the coach.
-  const state = useMemo(() => (activeMesocycle ? weekState(activeMesocycle) : null), [activeMesocycle]);
+  // dayKey re-derives the week after midnight or a new week.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const state = useMemo(() => (activeMesocycle ? weekState(activeMesocycle) : null), [activeMesocycle, dayKey]);
 
   // Next session: the same selection /workout auto-starts (first slot of the current
   // week without a completion record), so the hero names what Start workout launches.
   const nextWorkout = useMemo(() => {
     if (!activeMesocycle || !state || state.status === "blockComplete") return null;
-    const done = activeMesocycle.completedWorkouts ?? [];
-    const slots = workoutsForWeek(activeMesocycle, state.currentWeek);
-    return slots.find((w) => !done.some((c) => c.workoutId === w.id && c.week === state.currentWeek)) ?? slots[0] ?? null;
+    const target = startTarget(activeMesocycle);
+    return target.kind === "workout" ? target.workout : workoutsForWeek(activeMesocycle, state.currentWeek)[0] ?? null;
   }, [activeMesocycle, state]);
 
   // Preview what Start workout will prescribe (before any check-in), not the raw template.
-  const weightUnit = profile?.weightUnit ?? "kg";
+  const weightUnit = profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT;
   const heroContext = useMemo(() => {
     if (!nextWorkout || !activeMesocycle || !state) return null;
     let workout = nextWorkout;
@@ -125,6 +134,9 @@ function DashboardContent() {
     return lines;
   }, [activeMesocycle, state, autoProgression]);
 
+  // Streak, XP and level, derived from Session history (nothing stored). Rolls over with the day and new Sessions.
+  const progressNow = useProgress();
+
   // Most recent workout notes, newest first.
   const recentNotes = useMemo(() => {
     const notes: { at: number; notes: string; dayName: string }[] = [];
@@ -158,7 +170,6 @@ function DashboardContent() {
 
   const rawName = profile?.name?.trim();
   const name = rawName && !["Lifter", "Athlete"].includes(rawName) ? rawName : "";
-  const now = new Date();
 
   return (
     <>
@@ -185,6 +196,10 @@ function DashboardContent() {
 
         {activeMesocycle && state ? (
           <StaggerContainer delay={0.1} className="space-y-4">
+            <StaggerItem>
+              <ProgressCard progress={progressNow} />
+            </StaggerItem>
+
             <StaggerItem>
               <WeekStrip days={strip} />
             </StaggerItem>
@@ -254,9 +269,15 @@ function DashboardContent() {
                         </p>
                       </div>
                     )}
-                    <Button block size="lg" pill className="mt-5" onClick={() => router.push("/workout?start=1")}>
-                      Start workout
-                    </Button>
+                    {workoutInProgress ? (
+                      <Button block size="lg" pill className="mt-5" onClick={() => router.push("/workout")}>
+                        Resume workout
+                      </Button>
+                    ) : (
+                      <Button block size="lg" pill className="mt-5" onClick={() => router.push("/workout?start=1")}>
+                        Start workout
+                      </Button>
+                    )}
                     <Link
                       href="/workout"
                       className="mt-1 flex min-h-[44px] w-full items-center justify-center text-sm font-medium text-text-muted"

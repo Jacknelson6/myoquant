@@ -1,13 +1,14 @@
 "use client";
 
-import { MoreVertical, History } from "lucide-react";
+import { useState } from "react";
+import { MoreVertical, History, Sparkles } from "lucide-react";
 import type { WorkoutSet } from "@/lib/store";
 import { getExerciseById } from "@/lib/exercises";
 import { formatWeight, repRangeFor } from "@/lib/training/engine/progression";
 import { IconButton, StatusDot } from "@/components/ui";
 import { SetRow } from "./set-row";
-import { CoachLine, FirstExposureNote, PainNotice, RepsLeftQuestion, StimulusQuestion } from "./coaching";
-import { effortLabel, skipped } from "./flow";
+import { CoachSheet, FirstExposureNote, PainNotice, RepsLeftQuestion, StimulusQuestion } from "./coaching";
+import { skipped, targetChip } from "./flow";
 import type { WorkoutSession } from "./use-workout-session";
 
 // --- Mini summary for completed exercises ---
@@ -26,11 +27,17 @@ function ExerciseMiniSummary({ sets, unit }: { sets: WorkoutSet[]; unit: string 
 }
 
 /** One exercise in the live workout: its header, coaching lines, set rows and the questions after its last set. */
-export function WorkoutExerciseCard({ session, exerciseIdx }: { session: WorkoutSession; exerciseIdx: number }) {
+export function WorkoutExerciseCard({ session, exerciseIdx, trainer }: {
+  session: WorkoutSession;
+  exerciseIdx: number;
+  /** This card may show the trainer beside its note (only one trainer is on screen at a time). */
+  trainer: boolean;
+}) {
   const {
     exercises, weightUnit, isReview, currentWeek, weekRIR, sessionKey, firstIncompleteExIdx,
-    touched, nudges, shakeWeightKey, shakeRepsKey, skippedLeft, reopenedLeft, stimDraft, exerciseRefs,
+    touched, typedKey, nudges, shakeWeightKey, shakeRepsKey, skippedLeft, reopenedLeft, exerciseRefs,
   } = session;
+  const [coachOpen, setCoachOpen] = useState(false);
   const exercise = exercises[exerciseIdx];
   const exData = getExerciseById(exercise.exerciseId);
   if (!exData) return null;
@@ -43,7 +50,8 @@ export function WorkoutExerciseCard({ session, exerciseIdx }: { session: Workout
   const wasSkipped = skipped(exercise);
   const stimulusMuscle = session.stimulusHostMap.get(exerciseIdx);
   const exKey = session.exerciseKey(exercise.exerciseId);
-  const effort = effortLabel(exercise.targetRIR ?? weekRIR);
+  const chip = targetChip(repRange, isReview ? undefined : exercise.targetRIR ?? weekRIR);
+  const coachText = !isReview && !exercise.painHold ? exercise.targetReason : undefined;
 
   return (
     <div
@@ -52,30 +60,25 @@ export function WorkoutExerciseCard({ session, exerciseIdx }: { session: Workout
       }}
       className="scroll-mt-20 px-4 pb-4 pt-4"
     >
-      <p className="status-label text-text-muted">{exData.primaryMuscle}</p>
+      {session.muscleLabels.has(exerciseIdx) && <p className="status-label pb-1 text-text-muted">{exData.primaryMuscle}</p>}
 
-      {/* Exercise name, effort chip, actions */}
-      <div className="flex items-start justify-between gap-2 pt-1">
+      {/* Exercise name, one target chip, actions */}
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1 pt-1">
           <h3 className="text-[17px] font-semibold leading-snug">{exData.name}</h3>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <p className="text-xs capitalize text-text-muted">
-              {exData.equipment}
-              <span className="normal-case">
-                {" "}
-                · {repRange.min}-{repRange.max} reps
-              </span>
-            </p>
-            {effort && !isReview && (
-              <StatusDot tone="accent" className="normal-case tracking-normal text-xs">
-                {effort}
-              </StatusDot>
-            )}
+          <div className="mt-1">
+            <StatusDot tone="accent" className="normal-case tracking-normal text-xs tabular-nums">
+              {chip}
+            </StatusDot>
           </div>
-          {!isReview && !exercise.painHold && exercise.targetReason && <CoachLine text={exercise.targetReason} />}
           <ExerciseMiniSummary sets={exercise.sets} unit={weightUnit} />
         </div>
         <div className="-mr-2 flex items-center">
+          {coachText && (
+            <IconButton label={`Coach note for ${exData.name}`} tone="subtle" aria-haspopup="dialog" onClick={() => setCoachOpen(true)}>
+              <Sparkles size={18} className="text-accent-text" aria-hidden="true" />
+            </IconButton>
+          )}
           <IconButton
             label={`${exData.name} history`}
             tone="subtle"
@@ -91,32 +94,16 @@ export function WorkoutExerciseCard({ session, exerciseIdx }: { session: Workout
         </div>
       </div>
 
-      {!isReview && exercise.painHold && <PainNotice onSwap={() => session.setOverlay({ kind: "swap", exerciseIdx })} />}
+      {!isReview && exercise.painHold && <PainNotice trainer={trainer} onSwap={() => session.setOverlay({ kind: "swap", exerciseIdx })} />}
       {!isReview && exercise.firstExposure && !exercise.sets[0]?.completed && (
-        <FirstExposureNote min={repRange.min} max={repRange.max} targetRIR={exercise.targetRIR ?? weekRIR ?? 3} />
+        <FirstExposureNote trainer={trainer} min={repRange.min} max={repRange.max} targetRIR={exercise.targetRIR ?? weekRIR ?? 3} />
       )}
-
-      {/* Quiet guidance, not a CTA */}
-      {isCurrentExercise && !allSetsComplete && !isReview && (
-        <p className="mt-2 flex items-center gap-2 text-xs text-text-muted">
-          <span className="h-1.5 w-1.5 rounded-full bg-accent-text motion-safe:animate-pulse" aria-hidden="true" />
-          Muted numbers are your targets. Log a set to keep them.
-        </p>
-      )}
-
-      {/* Column headers (unit stays visible after a value is typed) */}
-      <div className="mt-3 grid grid-cols-[32px_minmax(0,1fr)_minmax(0,1fr)_44px] gap-2 pb-1.5 text-xs text-text-muted">
-        <p className="text-center">Set</p>
-        <p className="text-center">Weight ({weightUnit})</p>
-        <p className="text-center">Reps</p>
-        <p className="text-center">Log</p>
-      </div>
 
       {/* Set rows */}
-      <div className="space-y-1.5">
+      <div className="mt-3 space-y-1.5">
         {exercise.sets.map((set, setIdx) => {
-          const wKey = `${exercise.exerciseId}-${setIdx}-w`;
-          const rKey = `${exercise.exerciseId}-${setIdx}-r`;
+          const wKey = typedKey(exercise.exerciseId, setIdx, "w");
+          const rKey = typedKey(exercise.exerciseId, setIdx, "r");
           const hasWeight = set.weight > 0 || !!set.bodyweight;
           // Untouched suggested targets read as placeholders; typed and logged values in full foreground.
           // Any value the lifter has not typed or logged is a suggested target.
@@ -127,6 +114,8 @@ export function WorkoutExerciseCard({ session, exerciseIdx }: { session: Workout
             <SetRow
               key={setIdx}
               index={setIdx}
+              exerciseIdx={exerciseIdx}
+              repsTyped={touched.has(rKey)}
               set={set}
               unit={weightUnit}
               current={setIdx === currentSetIdx}
@@ -140,24 +129,24 @@ export function WorkoutExerciseCard({ session, exerciseIdx }: { session: Workout
               hint={nudgeWeight !== undefined ? `That looked easy. Try ${formatWeight(nudgeWeight, weightUnit)} on this set.` : undefined}
               onWeight={(v) => session.handleWeightInput(exerciseIdx, setIdx, v)}
               onReps={(v) => session.handleRepInput(exerciseIdx, setIdx, v)}
-              onLog={() => (set.completed ? session.handleUncompleteSet(exerciseIdx, setIdx) : session.handleCompleteSet(exerciseIdx, setIdx))}
+              onLog={() => session.handleToggleSet(exerciseIdx, setIdx)}
             />
           );
         })}
 
         {shakeWeightKey?.startsWith(`${exerciseIdx}-`) && (
           <p role="alert" className="pt-0.5 text-center text-xs text-danger">
-            Enter a weight first. No added weight (bodyweight or empty machine)? Type 0.
+            Enter a weight. Bodyweight? Type 0.
           </p>
         )}
         {shakeRepsKey?.startsWith(`${exerciseIdx}-`) && (
           <p role="alert" className="pt-0.5 text-center text-xs text-danger">
-            Enter how many reps you did.
+            Enter your reps.
           </p>
         )}
       </div>
 
-      {/* After the last set: reps left (once per exercise), then the week 1 stimulus check. Neither blocks the next lift. */}
+      {/* After the last set: reps left (once per exercise), then the week 1 effort and pump rows. Neither blocks the next lift. */}
       {!isReview && allSetsComplete && !wasSkipped && (
         <>
           {!skippedLeft.has(exKey) && (
@@ -173,12 +162,14 @@ export function WorkoutExerciseCard({ session, exerciseIdx }: { session: Workout
             <StimulusQuestion
               muscle={stimulusMuscle}
               saved={exercise.stimulus}
-              draft={stimDraft[exKey] ?? {}}
-              onChange={(next) => session.changeStimulus(exerciseIdx, exercise.exerciseId, next)}
+              draft={session.stimulusDraft(exercise.exerciseId)}
+              onPick={(field, value) => session.pickStimulus(exerciseIdx, exercise.exerciseId, exercise.stimulus, field, value)}
             />
           )}
         </>
       )}
+
+      {coachText && <CoachSheet open={coachOpen} exerciseName={exData.name} text={coachText} onClose={() => setCoachOpen(false)} />}
     </div>
   );
 }

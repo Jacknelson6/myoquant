@@ -6,6 +6,7 @@ import { ChevronLeft, X } from "lucide-react";
 import { Button, IconButton, Sheet } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { slideTransition, slideVariants } from "@/lib/motion";
+import { useHistoryLayer } from "@/lib/use-history-layer";
 import { useMesocycleDraft } from "./use-mesocycle-draft";
 import { StartStep } from "./start-step";
 import { PrioritiesStep } from "./priorities-step";
@@ -59,6 +60,14 @@ export function NewMesocycleFlow({ initial = "start", onClose, onCreated }: NewM
     if (h.draft) setConfirmClose(true);
     else onClose();
   }
+
+  // Swipe-back steps back through the flow, then asks before discarding a draft.
+  useHistoryLayer(true, () => {
+    if (index > 0) { back(); return true; }
+    if (h.draft) { setConfirmClose(true); return true; }
+    onClose();
+    return false;
+  });
 
   function create() {
     const result = h.create();

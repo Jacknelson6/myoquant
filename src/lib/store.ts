@@ -15,10 +15,12 @@ import { getCloudOwner } from "./cloud-version";
 import { queueWrites, setOutboxRowResolver } from "./outbox";
 import { activeWorkoutUpsert, historyUpsert, mesocycleDelete, mesocycleRow, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert } from "./cloud-rows";
 import type { Backup } from "./backup";
+import { EMPTY_PROGRESS_SEEN, mergeProgressSeen, progressSeenFrom, type ProgressSeen, type SeenList } from "./progress/seen";
 import { requestPersistentStorage } from "./idb-storage";
 
 export * from "./training/types";
 import { autoProgressionOn } from "./training/types";
+import { clearLessonMemory } from "./progress/lesson-memory";
 import type { VolumeLandmarks, MuscleGroup, WeightUnit, UserProfile, Exercise, StimulusCheck, ExerciseFeedback, WorkoutFeedback, WorkoutSet, WorkoutExercise, Workout, CompletedWorkoutRecord, Mesocycle, RecoveryCheckIn, NoteFlag } from "./training/types";
 
 // Every cloud write goes through the outbox (src/lib/outbox.ts): queued durably,
@@ -28,7 +30,7 @@ import type { VolumeLandmarks, MuscleGroup, WeightUnit, UserProfile, Exercise, S
 // A finished workout opened for review is not in-progress work.
 const liveWorkout = (w: Workout | null) => (w && !w.completed && !w.isReview ? w : null);
 
-interface AppState {
+export interface AppState {
   // Profile
   profile: UserProfile | null;
   setProfile: (profile: UserProfile) => void;
@@ -44,7 +46,10 @@ interface AppState {
   createMesocycle: (mesocycle: Mesocycle) => void;
   addMesocycle: (mesocycle: Mesocycle) => void;
   updateMesocycle: (id: string, updates: Partial<Mesocycle>) => void;
-  deleteMesocycle: (id: string) => void;
+  /** Refused while a workout is in progress on this mesocycle. */
+  deleteMesocycle: (id: string) => MesocycleGuardResult;
+  /** Deactivates the mesocycle; refused while a workout is in progress on it. */
+  endMesocycle: (id: string) => MesocycleGuardResult;
   /** Replace local data with a validated backup and queue every row for the cloud (see backup.ts). */
   restoreBackup: (backup: Backup) => void;
   getActiveMesocycle: () => Mesocycle | undefined;
@@ -56,7 +61,8 @@ interface AppState {
   requestStart: (workout: Workout) => void;
   clearPendingStart: () => void;
   viewCompletedWorkout: (workout: Workout, weekNum: number) => void;
-  completeWorkout: (weekOverride?: number) => void;
+  /** Saves the workout as a Session and returns its history id (undefined when nothing was in progress). */
+  completeWorkout: (weekOverride?: number) => string | undefined;
   /** Attaches pain flags from a note check to the saved record identified by workoutId, week and completedAt. */
   setRecordNoteFlags: (workoutId: string, week: number, completedAt: number, flags: NoteFlag[]) => void;
   updateWorkoutExercise: (
@@ -68,6 +74,8 @@ interface AppState {
     setIdx: number,
     data: Partial<WorkoutSet>
   ) => void;
+  /** Patches several sets of one exercise in a single write (a carried weight, a log and its coaching, an undo). */
+  updateWorkoutSets: (exerciseIdx: number, patches: { setIdx: number; patch: Partial<WorkoutSet> }[]) => void;
   /** Reps the lifter had left after an exercise's last set. Saved with the workout and history. */
   setRepsInReserve: (exerciseIdx: number, reps: number) => void;
   /** Week 1 stimulus check (how hard, pump) for an exercise's primary muscle. */
@@ -97,6 +105,14 @@ interface AppState {
   favoriteExercises: string[];
   toggleFavoriteExercise: (exerciseId: string) => void;
 
+  // Progress seen: celebrations claimed, lessons shown, "New" tags opened, trainer tips (see progress/seen.ts)
+  progressSeen: ProgressSeen;
+  /** Records ids as seen. Queues one preferences write, or none when every id was already seen. */
+  markProgressSeen: (list: SeenList, ids: string[]) => void;
+  setTrainerTips: (on: boolean) => void;
+  /** Choose an accent theme or trainer outfit by unlock key. Locked keys are stored but shown as the default. */
+  setLook: (look: { theme?: string; outfit?: string }) => void;
+
   // UI state
   hydrated: boolean;
   onboardingComplete: boolean;
@@ -112,10 +128,13 @@ interface AppState {
 
 // Debounce timer for active workout sync
 let activeWorkoutSyncTimer: ReturnType<typeof setTimeout> | null = null;
+// The save that timer will send, so a page hide can send it early.
+let pendingWorkoutSync: (() => void) | null = null;
 
 export function cancelPendingWorkoutSync() {
   if (activeWorkoutSyncTimer) clearTimeout(activeWorkoutSyncTimer);
   activeWorkoutSyncTimer = null;
+  pendingWorkoutSync = null;
 }
 
 // The in-progress workout is saved often, so a save waits 500ms for the next
@@ -123,16 +142,38 @@ export function cancelPendingWorkoutSync() {
 // outbox (kind "activeWorkout.upsert"), and the replay sends the live workout.
 const ACTIVE_WORKOUT_DEBOUNCE_MS = 500;
 
+export type MesocycleGuardResult = { ok: true } | { ok: false; reason: string };
+
+/** A workout in progress (not a finished one open for review) belongs to the plan it was started on. */
+function workoutBlocksMesocycle(
+  state: { activeWorkout: Workout | null; mesocycles: Mesocycle[] },
+  id: string,
+  verb: "end" | "delete",
+): MesocycleGuardResult | null {
+  const w = state.activeWorkout;
+  if (!w || w.isReview) return null;
+  const owner = w.mesocycleId ?? state.mesocycles.find((m) => m.active)?.id;
+  if (owner !== id) return null;
+  return { ok: false, reason: `You have a workout in progress. Finish or discard it before you ${verb} this mesocycle.` };
+}
+
 const debouncedSyncActiveWorkout = (activeWorkout: Workout | null) => {
   cancelPendingWorkoutSync();
   const expectedOwner = getCloudOwner();
-  activeWorkoutSyncTimer = setTimeout(() => {
-    activeWorkoutSyncTimer = null;
+  const send = () => {
+    cancelPendingWorkoutSync();
     // A sign-out or account switch since the save must not carry it to another account.
     void queueWrites((userId) => expectedOwner !== getCloudOwner() || (expectedOwner && userId !== expectedOwner)
       ? [] : [activeWorkoutUpsert(userId, activeWorkout)]);
-  }, ACTIVE_WORKOUT_DEBOUNCE_MS);
+  };
+  pendingWorkoutSync = send;
+  activeWorkoutSyncTimer = setTimeout(send, ACTIVE_WORKOUT_DEBOUNCE_MS);
 };
+
+/** Queue a waiting in-progress save now, for when the app is hidden or closed before the debounce ends. */
+export function flushPendingWorkoutSync() {
+  pendingWorkoutSync?.();
+}
 
 // Clear used when a workout ends. Cancels any pending debounced write so a stale
 // in-progress snapshot can't land after the clear. Queued in the outbox (not
@@ -142,6 +183,17 @@ const clearActiveWorkoutInCloud = () => {
   cancelPendingWorkoutSync();
   void queueWrites((userId) => [activeWorkoutUpsert(userId, null)]);
 };
+
+const userDataResets = new Set<() => void>();
+
+/**
+ * Runs `reset` whenever the user's data is cleared (sign-out, account switch, delete my data), for caches that live
+ * outside the store, such as the celebration queue. Returns a function that stops it.
+ */
+export function onUserDataCleared(reset: () => void): () => void {
+  userDataResets.add(reset);
+  return () => userDataResets.delete(reset);
+}
 
 export const useAppStore = create<AppState>()(
   persist(
@@ -223,6 +275,9 @@ export const useAppStore = create<AppState>()(
         void queueWrites((userId) => created
           .filter((m) => m.id === mesocycle.id || before.find((b) => b.id === m.id)?.active)
           .map((m) => mesocycleUpsert(userId, m)));
+        // The plan the lifter picked is the truest answer to "days a week you can train".
+        const days = mesocycle.workouts.length, profile = get().profile;
+        if (profile && days >= 1 && days <= 7 && days !== profile.availableDays) get().updateProfile({ availableDays: days });
       },
       addMesocycle: (mesocycle) =>
         set((state) => ({ mesocycles: [...state.mesocycles, mesocycle] })),
@@ -236,13 +291,24 @@ export const useAppStore = create<AppState>()(
         if (updated) void queueWrites((userId) => [mesocycleUpsert(userId, updated)]);
       },
       deleteMesocycle: (id) => {
+        const refused = workoutBlocksMesocycle(get(), id, "delete");
+        if (refused) return refused;
         set((state) => ({
           mesocycles: state.mesocycles.filter((m) => m.id !== id),
         }));
         void queueWrites(() => [mesocycleDelete(id)]);
+        return { ok: true };
+      },
+      endMesocycle: (id) => {
+        const refused = workoutBlocksMesocycle(get(), id, "end");
+        if (refused) return refused;
+        get().updateMesocycle(id, { active: false });
+        return { ok: true };
       },
       restoreBackup: (backup) => {
         const before = get();
+        // Seen state merges instead of replacing, so a restore never re-celebrates what was already claimed.
+        const progressSeen = backup.progressSeen ? mergeProgressSeen(before.progressSeen, backup.progressSeen) : undefined;
         const staleIds = backup.mesocycles ? before.mesocycles.filter((m) => !backup.mesocycles!.some((b) => b.id === m.id)).map((m) => m.id) : [];
         // One state change, one ordered batch. Deletes are queued before the
         // upserts so a late delete can never wipe a restored row.
@@ -254,10 +320,11 @@ export const useAppStore = create<AppState>()(
           ...(backup.favoriteExercises ? { favoriteExercises: backup.favoriteExercises } : {}),
           ...(backup.onboardingComplete !== undefined ? { onboardingComplete: backup.onboardingComplete } : {}),
           ...(backup.activeWorkout ? { activeWorkout: backup.activeWorkout } : {}),
+          ...(progressSeen ? { progressSeen } : {}),
         });
         const prefs = preferencesFields({
           favoriteExercises: backup.favoriteExercises, customSplits: backup.customSplits,
-          customExercises: backup.customExercises, onboardingComplete: backup.onboardingComplete,
+          customExercises: backup.customExercises, onboardingComplete: backup.onboardingComplete, progressSeen,
         });
         void queueWrites((userId) => [
           ...staleIds.map(mesocycleDelete),
@@ -337,8 +404,9 @@ export const useAppStore = create<AppState>()(
       },
       completeWorkout: (weekOverride) => {
         const aw = get().activeWorkout;
-        if (!aw) return;
+        if (!aw) return undefined;
         const completedAt = Date.now();
+        const historyId = `${aw.id}-${completedAt}`;
         // Same lifecycle as the MCP: the week is the workout's own target week (the override only covers
         // sessions saved before weeks were stamped), and history belongs to the block that owns the workout.
         const owner = owningMesocycle(get().mesocycles, aw);
@@ -357,7 +425,7 @@ export const useAppStore = create<AppState>()(
         const savedMeso = done ? get().mesocycles.find((m) => m.id === done.meso.id) : undefined;
         void queueWrites((userId) => [
           ...(savedMeso ? [mesocycleUpsert(userId, savedMeso)] : []),
-          historyUpsert(userId, { id: `${aw.id}-${completedAt}`, mesocycleId: done?.meso.id ?? null, workout: aw, completedAt }),
+          historyUpsert(userId, { id: historyId, mesocycleId: done?.meso.id ?? null, workout: aw, completedAt }),
           activeWorkoutUpsert(userId, null),
         ]);
         void requestPersistentStorage();
@@ -377,6 +445,7 @@ export const useAppStore = create<AppState>()(
             }).catch(() => {});
           }
         }
+        return historyId;
       },
       setRecordNoteFlags: (workoutId, week, completedAt, flags) => {
         const matches = (r: CompletedWorkoutRecord) => r.workoutId === workoutId && r.week === week && r.completedAt === completedAt;
@@ -415,6 +484,18 @@ export const useAppStore = create<AppState>()(
         });
         const updated = get().activeWorkout;
         debouncedSyncActiveWorkout(updated);
+      },
+      updateWorkoutSets: (exerciseIdx, patches) => {
+        if (patches.length === 0) return;
+        set((state) => {
+          if (!state.activeWorkout || !state.activeWorkout.exercises[exerciseIdx]) return state;
+          const exercises = [...state.activeWorkout.exercises];
+          const sets = [...exercises[exerciseIdx].sets];
+          for (const { setIdx, patch } of patches) if (sets[setIdx]) sets[setIdx] = { ...sets[setIdx], ...patch };
+          exercises[exerciseIdx] = { ...exercises[exerciseIdx], sets };
+          return { activeWorkout: { ...state.activeWorkout, exercises } };
+        });
+        debouncedSyncActiveWorkout(get().activeWorkout);
       },
       setRepsInReserve: (exerciseIdx, reps) => {
         set((state) => {
@@ -594,6 +675,29 @@ export const useAppStore = create<AppState>()(
         void queueWrites((userId) => [preferencesUpsert(userId, { favorite_exercises: favorites })]);
       },
 
+      // Progress seen
+      progressSeen: EMPTY_PROGRESS_SEEN,
+      markProgressSeen: (list, ids) => {
+        const current = get().progressSeen;
+        const fresh = [...new Set(ids)].filter((id) => !current[list].includes(id));
+        if (fresh.length === 0) return;
+        const progressSeen = { ...current, [list]: [...current[list], ...fresh] };
+        set({ progressSeen });
+        void queueWrites((userId) => [preferencesUpsert(userId, preferencesFields({ progressSeen }))]);
+      },
+      setTrainerTips: (on) => {
+        const current = get().progressSeen;
+        const progressSeen = { ...current, tips: { on, at: Math.max(Date.now(), current.tips.at + 1) } };
+        set({ progressSeen });
+        void queueWrites((userId) => [preferencesUpsert(userId, preferencesFields({ progressSeen }))]);
+      },
+      setLook: (look) => {
+        const current = get().progressSeen;
+        const progressSeen = { ...current, look: { ...current.look, ...look, at: Math.max(Date.now(), current.look.at + 1) } };
+        set({ progressSeen });
+        void queueWrites((userId) => [preferencesUpsert(userId, preferencesFields({ progressSeen }))]);
+      },
+
       // UI
       hydrated: false,
       onboardingComplete: false,
@@ -622,9 +726,12 @@ export const useAppStore = create<AppState>()(
           customSplits: [],
           customExercises: [],
           onboardingComplete: false,
+          progressSeen: EMPTY_PROGRESS_SEEN,
           cloudEpoch: 0,
           ownerId: null,
         });
+        clearLessonMemory();
+        for (const reset of userDataResets) reset();
       },
     }),
     {
@@ -633,6 +740,11 @@ export const useAppStore = create<AppState>()(
       // No shape change since version 1. Keeps a future version bump from
       // discarding saved workouts ("couldn't be migrated") before a real migration exists.
       migrate: (persisted) => persisted as AppState,
+      // Saved progressSeen may predate a field (look, from #48): read it through the same parser as the cloud.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<AppState>;
+        return { ...current, ...p, progressSeen: p.progressSeen ? progressSeenFrom(p.progressSeen) : current.progressSeen };
+      },
       storage: createJSONStorage(() => idbStorage),
       // Only persist user data — never functions, the static exercise catalog, or the
       // transient `hydrated` flag.
@@ -644,6 +756,7 @@ export const useAppStore = create<AppState>()(
         customSplits: s.customSplits,
         customExercises: s.customExercises,
         onboardingComplete: s.onboardingComplete,
+        progressSeen: s.progressSeen,
         ownerId: s.ownerId,
         cloudEpoch: s.cloudEpoch,
       }),

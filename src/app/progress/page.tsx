@@ -1,5 +1,7 @@
 "use client";
 
+import { useNow } from "@/lib/use-now";
+import { localDayKey } from "@/lib/ui-polish";
 import { useMemo } from "react";
 import { useAppStore } from "@/lib/store";
 import { allCompletedSessions, getWeekRange, weeklyVolume } from "@/lib/workout-stats";
@@ -10,6 +12,7 @@ import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page
 import { AuthGuard } from "@/components/auth-guard";
 import { Explainer } from "@/components/explainer";
 import { InsightCard, SectionTitle, Stat } from "@/components/ui";
+import { BadgesLink } from "@/components/badges/badges-link";
 
 export default function ProgressPage() {
   return (
@@ -27,6 +30,7 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
  */
 function ProgressContent() {
   const mesocycles = useAppStore((s) => s.mesocycles);
+  const dayKey = localDayKey(useNow());
 
   const stats = useMemo(() => {
     // Aggregate from completedWorkouts history (chronological), matching every other surface.
@@ -35,14 +39,16 @@ function ProgressContent() {
     const trend = liftTrend(sessions, start, end);
     const volume = weeklyVolume(mesocycles);
     return { totalWorkouts: sessions.length, trend, volume };
-  }, [mesocycles]);
+  // dayKey: recompute the week range after midnight or a new week
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mesocycles, dayKey]);
 
   return (
     <PageTransition>
       <div className="px-4 pb-4 pt-6">
         <header className="mb-4 flex items-center justify-between">
           <h1 className="text-[28px] font-normal tracking-[-0.02em]">Progress</h1>
-          <Explainer id="progress-page" compact className="-mr-2">
+          <Explainer compact className="-mr-2">
             <p><strong className="text-foreground">You are progressing</strong> when you lift more weight, or do more reps at the same weight, than last time.</p>
             <p><strong className="text-foreground">New bests</strong> count the sessions where you beat your previous best on a lift.</p>
             <p><strong className="text-foreground">Sets per muscle</strong> counts this week&apos;s hard sets. The muscle an exercise works counts a full set; helper muscles count half. The bar color shows where that lands for you: too little to grow, enough to maintain, growing, or more than you can recover from.</p>
@@ -61,6 +67,10 @@ function ProgressContent() {
               <Stat value={stats.trend.newBests} label={stats.trend.newBests === 1 ? "New best" : "New bests"} />
               <Stat value={stats.totalWorkouts} label={stats.totalWorkouts === 1 ? "Workout" : "Workouts"} />
             </div>
+          </StaggerItem>
+
+          <StaggerItem>
+            <BadgesLink />
           </StaggerItem>
 
           <StaggerItem>

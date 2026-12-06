@@ -3,6 +3,7 @@ import { customExercise, muscle } from "./agents/schema";
 import { useAppStore } from "./store";
 import type { Mesocycle, UserProfile, Workout, Exercise } from "./training/types";
 import type { SplitTemplate } from "./splits";
+import { progressSeenFrom, type ProgressSeen } from "./progress/seen";
 
 /**
  * Backup import. A backup file is untrusted input: it is parsed and validated
@@ -51,6 +52,13 @@ const split = z.object({
   dayLabels: z.array(z.string()), muscleGroupsPerDay: z.array(z.array(muscle)),
 }).passthrough();
 
+const seenIds = z.array(z.string());
+const progressSeen = z.object({
+  claimed: seenIds.optional(), lessons: seenIds.optional(), opened: seenIds.optional(),
+  tips: z.object({ on: z.boolean(), at: z.number() }).optional(),
+  look: z.object({ theme: z.string(), outfit: z.string(), at: z.number() }).optional(),
+}).passthrough();
+
 const backupSchema = z.object({
   version: z.string(),
   profile: profile.nullable().optional(),
@@ -60,6 +68,7 @@ const backupSchema = z.object({
   favoriteExercises: z.array(z.string()).optional(),
   onboardingComplete: z.boolean().optional(),
   activeWorkout: workout.nullable().optional(),
+  progressSeen: progressSeen.optional(),
 }).passthrough();
 
 /** The parts of a backup the app restores. Missing keys are left as they are. */
@@ -71,6 +80,22 @@ export interface Backup {
   favoriteExercises?: string[];
   onboardingComplete?: boolean;
   activeWorkout?: Workout;
+  progressSeen?: ProgressSeen;
+}
+
+/** The store fields a backup file holds. */
+interface BackupSource {
+  profile: UserProfile | null; mesocycles: Mesocycle[]; customExercises: Exercise[]; customSplits: SplitTemplate[];
+  favoriteExercises: string[]; onboardingComplete: boolean; progressSeen: ProgressSeen;
+}
+
+/** The backup file's content, read back by `importBackup`. */
+export function backupData(s: BackupSource) {
+  return {
+    profile: s.profile, mesocycles: s.mesocycles, customExercises: s.customExercises, customSplits: s.customSplits,
+    favoriteExercises: s.favoriteExercises, onboardingComplete: s.onboardingComplete, progressSeen: s.progressSeen,
+    exportedAt: new Date().toISOString(), version: "0.2.0",
+  };
 }
 
 export type BackupResult = { ok: true; summary: string } | { ok: false; error: string };
@@ -89,6 +114,7 @@ function describe(issue: z.ZodIssue): string {
     : head === "customSplits" ? list("custom split", "your custom splits")
     : head === "favoriteExercises" ? "your favorite exercises"
     : head === "activeWorkout" ? "the workout in progress"
+    : head === "progressSeen" ? "your celebrations and lessons"
     : "the file";
   const field = rest.length > 0 ? String(rest[rest.length - 1]) : typeof index === "string" ? index : "";
   if (!field && issue.code === "invalid_type" && issue.expected === "array") return `${where} should be a list`;
@@ -128,6 +154,7 @@ export function importBackup(json: string, options: { dryRun?: boolean } = {}): 
     ...(data.favoriteExercises ? { favoriteExercises: data.favoriteExercises } : {}),
     ...(data.onboardingComplete !== undefined ? { onboardingComplete: data.onboardingComplete } : {}),
     ...(data.activeWorkout ? { activeWorkout: data.activeWorkout as unknown as Workout } : {}),
+    ...(data.progressSeen ? { progressSeen: progressSeenFrom(data.progressSeen) } : {}),
   };
   if (Object.keys(backup).length === 0) return { ok: false, error: "This backup has nothing to restore." };
   if (!options.dryRun) useAppStore.getState().restoreBackup(backup);

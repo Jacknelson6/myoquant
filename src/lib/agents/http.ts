@@ -8,7 +8,7 @@ export function createMcpHandler(options: {
   verifyToken: (token: string) => Promise<{ userId: string; clientId: string }>;
   resolveGrant: (userId: string, clientId: string) => Promise<string | null>;
   repository: (tokenHash: string) => AgentRepository;
-  allowedOrigins: string[]; resource: string; issuer: string; resourceMetadataUrl: string;
+  now?: () => number; allowedOrigins: string[]; resource: string; issuer: string; resourceMetadataUrl: string;
 }) {
   return async (request: Request): Promise<Response> => {
     if (request.method === "OPTIONS" && /\/\.well-known\/oauth-protected-resource(\/mcp)?\/?$/.test(new URL(request.url).pathname)) {
@@ -56,7 +56,7 @@ export function createMcpHandler(options: {
       let parsedBody: unknown;
       try { parsedBody = JSON.parse(new TextDecoder().decode(body)); } catch { return json({ error: "invalid_json" }, 400); }
       const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-      server = createAgentServer(repo, identity);
+      server = createAgentServer(repo, identity, options.now);
       await server.connect(transport);
       const response = await transport.handleRequest(request, { parsedBody });
       // Consume the JSON response before closing transport; no live SSE/session state.

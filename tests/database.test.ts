@@ -555,3 +555,14 @@ test("note checks: capped at 30 per rolling day, separate from weekly reviews, f
   await assert.rejects(db.query("insert into public.weekly_review_attempts(user_id, kind, status) values ($1, 'weekly_review', 'pending')", [USER_A]));
   await assert.rejects(db.query("insert into public.weekly_review_attempts(user_id, kind, mesocycle_id, week, status) values ($1, 'note_check', 'm', 1, 'succeeded')", [USER_A]));
 });
+
+test("the owner can save progress seen state, the app snapshot returns it, and delete my data wipes it", async () => {
+  const seen = { claimed: ["level:2"], lessons: ["reps-left"], opened: [], tips: { on: false, at: 5 } };
+  const epoch = String((await rpc<AppSnapshot>(db, owner(), "app_read_state")).epoch);
+  await asActor(db, owner(USER_A, epoch), tx => tx.query("update public.user_preferences set progress_seen = $1 where user_id = $2", [JSON.stringify(seen), USER_A]));
+  assert.deepEqual((await rpc<AppSnapshot>(db, owner(), "app_read_state")).preferences!.progress_seen, seen);
+  const fresh = await db.query<{ progress_seen: unknown }>("insert into public.user_preferences(user_id) values ($1) on conflict (user_id) do update set user_id = excluded.user_id returning progress_seen", [USER_B]);
+  assert.deepEqual(fresh.rows[0].progress_seen, {}, "a row without seen state defaults to an empty object");
+  await asActor(db, owner(USER_A, epoch), tx => tx.query("select public.delete_my_data()"));
+  assert.equal((await rpc<AppSnapshot>(db, owner(), "app_read_state")).preferences, null);
+});

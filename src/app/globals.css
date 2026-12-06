@@ -20,11 +20,12 @@
   --color-text-disabled: rgba(244, 246, 248, 0.2);
 
   /* Brand: monochrome (Rythm-style). The "accent" is white light, not a hue.
-     Filled accent controls use dark text (text-background). */
-  --color-accent: #f2f3f5;
-  --color-accent-hover: #ffffff;
-  --color-accent-muted: rgba(255, 255, 255, 0.08);
-  --color-accent-text: #eceef1;      /* emphasis text/icons on dark */
+     Filled accent controls use dark text (text-background).
+     Runtime vars so an unlocked accent theme (data-accent on <html>, see Accent themes below) can swap them. */
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-muted: var(--accent-muted);
+  --color-accent-text: var(--accent-text);  /* emphasis text/icons on dark */
 
   /* Semantic */
   --color-success: #22c55e;
@@ -53,6 +54,40 @@
   --text-4xl: 2.125rem;  /* 34px — h1 */
 }
 
+/* ── Accent themes (cosmetic unlocks, src/lib/progress/unlocks.ts) ─────── */
+/* Default is the monochrome accent. Each theme is a light tint so dark text on a
+   filled accent and accent text on charcoal both stay well above 4.5:1. */
+:root {
+  --accent: #f2f3f5;
+  --accent-hover: #ffffff;
+  --accent-muted: rgba(255, 255, 255, 0.08);
+  --accent-text: #eceef1;
+}
+:root[data-accent="teal"] {
+  --accent: #5eead4;
+  --accent-hover: #99f6e4;
+  --accent-muted: rgba(94, 234, 212, 0.12);
+  --accent-text: #99f6e4;
+}
+:root[data-accent="amber"] {
+  --accent: #fcd34d;
+  --accent-hover: #fde68a;
+  --accent-muted: rgba(252, 211, 77, 0.12);
+  --accent-text: #fde68a;
+}
+:root[data-accent="violet"] {
+  --accent: #c4b5fd;
+  --accent-hover: #ddd6fe;
+  --accent-muted: rgba(196, 181, 253, 0.12);
+  --accent-text: #ddd6fe;
+}
+:root[data-accent="rose"] {
+  --accent: #fda4af;
+  --accent-hover: #fecdd3;
+  --accent-muted: rgba(253, 164, 175, 0.12);
+  --accent-text: #fecdd3;
+}
+
 /* ── Root Variables ───────────────────────────────────────────────────── */
 :root {
   --safe-area-inset-top: env(safe-area-inset-top);
@@ -61,6 +96,7 @@
   --rounded-badge: 4px;
 
   /* Semantic z-index scale — never use arbitrary 999/9999 */
+  --z-sticky: 10;
   --z-nav: 40;
   --z-overlay: 60;
   --z-modal: 80;
@@ -347,6 +383,15 @@ body::before {
   scrollbar-width: none;
 }
 
+/* ── Field text size ─────────────────────────────────────────────────── */
+/* 16px on every field so iOS never zooms the page on focus. Unlayered, so it
+   wins over text-* utilities on inputs. */
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+
 /* ── Number Input Spinners ────────────────────────────────────────────── */
 input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button {
@@ -418,6 +463,32 @@ input[type="number"] {
   border-radius: 4px;
 }
 
+/* ── Reward "New" tag: a bright pill with a light sweep ───────────────────── */
+.new-tag {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0e0f11;
+  background: linear-gradient(135deg, #5eead4, #14b8a6 55%, #fde047);
+  box-shadow: 0 0 10px rgba(20, 184, 166, 0.55);
+}
+.new-tag::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.85) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: new-tag-shimmer 2.4s ease-in-out infinite;
+}
+@keyframes new-tag-shimmer {
+  0%, 35% { transform: translateX(-120%); }
+  70%, 100% { transform: translateX(120%); }
+}
+
 /* ── Reduced motion ───────────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -432,5 +503,8 @@ input[type="number"] {
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
+  }
+  .new-tag::after {
+    display: none;
   }
 }
