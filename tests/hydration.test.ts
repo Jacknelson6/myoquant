@@ -32,7 +32,7 @@ function snapshot() {
   return { version: 1, user_id: snapshotOwner, epoch,
     profile: p ? { id: OWNER, name: p.name, training_age: p.trainingAge, goal: p.goal,
       available_days: p.availableDays, volume_landmarks: p.volumeLandmarks,
-      diet_phase: p.dietPhase, weight_unit: p.weightUnit, auto_progression: p.autoProgression !== false } : null,
+      diet_phase: p.dietPhase, weight_unit: p.weightUnit, auto_progression: p.autoProgression !== false, recovery_adjusts: p.recoveryAdjusts !== false } : null,
     mesocycles: remote.mesocycles.map(rawMesocycle),
     preferences: { user_id: OWNER, favorite_exercises: prefs.favoriteExercises,
       custom_exercises: prefs.customExercises, custom_splits: prefs.customSplits,
@@ -85,7 +85,7 @@ before(async () => {
 beforeEach(() => {
   requests = []; responseSteps = []; getUserCalls = 0; epoch = 8; snapshotOwner = OWNER;
   remote = fixtureSnapshot();
-  remote.profile!.name = "Cloud profile"; remote.profile!.weightUnit = "lbs"; remote.profile!.autoProgression = false;
+  remote.profile!.name = "Cloud profile"; remote.profile!.weightUnit = "lbs"; remote.profile!.autoProgression = false; remote.profile!.recoveryAdjusts = false;
   remote.preferences.customExercises = [fixtureCustomExercise()];
   remote.preferences.favoriteExercises = ["custom-curl"];
   remote.mesocycles[0].id = "new-cloud-block";

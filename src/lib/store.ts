@@ -21,6 +21,8 @@ import { requestPersistentStorage } from "./idb-storage";
 export * from "./training/types";
 import { autoProgressionOn } from "./training/types";
 import { clearLessonMemory } from "./progress/lesson-memory";
+import { localDay, readinessSnapshot } from "./training/recovery";
+import type { RecoveryCache } from "./wearables/types";
 import type { VolumeLandmarks, MuscleGroup, WeightUnit, UserProfile, Exercise, StimulusCheck, ExerciseFeedback, WorkoutFeedback, WorkoutSet, WorkoutExercise, Workout, CompletedWorkoutRecord, Mesocycle, RecoveryCheckIn, NoteFlag } from "./training/types";
 
 // Every cloud write goes through the outbox (src/lib/outbox.ts): queued durably,
@@ -38,6 +40,7 @@ export interface AppState {
   updateDietPhase: (phase: UserProfile["dietPhase"]) => void;
   updateWeightUnit: (unit: WeightUnit) => void;
   updateAutoProgression: (on: boolean) => void;
+  updateRecoveryAdjusts: (on: boolean) => void;
   updateVolumeLandmarks: (muscle: MuscleGroup, landmarks: VolumeLandmarks) => void;
   resetToDefaults: () => void;
 
@@ -56,7 +59,8 @@ export interface AppState {
 
   // Workouts
   activeWorkout: Workout | null;
-  startWorkout: (workout: Workout, checkIn?: RecoveryCheckIn) => void;
+  /** `ignoreReadiness` is the Check-in's "Ignore recovery data today": the reading is kept on the Session but not applied. */
+  startWorkout: (workout: Workout, checkIn?: RecoveryCheckIn, opts?: { ignoreReadiness?: boolean }) => void;
   pendingStart: Workout | null;
   requestStart: (workout: Workout) => void;
   clearPendingStart: () => void;
@@ -122,6 +126,9 @@ export interface AppState {
   // null = anonymous (e.g. onboarding before sign-up).
   ownerId: string | null;
   cloudEpoch: number;
+  /** Server-written wearable data, cached read-only for the Check-in and Settings (ADR 0004). */
+  recovery: RecoveryCache | null;
+  setRecovery: (recovery: RecoveryCache | null) => void;
   setOwner: (id: string | null) => void;
   clearUserData: () => void;
 }
@@ -231,6 +238,11 @@ export const useAppStore = create<AppState>()(
         if (!get().profile) return;
         set((state) => ({ profile: state.profile ? { ...state.profile, autoProgression: on } : null }));
         void queueWrites((userId) => [profileUpsert(userId, { auto_progression: on })]);
+      },
+      updateRecoveryAdjusts: (on) => {
+        if (!get().profile) return;
+        set((state) => ({ profile: state.profile ? { ...state.profile, recoveryAdjusts: on } : null }));
+        void queueWrites((userId) => [profileUpsert(userId, { recovery_adjusts: on })]);
       },
       updateVolumeLandmarks: (muscle, landmarks) => {
         set((state) => ({
@@ -345,8 +357,12 @@ export const useAppStore = create<AppState>()(
         else get().startWorkout(workout);
       },
       clearPendingStart: () => set({ pendingStart: null }),
-      startWorkout: (workout, checkIn) => {
+      startWorkout: (workout, checkIn, opts) => {
         const state = get();
+        // Today's wearable reading, if any. Missing, stale or unhealthy data means no snapshot and no adjustment.
+        const reading = state.recovery
+          ? readinessSnapshot(state.recovery.days, localDay(), state.recovery.connection?.status === "connected") : undefined;
+        const readiness = reading && opts?.ignoreReadiness ? { ...reading, ignored: true } : reading;
         // The block that owns the workout (normally the active one) decides the week and builds the session.
         const meso = owningMesocycle(state.mesocycles.filter((m) => m.active || m.id === workout.mesocycleId), workout);
         const weightUnit = state.profile?.weightUnit ?? "kg";
@@ -355,7 +371,7 @@ export const useAppStore = create<AppState>()(
             sets: Array.from({ length: ex.targetSets }, () => ({ weight: ex.suggestedWeight ?? 0, reps: ex.targetReps, completed: false })) })) });
         let fresh: Workout;
         if (meso) {
-          const session = { workoutId: workout.id, week: workout.targetWeek ?? currentTrainingWeek(meso), checkIn,
+          const session = { workoutId: workout.id, week: workout.targetWeek ?? currentTrainingWeek(meso), checkIn, readiness,
             profile: state.profile, lookup: getExerciseById, weightUnit };
           try {
             const prepared = prepareSession({ ...session, meso });
@@ -710,6 +726,8 @@ export const useAppStore = create<AppState>()(
       cloudEpoch: 0,
       ownerId: null,
       setOwner: (id) => set({ ownerId: id }),
+      recovery: null,
+      setRecovery: (recovery) => set({ recovery }),
       clearUserData: () => {
         // Cancel any armed active-workout sync so a debounced write from the
         // previous session can't fire ~500ms later (and, on a shared device,
@@ -729,6 +747,7 @@ export const useAppStore = create<AppState>()(
           progressSeen: EMPTY_PROGRESS_SEEN,
           cloudEpoch: 0,
           ownerId: null,
+          recovery: null,
         });
         clearLessonMemory();
         for (const reset of userDataResets) reset();
@@ -759,6 +778,7 @@ export const useAppStore = create<AppState>()(
         progressSeen: s.progressSeen,
         ownerId: s.ownerId,
         cloudEpoch: s.cloudEpoch,
+        recovery: s.recovery,
       }),
     }
   )

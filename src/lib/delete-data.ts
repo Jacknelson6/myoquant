@@ -2,6 +2,7 @@ import { supabase, isSupabaseConfigured } from "./supabase";
 import { discardOutbox, getUserId } from "./outbox";
 import { cancelPendingWorkoutSync, useAppStore } from "./store";
 import { hydrateFromCloud } from "./sync";
+import { disconnectOura } from "./wearables/client";
 
 export type DeleteDataResult = { ok: true } | { error: string };
 
@@ -28,6 +29,9 @@ export async function deleteMyData(): Promise<DeleteDataResult> {
   cancelPendingWorkoutSync();
 
   if (userId) {
+    // A database function cannot call Oura, so revoke there first. Best effort: the RPC below deletes the
+    // connection, tokens and readings whether or not this worked.
+    if (useAppStore.getState().recovery?.connection) await disconnectOura().catch(() => undefined);
     let failed: string | null = null;
     try {
       const { error } = await supabase.rpc("delete_my_data");

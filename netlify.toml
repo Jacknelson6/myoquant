@@ -31,6 +31,13 @@
   status = 200
   force = true
 
+# Oura OAuth callback (spec #52), proxied to the wearables edge function, which redirects back to /settings.
+[[redirects]]
+  from = "/api/wearables/oura/callback"
+  to = "https://psawxpjwkokscqgeqbgo.supabase.co/functions/v1/myoquant-wearables/oura/callback"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/oauth/consent"
   to = "/oauth/consent.html"
@@ -76,6 +83,16 @@
 [[redirects]]
   from = "/features"
   to = "/features.html"
+  status = 200
+
+[[redirects]]
+  from = "/privacy"
+  to = "/privacy.html"
+  status = 200
+
+[[redirects]]
+  from = "/terms"
+  to = "/terms.html"
   status = 200
 
 # Unknown paths return the real 404 page (do NOT rewrite to index.html with a 200 —

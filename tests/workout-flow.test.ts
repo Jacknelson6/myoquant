@@ -454,3 +454,43 @@ suite("creating a mesocycle", () => {
     assert.equal(useAppStore.getState().profile, profile);
   });
 });
+
+suite("recovery data at the Check-in (spec #52)", () => {
+  const lowToday = async () => {
+    const { localDay } = await import("../src/lib/training/recovery.ts");
+    useAppStore.getState().setRecovery({ fetchedAt: Date.now(), connection: { provider: "oura", status: "connected", connectedAt: 1, lastSyncedAt: Date.now() },
+      days: [{ day: localDay(), provider: "oura", readinessScore: 58, sleepMinutes: 300 }] });
+  };
+  const bench = () => useAppStore.getState().activeWorkout!.exercises[0];
+
+  test("a low reading holds load and is kept on the Session", async () => {
+    const { READINESS_HOLD_REASON } = await import("../src/lib/training/engine/progression.ts");
+    await lowToday();
+    useAppStore.getState().startWorkout({ ...fixtureWorkout("workout-a"), targetWeek: 2 }, { Chest: 0 });
+    assert.equal(bench().targetReason, READINESS_HOLD_REASON);
+    assert.ok(bench().sets.every(s => s.weight === 60), "last session's weight");
+    assert.equal(useAppStore.getState().activeWorkout!.readiness?.level, "low");
+  });
+
+  test("Ignore recovery data today leaves Targets as they would be without it", async () => {
+    useAppStore.getState().setRecovery(null);
+    useAppStore.getState().startWorkout({ ...fixtureWorkout("workout-a"), targetWeek: 2 }, { Chest: 0 });
+    const plain = bench().sets.map(s => [s.weight, s.reps]);
+    useAppStore.setState({ activeWorkout: null, mesocycles: [{ ...meso(), decidedWeeks: [], adaptiveSets: undefined }] });
+    await lowToday();
+    useAppStore.getState().startWorkout({ ...fixtureWorkout("workout-a"), targetWeek: 2 }, { Chest: 0 }, { ignoreReadiness: true });
+    assert.deepEqual(bench().sets.map(s => [s.weight, s.reps]), plain);
+    assert.equal(useAppStore.getState().activeWorkout!.readiness?.ignored, true, "the record says it was ignored");
+  });
+
+  test("an unhealthy connection, or yesterday's reading, changes nothing", async () => {
+    const { READINESS_HOLD_REASON } = await import("../src/lib/training/engine/progression.ts");
+    await lowToday();
+    const r = useAppStore.getState().recovery!;
+    useAppStore.getState().setRecovery({ ...r, connection: { ...r.connection!, status: "needs_reconnect" } });
+    useAppStore.getState().startWorkout({ ...fixtureWorkout("workout-a"), targetWeek: 2 }, { Chest: 0 });
+    assert.notEqual(bench().targetReason, READINESS_HOLD_REASON);
+    assert.equal(useAppStore.getState().activeWorkout!.readiness, undefined);
+    useAppStore.getState().setRecovery(null);
+  });
+});

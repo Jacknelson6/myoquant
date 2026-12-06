@@ -116,8 +116,8 @@ export interface ProgressionInput {
   bodyweight?: boolean;
   /** Real joint pain: repeat last time exactly. */
   freeze?: boolean;
-  /** Mild joint discomfort or a pain note: reps may rise, load may not. */
-  holdLoad?: "mild" | "note";
+  /** Mild joint discomfort, a pain note or low recovery today: reps may rise, load may not. */
+  holdLoad?: "mild" | "note" | "readiness";
   /** Recovery session: last time's weights at half the reps. */
   recovery?: boolean;
   muscle?: MuscleGroup;
@@ -125,7 +125,7 @@ export interface ProgressionInput {
 }
 
 export type ProgressionKind = "first" | "reps" | "moreInTank" | "load" | "bigJump" | "repeat" | "bodyweight" | "bodyweightTop"
-  | "holdMild" | "holdNote" | "pain" | "recovery";
+  | "holdMild" | "holdNote" | "holdReadiness" | "pain" | "recovery";
 
 export interface Progression { targets: SetTarget[]; kind: ProgressionKind; reason: string; firstExposure: boolean }
 
@@ -243,7 +243,7 @@ export function nextSetTargets(input: ProgressionInput): Progression {
   const q = logged ?? sessionTarget;
   const rose = logged !== undefined && ((prev?.repsInReserve !== undefined && logged > prev.repsInReserve) || logged > sessionTarget);
   const tooHard = logged !== undefined && logged < sessionTarget && t > 0;
-  if (tooHard && !rose && !input.holdLoad) return done("repeat", anchors.map(a => ({ weight: a.weight, reps: a.reps })));
+  if (tooHard && !rose && (!input.holdLoad || input.holdLoad === "readiness")) return done("repeat", anchors.map(a => ({ weight: a.weight, reps: a.reps })));
 
   const gain = q < t ? 0 : Math.max(1, q - t);
   const projected = anchors.map(a => a.reps + gain);
@@ -256,7 +256,7 @@ export function nextSetTargets(input: ProgressionInput): Progression {
 
   if (input.holdLoad) {
     const targets = anchors.map((a, i) => ({ weight: a.weight, reps: Math.min(projected[i], Math.max(range.max, a.reps)) }));
-    return done(input.holdLoad === "mild" ? "holdMild" : "holdNote", targets);
+    return done(input.holdLoad === "mild" ? "holdMild" : input.holdLoad === "readiness" ? "holdReadiness" : "holdNote", targets);
   }
 
   const a0 = anchors[0], p0 = projected[0];
@@ -307,6 +307,9 @@ const repSpan = (targets: SetTarget[]) => {
   return lo === hi ? `${lo}` : `${lo} to ${hi}`;
 };
 
+/** Coach line for a load held by low recovery data. src/lib/wearables/privacy.ts keeps it out of AI responses. */
+export const READINESS_HOLD_REASON = "Recovery is low today, so the weight stays where it was.";
+
 /** First-exposure prompt, shared by the engine reason and the live workout note. */
 export function firstExposurePrompt(range: RepRange, targetRIR: number): string {
   const mid = Math.round((range.min + range.max) / 2);
@@ -333,6 +336,7 @@ export function reasonFor(kind: ProgressionKind, ctx: ReasonContext): string {
     case "bodyweightTop": return "Past the top of the range, so add some weight or try a harder version.";
     case "holdMild": return "Your joints felt a bit off last time, so same weight and keep every rep slow and controlled.";
     case "holdNote": return "Your last note mentioned pain here, so the weight stays the same.";
+    case "holdReadiness": return READINESS_HOLD_REASON;
     case "pain": return "This hurt last time, so the weight stays put; try swapping to a different exercise.";
     case "recovery": return `Recovery session: half the sets and reps so your ${(ctx.muscle ?? "muscles").toLowerCase()} can bounce back.`;
   }

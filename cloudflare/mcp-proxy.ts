@@ -40,3 +40,28 @@ export async function proxyToMcp({ request, env }: ProxyContext, suffix: string,
   plain.delete("content-length");
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers: plain });
 }
+
+/** The wearables edge function, for the Oura OAuth callback on myoquant.com (spec #52). */
+export function wearablesFunctionUrl(env: Record<string, string | undefined>): string | null {
+  const explicit = env.MYOQUANT_WEARABLES_FUNCTION_URL?.trim();
+  if (explicit) return explicit.replace(/\/$/, "");
+  const supabase = env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  return supabase ? `${supabase.replace(/\/$/, "")}/functions/v1/myoquant-wearables` : null;
+}
+
+/**
+ * GET /api/wearables/oura/callback: Oura sends the browser here with `code` and `state`. Forwards the query to the
+ * function and passes its redirect (back to Settings) through untouched. Nothing else is accepted.
+ */
+export async function proxyOuraCallback({ request, env }: ProxyContext, fetchImpl: typeof fetch = fetch): Promise<Response> {
+  if (request.method !== "GET") return new Response(null, { status: 405, headers: { allow: "GET" } });
+  const base = wearablesFunctionUrl(env);
+  if (!base) return Response.json({ error: "wearables_not_configured" }, { status: 404, headers: { "cache-control": "no-store" } });
+  const target = new URL(`${base}/oura/callback`);
+  target.search = new URL(request.url).search;
+  const res = await fetchImpl(target.toString(), { method: "GET", redirect: "manual" });
+  const headers = new Headers({ "cache-control": "no-store" });
+  const location = res.headers.get("location");
+  if (location) headers.set("location", location);
+  return new Response(null, { status: res.status, headers });
+}

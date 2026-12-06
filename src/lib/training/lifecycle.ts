@@ -2,7 +2,7 @@
 // engine (src/lib/training/engine). Pure functions: no store, no clock, no network. Callers own side effects.
 import {
   autoProgressionOn, type CompletedWorkoutRecord, type Exercise, type Mesocycle, type MuscleGroup, type MuscleWeekDecision,
-  type RecoveryCheckIn, type UserProfile, type WeightUnit, type Workout,
+  type ReadinessSnapshot, type RecoveryCheckIn, type UserProfile, type WeightUnit, type Workout,
 } from "./types.ts";
 import { currentTrainingWeek, workoutsForWeek } from "./weeks.ts";
 import { buildSession } from "./engine/session.ts";
@@ -41,6 +41,8 @@ export interface PrepareSessionInput {
   workoutId: string;
   week: number;
   checkIn?: RecoveryCheckIn;
+  /** Today's wearable reading, built with readinessSnapshot (src/lib/training/recovery.ts). Only holds load. */
+  readiness?: ReadinessSnapshot;
   profile: UserProfile | null | undefined;
   lookup: Lookup;
   weightUnit: WeightUnit;
@@ -52,7 +54,7 @@ export interface PrepareSessionInput {
  */
 export function prepareSession(input: PrepareSessionInput): { meso: Mesocycle; workout: Workout } {
   const meso = decideWeek(input);
-  const workout = buildSession({ meso, workoutId: input.workoutId, week: input.week, checkIn: input.checkIn,
+  const workout = buildSession({ meso, workoutId: input.workoutId, week: input.week, checkIn: input.checkIn, readiness: input.readiness,
     lookup: input.lookup, weightUnit: input.weightUnit, profile: input.profile ?? undefined });
   return { meso, workout };
 }
@@ -97,7 +99,7 @@ export function completeSession(input: CompleteSessionInput): CompletedSession {
   const week = sessionWeek(meso, workout, input.fallbackWeek);
   const record: CompletedWorkoutRecord = {
     workoutId: workout.id, week, completedAt: now, exercises: workout.exercises,
-    feedback: workout.feedback, checkIn: workout.checkIn,
+    feedback: workout.feedback, checkIn: workout.checkIn, ...(workout.readiness ? { readiness: workout.readiness } : {}),
   };
   const updated: Mesocycle = {
     ...meso,

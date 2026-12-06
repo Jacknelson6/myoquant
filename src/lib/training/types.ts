@@ -53,6 +53,8 @@ export interface UserProfile {
    * or early deloads. Absent means on.
    */
   autoProgression?: boolean;
+  /** Let recovery data (a connected wearable) hold load on low days. Absent means on. */
+  recoveryAdjusts?: boolean;
 }
 
 /** True unless the lifter turned automatic progression off. */
@@ -122,6 +124,29 @@ export interface TrainingProposal {
   body: string;
 }
 export type RecoveryCheckIn = Partial<Record<MuscleGroup, Soreness>>;
+
+/** A day's recovery level from a connected wearable. "none" means no usable reading: nothing changes. */
+export type RecoveryLevel = "good" | "normal" | "low" | "very_low" | "none";
+
+/**
+ * The recovery reading a Session was coached with, stored next to `checkIn`. Never sent to any AI surface
+ * (see src/lib/wearables/privacy.ts).
+ */
+export interface ReadinessSnapshot {
+  /** Local calendar day of the reading (YYYY-MM-DD). */
+  day: string;
+  source: "oura";
+  level: RecoveryLevel;
+  score?: number;
+  sleepMinutes?: number;
+  hrvMs?: number;
+  restingHr?: number;
+  /** Low or very low days in the last 3 and last 7 calendar days (slice 2 uses these). */
+  lowDays3: number;
+  lowDays7: number;
+  /** The lifter chose "Ignore recovery data today". */
+  ignored?: boolean;
+}
 export type MuscleAction = "push" | "progress" | "hold" | "back_off";
 
 export interface WorkoutFeedback {
@@ -197,6 +222,7 @@ export interface Workout {
   targetWeek?: number;
   mesocycleId?: string;
   checkIn?: RecoveryCheckIn;
+  readiness?: ReadinessSnapshot;
 }
 
 export interface NoteFlag {
@@ -212,6 +238,7 @@ export interface CompletedWorkoutRecord {
   exercises: WorkoutExercise[];
   feedback?: WorkoutFeedback;
   checkIn?: RecoveryCheckIn;
+  readiness?: ReadinessSnapshot;
   noteFlags?: NoteFlag[];
 }
 

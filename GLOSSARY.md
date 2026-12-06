@@ -67,6 +67,10 @@ _Avoid_: Fatigue score, autoregulation, push/back-off action
 A change the coach suggests and the lifter accepts or dismisses, never applied automatically: a **Recovery session** or an early **Deload**.
 _Avoid_: Recommendation, alert
 
+**Recovery level**:
+How well the lifter recovered overnight, from a connected wearable's daily summary: good, normal, low or very low. Low or very low holds load; it never adds work.
+_Avoid_: Readiness level (in the UI), recovery score, fatigue score
+
 **Recovery session**:
 A lighter **Session** for one muscle, with half the sets and reps, after it underperforms two sessions in a row.
 _Avoid_: Recovery day (in code), light day

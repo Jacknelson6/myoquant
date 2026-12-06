@@ -1,4 +1,5 @@
-import { autoProgressionOn, type Exercise, type Mesocycle, type MuscleGroup, type RecoveryCheckIn, type SetTarget, type UserProfile, type WeightUnit, type Workout, type WorkoutExercise } from "../types.ts";
+import { readinessHoldsLoad } from "../recovery.ts";
+import { autoProgressionOn, type Exercise, type ReadinessSnapshot, type Mesocycle, type MuscleGroup, type RecoveryCheckIn, type SetTarget, type UserProfile, type WeightUnit, type Workout, type WorkoutExercise } from "../types.ts";
 import { plannedWorkout, workoutsForWeek } from "../weeks.ts";
 import { getRIRForWeek, isDeloadWeek } from "../../rir.ts";
 import { exerciseHistory, lastSessionForMuscle } from "./history.ts";
@@ -10,13 +11,15 @@ export interface BuildSessionInput {
   workoutId: string;
   week: number;
   checkIn?: RecoveryCheckIn;
+  /** Today's wearable reading. Low or very low holds load (never adds work); see readinessHoldsLoad. */
+  readiness?: ReadinessSnapshot;
   lookup: (id: string) => Exercise | undefined;
   weightUnit: WeightUnit;
   /**
    * Training age sets the reps-left floor; diet phase sets the load step. Defaults: intermediate, maintenance.
    * `autoProgression: false` builds fixed numbers instead (see `fixedSession`).
    */
-  profile?: Pick<UserProfile, "trainingAge" | "dietPhase"> & Partial<Pick<UserProfile, "autoProgression">>;
+  profile?: Pick<UserProfile, "trainingAge" | "dietPhase"> & Partial<Pick<UserProfile, "autoProgression" | "recoveryAdjusts">>;
 }
 
 const clampSets = (n: number) => Math.min(10, Math.max(1, Math.round(n)));
@@ -27,11 +30,12 @@ const clampSets = (n: number) => Math.min(10, Math.max(1, Math.round(n)));
  * splits them and sets each set's weight and reps.
  */
 export function buildSession(input: BuildSessionInput): Workout {
-  const { meso, workoutId, week, checkIn, lookup, weightUnit } = input;
+  const { meso, workoutId, week, checkIn, readiness, lookup, weightUnit } = input;
   if (!autoProgressionOn(input.profile)) return fixedSession(input);
   if (isDeloadWeek(week, meso.durationWeeks)) {
-    return { ...plannedWorkout(meso, workoutId, week), checkIn };
+    return { ...plannedWorkout(meso, workoutId, week), checkIn, ...(readiness ? { readiness } : {}) };
   }
+  const readinessHold = readinessHoldsLoad(readiness, input.profile);
   const trainingAge = input.profile?.trainingAge ?? "intermediate";
   const dietPhase = input.profile?.dietPhase ?? "maintenance";
   // A week override is the template for that week; its targetSets stand unless the set algorithm decided the week.
@@ -97,7 +101,7 @@ export function buildSession(input: BuildSessionInput): Workout {
       dumbbell: equipment === "dumbbell",
       bodyweight: equipment === "bodyweight",
       freeze: pain,
-      holdLoad: jointFeel === "mild" ? "mild" : muscle && notePain.has(muscle) ? "note" : undefined,
+      holdLoad: jointFeel === "mild" ? "mild" : muscle && notePain.has(muscle) ? "note" : readinessHold ? "readiness" : undefined,
       recovery,
       muscle,
       suggestedWeight: ex.suggestedWeight,
@@ -116,7 +120,7 @@ export function buildSession(input: BuildSessionInput): Workout {
 
   return {
     ...template, completed: false, completedAt: undefined, feedback: undefined, isReview: undefined,
-    targetWeek: week, mesocycleId: meso.id, checkIn, exercises,
+    targetWeek: week, mesocycleId: meso.id, checkIn, ...(readiness ? { readiness } : {}), exercises,
   };
 }
 
@@ -126,7 +130,7 @@ export function buildSession(input: BuildSessionInput): Workout {
  * weight and reps are used. Nothing reads adaptive sets, recovery sessions, check-ins or the deload halving.
  */
 export function fixedSession(input: BuildSessionInput): Workout {
-  const { meso, workoutId, week, checkIn, lookup } = input;
+  const { meso, workoutId, week, checkIn, readiness, lookup } = input;
   const template = workoutsForWeek(meso, week).find(w => w.id === workoutId);
   if (!template) throw new Error("Workout does not belong to this mesocycle.");
   const recoveryIn = (muscle: MuscleGroup | undefined, w: number) => !!muscle && !!meso.recoveryWeeks?.some(r => r.muscle === muscle && r.week === w);
@@ -169,6 +173,6 @@ export function fixedSession(input: BuildSessionInput): Workout {
 
   return {
     ...template, completed: false, completedAt: undefined, feedback: undefined, isReview: undefined,
-    targetWeek: week, mesocycleId: meso.id, checkIn, exercises,
+    targetWeek: week, mesocycleId: meso.id, checkIn, ...(readiness ? { readiness } : {}), exercises,
   };
 }

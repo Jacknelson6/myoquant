@@ -44,3 +44,18 @@ test("discovery maps to the function's well-known path; GET sends no body; missi
   const res = await proxyToMcp({ request: new Request("https://me.pages.dev/mcp"), env: {} }, "", fetchImpl);
   assert.equal(res.status, 404);
 });
+
+test("the Oura callback forwards only GET with its query, and passes the function's redirect through", async () => {
+  const { proxyOuraCallback, wearablesFunctionUrl } = await import("../cloudflare/mcp-proxy.ts");
+  assert.equal(wearablesFunctionUrl({ NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co/" }), "https://abc.supabase.co/functions/v1/myoquant-wearables");
+  let seen = "";
+  const fetchImpl = (async (u: string | URL | Request) => { seen = String(u); return new Response(null, { status: 302, headers: { location: "https://myoquant.com/settings?oura=connected", "set-cookie": "x=1" } }); }) as typeof fetch;
+  const env = { NEXT_PUBLIC_SUPABASE_URL: "https://abc.supabase.co" };
+  const res = await proxyOuraCallback({ request: new Request("https://myoquant.com/api/wearables/oura/callback?code=c&state=s"), env }, fetchImpl);
+  assert.equal(seen, "https://abc.supabase.co/functions/v1/myoquant-wearables/oura/callback?code=c&state=s");
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get("location"), "https://myoquant.com/settings?oura=connected");
+  assert.equal(res.headers.get("set-cookie"), null, "only the redirect is passed through");
+  assert.equal((await proxyOuraCallback({ request: new Request("https://myoquant.com/api/wearables/oura/callback", { method: "POST", body: "{}" }), env }, fetchImpl)).status, 405);
+  assert.equal((await proxyOuraCallback({ request: new Request("https://myoquant.com/api/wearables/oura/callback"), env: {} }, fetchImpl)).status, 404);
+});

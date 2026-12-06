@@ -41,6 +41,7 @@ export const profileFields = (profile: UserProfile) => ({
   diet_phase: profile.dietPhase,
   weight_unit: profile.weightUnit,
   auto_progression: profile.autoProgression !== false,
+  recovery_adjusts: profile.recoveryAdjusts !== false,
 });
 
 /** Everything in the preferences row except the in-progress workout. */

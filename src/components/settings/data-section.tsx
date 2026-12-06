@@ -156,7 +156,7 @@ export function DataSection() {
               <div className="flex items-start gap-3">
                 <AlertTriangle size={20} className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
                 <p className="text-sm text-text-muted">
-                  This permanently deletes your mesocycles, workouts, progress and settings from this phone and the cloud. It can&rsquo;t be undone. Export a backup first if you might want it later.
+                  This permanently deletes your mesocycles, workouts, progress, settings and any Oura connection and readings from this phone and the cloud. It can&rsquo;t be undone. Export a backup first if you might want it later.
                 </p>
               </div>
               <Button variant="secondary" size="sm" block onClick={handleExport} disabled={deleting}>

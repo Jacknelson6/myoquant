@@ -1,3 +1,4 @@
+import { scrubRecoveryData } from "../wearables/privacy.ts";
 import type { Exercise, Mesocycle, MuscleAction, MuscleGroup, Soreness, UserProfile, VolumeLandmarks, WorkoutExercise } from "../training/types.ts";
 import { getRIRForWeek } from "../rir.ts";
 import { plannedSetsFor } from "../training/engine/volume.ts";
@@ -63,7 +64,8 @@ export function buildReviewInput(meso: Mesocycle, week: number, lookup: (id: str
     row.actions.push(ACTION_FOR[decision.action]);
   }
   const ids = [...new Set(records.flatMap(r => r.exercises.map(e => e.exerciseId)))];
-  return {
+  // The weekly review is an AI call: wearable data and its Coach line never go in (spec #52).
+  return scrubRecoveryData({
     mesocycleId: meso.id, week, durationWeeks: meso.durationWeeks, weekRIR: getRIRForWeek(week, meso.durationWeeks),
     muscles: [...muscles.values()],
     exercises: ids.map(id => {
@@ -75,5 +77,5 @@ export function buildReviewInput(meso: Mesocycle, week: number, lookup: (id: str
     // Planned baselines (override or template). The engine adapts these daily; the prompt says so.
     nextWeekWorkouts: workoutsForWeek(meso, week + 1).map(w => ({ workoutId: w.id, name: w.name,
       exercises: w.exercises.map(e => ({ exerciseId: e.exerciseId, targetSets: e.targetSets })) })),
-  };
+  });
 }
