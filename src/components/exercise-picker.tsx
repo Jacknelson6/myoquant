@@ -8,7 +8,10 @@ import { useAppStore } from "@/lib/store";
 import type { Exercise, MuscleGroup } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { spring } from "@/lib/motion";
-import { Sheet, SELECTED_CHIP } from "@/components/ui";
+import { SELECTED_CHIP } from "@/components/ui";
+import { patternFor } from "@/lib/exercise-library";
+import { MyoFrame } from "@/components/exercises/myo-demo";
+import { ExerciseDetailSheet, ExerciseInfoButton } from "@/components/exercises/exercise-detail";
 
 const EQUIPMENT_TYPES = ["barbell", "dumbbell", "cable", "machine", "bodyweight"] as const;
 
@@ -386,17 +389,15 @@ export function ExercisePicker({
               <div className="space-y-2">
                 {filteredExercises.map((exercise) => {
                   const isCustom = exercise.id.startsWith("custom-");
+                  const tier = TIER_CONFIG[exercise.tier];
                   return (
-                    <button
-                      key={exercise.id}
-                      onClick={() => handleSelect(exercise)}
-                      className="list-row w-full card p-3 text-left active:scale-[0.98] transition-transform"
-                    >
-                      <div className="flex items-start gap-3">
-                        {/* Radio button (RP style) */}
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center">
-                          <div className="w-5 h-5 rounded-full border-2 border-border-strong" />
-                        </div>
+                    <div key={exercise.id} className="list-row card flex items-center gap-1 pr-1">
+                      <button
+                        type="button"
+                        onClick={() => handleSelect(exercise)}
+                        className="flex min-w-0 flex-1 items-center gap-3 p-3 text-left active:scale-[0.98] transition-transform"
+                      >
+                        <MyoFrame pattern={patternFor(exercise)} size={40} />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
                             <p className="text-sm font-medium truncate">
@@ -404,6 +405,11 @@ export function ExercisePicker({
                             </p>
                             {isCustom && (
                               <span className="text-xs bg-white/[0.1] text-foreground px-1.5 py-0.5 rounded-full">Custom</span>
+                            )}
+                            {tier && (
+                              <span className={cn("shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium", tier.bg, tier.text)}>
+                                {tier.label}
+                              </span>
                             )}
                           </div>
                           <div className="flex items-center gap-2 mt-1">
@@ -416,27 +422,9 @@ export function ExercisePicker({
                             </span>
                           </div>
                         </div>
-                        {/* Tier badge */}
-                        {(() => {
-                          const tier = TIER_CONFIG[exercise.tier];
-                          if (!tier) return null;
-                          return (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setInfoExercise(exercise);
-                              }}
-                              className={cn(
-                                "flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium",
-                                tier.bg, tier.text
-                              )}
-                            >
-                              {tier.label}
-                            </button>
-                          );
-                        })()}
-                      </div>
-                    </button>
+                      </button>
+                      <ExerciseInfoButton name={exercise.name} onOpen={() => setInfoExercise(exercise)} />
+                    </div>
                   );
                 })}
               </div>
@@ -444,36 +432,7 @@ export function ExercisePicker({
           </>
         )}
 
-        {/* Tier info sheet */}
-        <Sheet open={!!infoExercise} onClose={() => setInfoExercise(null)} title={infoExercise?.name} description={infoExercise?.primaryMuscle}>
-          {infoExercise && (
-            <div className="space-y-3">
-              {(() => {
-                const tier = TIER_CONFIG[infoExercise.tier];
-                return tier ? (
-                  <span className={cn("inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", tier.bg, tier.text)}>
-                    {tier.label}
-                  </span>
-                ) : null;
-              })()}
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-text-muted">Stretch position</span>
-                <span className="text-xs font-medium">{infoExercise.stretchPosition ? "Yes" : "No"}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-text-muted">Mechanical tension</span>
-                <span className="text-xs font-medium capitalize">{infoExercise.mechanicalTension}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-text-muted">Fatigue ratio</span>
-                <span className="text-xs font-medium capitalize">{infoExercise.fatigueRatio}</span>
-              </div>
-              {infoExercise.notes && (
-                <p className="border-t border-border pt-3 text-xs leading-relaxed text-text-muted">{infoExercise.notes}</p>
-              )}
-            </div>
-          )}
-        </Sheet>
+        <ExerciseDetailSheet exercise={infoExercise} onClose={() => setInfoExercise(null)} />
       </motion.div>
     </AnimatePresence>
   );

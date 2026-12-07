@@ -2,6 +2,8 @@
 // sentence case, no em dashes, glossary terms only (Keep, Grow, Sweet spot, Limit, Reps left, Down set, Deload,
 // Target, Mesocycle), never MEV, MRV, MAV or RIR. Heat words are Myo's flavor; use them sparingly.
 
+import type { MovementPattern } from "../exercise-library.ts";
+
 /** Myo's art and motion states. Each has a full pose image under public/myo/. */
 export type MyoPose = "idle" | "cheering" | "thinking" | "sleepy" | "concerned" | "proud";
 
@@ -122,3 +124,114 @@ export const onboardingLines = {
   doneLine: "Build your first plan and I'll take it from there.",
   next: ["I build your plan", "You lift, I adjust each week", "Your streak starts on day one"],
 };
+
+// ---- Form cues (exercise library) ---------------------------------------------------------------------------------
+// One set per movement pattern, not per exercise, so every cue holds for every exercise in the pattern. Standard,
+// safe coaching cues only: setup, the rep, one common mistake. No medical claims.
+
+export const formCues: Record<MovementPattern, { setup: string; rep: string; mistake: string }> = {
+  "horizontal-push": {
+    setup: "Shoulder blades pinned back and down, feet planted. Make a solid base.",
+    rep: "Lower with control to your chest, then press up and slightly back.",
+    mistake: "Elbows flared straight out. Tuck them a little and your shoulders stay happy.",
+  },
+  "chest-fly": {
+    setup: "Soft bend in the elbows, chest up. Lock that bend in for the whole set.",
+    rep: "Open wide until your chest stretches, then hug the weight back together.",
+    mistake: "Bending the elbows to press it. Keep it a hug, not a push.",
+  },
+  "vertical-push": {
+    setup: "Brace your belly and squeeze your glutes. Hands just outside your shoulders.",
+    rep: "Press straight up, head through at the top, then lower under control.",
+    mistake: "Leaning way back to finish the rep. Stay stacked over your hips.",
+  },
+  "lateral-raise": {
+    setup: "Light weight, slight lean forward, a soft bend in the elbows.",
+    rep: "Lead with your elbows out to the sides, stop at shoulder height, lower slowly.",
+    mistake: "Swinging it up with your body. If you have to swing, go lighter.",
+  },
+  "horizontal-pull": {
+    setup: "Chest tall, shoulders down, a long reach to start every rep.",
+    rep: "Drive your elbows back, squeeze your shoulder blades, then let it stretch.",
+    mistake: "Yanking with your lower back. Your torso stays still, your arms do the work.",
+  },
+  "vertical-pull": {
+    setup: "Full stretch at the top, chest up, shoulders away from your ears.",
+    rep: "Pull your elbows down to your sides until the bar or chin reaches your chest.",
+    mistake: "Cutting the stretch short. Go all the way up every rep.",
+  },
+  shrug: {
+    setup: "Stand tall, arms long, a strong grip and a braced belly.",
+    rep: "Lift your shoulders straight up to your ears, pause, then lower all the way.",
+    mistake: "Rolling your shoulders in circles. Straight up, straight down.",
+  },
+  squat: {
+    setup: "Feet about shoulder width, toes slightly out, big breath and brace.",
+    rep: "Sit down between your heels, knees track over toes, then drive the floor away.",
+    mistake: "Heels lifting off the floor. Keep your whole foot planted.",
+  },
+  lunge: {
+    setup: "A long enough stance that your front foot stays flat. Torso tall.",
+    rep: "Drop the back knee straight down, then push up through the front foot.",
+    mistake: "Front knee caving in. Keep it in line with your toes.",
+  },
+  hinge: {
+    setup: "Soft knees, flat back, the weight close to your legs.",
+    rep: "Push your hips back until your hamstrings stretch, then drive them forward.",
+    mistake: "Rounding your back to reach lower. Stop where your back stays flat.",
+  },
+  "hip-thrust": {
+    setup: "Upper back set, feet flat, chin tucked. Ribs down.",
+    rep: "Drive through your heels and squeeze your glutes hard at the top. Pause.",
+    mistake: "Arching your lower back to finish. Lock out with your glutes, not your spine.",
+  },
+  "leg-curl": {
+    setup: "Line your knee up with the pivot and keep your hips pinned down.",
+    rep: "Curl your heels toward you, squeeze, then lower slowly to a full stretch.",
+    mistake: "Hips popping up to help. Lighter weight, hips stay down.",
+  },
+  "leg-extension": {
+    setup: "Knee lined up with the pivot, pad just above your ankles, sit back.",
+    rep: "Straighten your legs, squeeze your quads at the top, lower with control.",
+    mistake: "Kicking the weight up fast. Smooth up, slower down.",
+  },
+  curl: {
+    setup: "Elbows by your sides, wrists straight, stand tall.",
+    rep: "Curl up without moving your elbows, squeeze, then lower all the way down.",
+    mistake: "Swinging your body to lift it. Your elbows stay parked.",
+  },
+  triceps: {
+    setup: "Elbows set in one spot and kept there. Shoulders down.",
+    rep: "Straighten your arms fully, squeeze, then bend back to a deep stretch.",
+    mistake: "Elbows drifting around. Only your forearms should move.",
+  },
+  "calf-raise": {
+    setup: "Balls of your feet on the edge, knees soft, weight centred.",
+    rep: "Sink into a deep stretch, pause, then rise as high as you can.",
+    mistake: "Bouncing at the bottom. Pause in the stretch every rep.",
+  },
+  core: {
+    setup: "Ribs down, belly braced, breathe out as you work.",
+    rep: "Curl your ribs toward your hips, squeeze, then return under control.",
+    mistake: "Pulling with your arms or hips. Let your abs do the moving.",
+  },
+};
+
+/** Myo's lines in the exercise library. */
+export const libraryLines = {
+  empty: "Nothing matches that. Try another word.",
+};
+
+// ---- Days off (Home day-off sheet and the "What happened?" ask) ---------------------------------------------------
+
+/** One line per reason after a Day off is logged, then the ask about a missed day nobody explained. */
+export const dayOffLines = {
+  sore: "Sore is useful data. I'll start those muscles at Sore on your next check-in.",
+  sick: "Rest up. Next session keeps the same weights and sets, no jumps.",
+  tired: "Smart call. Next session repeats last time's numbers.",
+  busy: "Life happens. Your plan stays exactly the same.",
+  other: "Noted. Your streak is safe.",
+  missed: "Fair enough. We go again next session.",
+  moved: (day: string) => `Moved to ${day}. See you then.`,
+  ask: (day: string) => `What happened ${day}?`,
+} as const;

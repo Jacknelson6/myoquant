@@ -6,6 +6,7 @@ import {
 } from "./types.ts";
 import { currentTrainingWeek, workoutsForWeek } from "./weeks.ts";
 import { buildSession } from "./engine/session.ts";
+import type { DayOffEffect } from "./day-schedule.ts";
 import { applyWeekDecisions, decideNextWeek, plannedSetsFor } from "./engine/volume.ts";
 import { isDeloadWeek } from "../rir.ts";
 import { baseLandmarks } from "./landmarks.ts";
@@ -57,6 +58,8 @@ export interface PrepareSessionInput {
   checkIn?: RecoveryCheckIn;
   /** Today's wearable reading, built with readinessSnapshot (src/lib/training/recovery.ts). Only holds load. */
   readiness?: ReadinessSnapshot;
+  /** Days off since the last Session (dayOffEffect in day-schedule.ts). Only holds load or sets. */
+  dayOff?: Pick<DayOffEffect, "holdLoad" | "holdSets">;
   profile: UserProfile | null | undefined;
   lookup: Lookup;
   weightUnit: WeightUnit;
@@ -72,7 +75,7 @@ export interface PrepareSessionInput {
  */
 export function prepareSession(input: PrepareSessionInput): { meso: Mesocycle; workout: Workout } {
   const meso = decideWeek(input);
-  const workout = buildSession({ meso, workoutId: input.workoutId, week: input.week, checkIn: input.checkIn, readiness: input.readiness,
+  const workout = buildSession({ meso, workoutId: input.workoutId, week: input.week, checkIn: input.checkIn, readiness: input.readiness, dayOff: input.dayOff,
     lookup: input.lookup, weightUnit: input.weightUnit, profile: input.profile ?? undefined });
   return { meso, workout };
 }

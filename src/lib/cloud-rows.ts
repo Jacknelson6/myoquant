@@ -1,6 +1,7 @@
 import type { OutboxInput } from "./outbox";
 import type { Mesocycle, RestCheckin, UserProfile, Workout } from "./training/types";
 import type { ProgressSeen } from "./progress/seen";
+import type { DaySchedule } from "./training/day-schedule";
 
 /**
  * The one place that turns app state into cloud rows. Each builder returns an
@@ -47,7 +48,31 @@ export const profileFields = (profile: UserProfile) => ({
   ...(profile.notes ? { notes: profile.notes } : {}),
   // Ranked goals ride along only when they say more than `goal`, so a single-goal profile never depends on the column.
   ...(profile.goals && (profile.goals.length > 1 || profile.goals[0] !== profile.goal) ? { goals: profile.goals } : {}),
+  // Sent only when set, so a profile without them never depends on the comparison columns (20261218300000).
+  ...presentComparisonFields(profile),
 });
+
+/** The optional "How you compare" fields, null when not given so clearing one also clears it in the cloud. */
+export const comparisonFields = (profile: Pick<UserProfile, "bodyweight" | "sex" | "birthYear">) => ({
+  bodyweight: profile.bodyweight ?? null,
+  sex: profile.sex ?? null,
+  birth_year: profile.birthYear ?? null,
+});
+
+/** Only the comparison fields the lifter has given, for whole-profile writes. */
+const presentComparisonFields = (profile: Pick<UserProfile, "bodyweight" | "sex" | "birthYear">): Partial<ReturnType<typeof comparisonFields>> =>
+  Object.fromEntries(Object.entries(comparisonFields(profile)).filter(([, v]) => v !== null));
+
+/** The inverse of `comparisonFields` for a profiles row: only valid, present values come back. */
+export function comparisonFromRow(row: { bodyweight?: unknown; sex?: unknown; birth_year?: unknown }): Pick<UserProfile, "bodyweight" | "sex" | "birthYear"> {
+  const bodyweight = Number(row.bodyweight);
+  const birthYear = Number(row.birth_year);
+  return {
+    ...(row.bodyweight != null && bodyweight > 0 ? { bodyweight } : {}),
+    ...(row.sex === "male" || row.sex === "female" || row.sex === "unspecified" ? { sex: row.sex } : {}),
+    ...(row.birth_year != null && Number.isInteger(birthYear) ? { birthYear } : {}),
+  };
+}
 
 /** Everything in the preferences row except the in-progress workout. */
 export interface PreferenceFields {
@@ -56,6 +81,7 @@ export interface PreferenceFields {
   customExercises?: unknown[];
   onboardingComplete?: boolean;
   progressSeen?: ProgressSeen;
+  daySchedule?: DaySchedule;
 }
 
 export const preferencesFields = (prefs: PreferenceFields): Record<string, unknown> => ({
@@ -64,6 +90,7 @@ export const preferencesFields = (prefs: PreferenceFields): Record<string, unkno
   ...(prefs.customExercises !== undefined ? { custom_exercises: prefs.customExercises } : {}),
   ...(prefs.onboardingComplete !== undefined ? { onboarding_complete: prefs.onboardingComplete } : {}),
   ...(prefs.progressSeen !== undefined ? { progress_seen: prefs.progressSeen } : {}),
+  ...(prefs.daySchedule !== undefined ? { day_schedule: prefs.daySchedule } : {}),
 });
 
 export interface HistoryInput {

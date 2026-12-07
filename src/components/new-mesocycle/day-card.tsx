@@ -12,6 +12,7 @@ import type { DayDraft, ExerciseDraft } from "@/lib/training/draft";
 import { expandCollapse } from "@/lib/motion";
 import { plural } from "./labels";
 import type { MesocycleDraftState } from "./use-mesocycle-draft";
+import { ExerciseDetailSheet, ExerciseInfoButton } from "@/components/exercises/exercise-detail";
 
 const exerciseName = (id: string) => getExerciseById(id)?.name ?? "Unknown exercise";
 
@@ -19,6 +20,8 @@ function ExerciseRow({ ex, onOpen }: { ex: ExerciseDraft; onOpen: () => void }) 
   const reduce = useReducedMotion();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: ex.key });
   const name = exerciseName(ex.exerciseId);
+  const [info, setInfo] = useState(false);
+  const exercise = getExerciseById(ex.exerciseId);
   return (
     <li
       ref={setNodeRef}
@@ -44,6 +47,12 @@ function ExerciseRow({ ex, onOpen }: { ex: ExerciseDraft; onOpen: () => void }) 
           <Ellipsis size={18} />
         </span>
       </button>
+      {exercise && (
+        <>
+          <ExerciseInfoButton name={name} onOpen={() => setInfo(true)} />
+          <ExerciseDetailSheet exercise={info ? exercise : null} onClose={() => setInfo(false)} />
+        </>
+      )}
     </li>
   );
 }

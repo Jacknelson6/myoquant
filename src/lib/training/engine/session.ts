@@ -1,4 +1,5 @@
 import { readinessHoldsLoad } from "../recovery.ts";
+import type { DayOffEffect } from "../day-schedule.ts";
 import { autoProgressionOn, type Exercise, type ReadinessSnapshot, type Mesocycle, type MuscleGroup, type RecoveryCheckIn, type SetTarget, type UserProfile, type WeightUnit, type Workout, type WorkoutExercise } from "../types.ts";
 import { plannedWorkout, workoutsForWeek } from "../weeks.ts";
 import { getRIRForWeek, isDeloadWeek } from "../../rir.ts";
@@ -16,6 +17,8 @@ export interface BuildSessionInput {
   readiness?: ReadinessSnapshot;
   lookup: (id: string) => Exercise | undefined;
   weightUnit: WeightUnit;
+  /** Days off logged since the last Session (see dayOffEffect): hold load and, when sick, hold sets. */
+  dayOff?: Pick<DayOffEffect, "holdLoad" | "holdSets">;
   /**
    * Training age sets the reps-left floor; diet phase sets the load step. Defaults: intermediate, maintenance.
    * `autoProgression: false` builds fixed numbers instead (see `fixedSession`).
@@ -87,6 +90,9 @@ export function buildSession(input: BuildSessionInput): Workout {
 
     // Recovery sessions are halved on purpose, so they never anchor the next one.
     const entries = exerciseHistory(meso, ex.exerciseId).filter(h => !recoveryIn(muscle, h.week));
+    // A sick day holds sets: no more than last time.
+    const lastCount = entries.at(-1)?.exercise.sets.filter(s => s.completed).length ?? 0;
+    if (input.dayOff?.holdSets && lastCount > 0) count = Math.min(count, lastCount);
     const jointFeel = entries.at(-1)?.exercise.feedback?.jointFeel;
     const pain = jointFeel === "pain";
     const equipment = (info?.equipment ?? "").toLowerCase();
@@ -103,6 +109,7 @@ export function buildSession(input: BuildSessionInput): Workout {
       dumbbell: equipment === "dumbbell",
       bodyweight: equipment === "bodyweight",
       freeze: pain,
+      hold: input.dayOff?.holdLoad,
       holdLoad: jointFeel === "mild" ? "mild" : muscle && notePain.has(muscle) ? "note" : readinessHold ? "readiness" : undefined,
       recovery,
       muscle,

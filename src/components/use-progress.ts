@@ -5,7 +5,7 @@ import { useNow } from "@/lib/use-now";
 import { storeProgress } from "@/lib/progress/celebrations";
 import type { Progress } from "@/lib/progress/engine";
 
-type ProgressInputs = Pick<AppState, "profile" | "mesocycles" | "customExercises" | "onboardingComplete" | "restCheckins"> & { learned: string[] };
+type ProgressInputs = Pick<AppState, "profile" | "mesocycles" | "customExercises" | "onboardingComplete" | "restCheckins" | "daySchedule"> & { learned: string[] };
 let cached: { inputs: ProgressInputs; dayEnd: number; progress: Progress } | null = null;
 onUserDataCleared(() => { cached = null; });
 
@@ -23,7 +23,8 @@ export function endOfDay(now: Date): number {
 export function progressOf(inputs: ProgressInputs, dayEnd: number): Progress {
   if (cached && cached.dayEnd === dayEnd && cached.inputs.profile === inputs.profile && cached.inputs.mesocycles === inputs.mesocycles
     && cached.inputs.customExercises === inputs.customExercises && cached.inputs.onboardingComplete === inputs.onboardingComplete
-    && cached.inputs.learned === inputs.learned && cached.inputs.restCheckins === inputs.restCheckins) {
+    && cached.inputs.learned === inputs.learned && cached.inputs.restCheckins === inputs.restCheckins
+    && cached.inputs.daySchedule === inputs.daySchedule) {
     return cached.progress;
   }
   const { learned, ...state } = inputs;
@@ -39,6 +40,7 @@ export function useProgress(): Progress {
   const onboardingComplete = useAppStore((s) => s.onboardingComplete);
   const learned = useAppStore((s) => s.progressSeen.learned);
   const restCheckins = useAppStore((s) => s.restCheckins);
+  const daySchedule = useAppStore((s) => s.daySchedule);
   const dayEnd = endOfDay(useNow());
-  return progressOf({ profile, mesocycles, customExercises, onboardingComplete, restCheckins, learned }, dayEnd);
+  return progressOf({ profile, mesocycles, customExercises, onboardingComplete, restCheckins, daySchedule, learned }, dayEnd);
 }

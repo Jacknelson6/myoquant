@@ -15,6 +15,7 @@ import { checkOverLimit, RECOVERING_WELL, weekVolume, withGoodRecovery, type Mus
 import { actionScopes, actionUndoable, canonicalOperation, operationSchema, type Operation } from "./schema.ts";
 import type { ReadRequest } from "./reads.ts";
 import { logRestCheckin } from "./rest-checkin.ts";
+import { dayOffEffect, dayScheduleFrom } from "../training/day-schedule.ts";
 import { AgentError, type Patch, type PreparedChange, type Snapshot } from "./types.ts";
 import { REFUSALS } from "./errors.ts";
 
@@ -330,8 +331,11 @@ function prepareOnce(state: Snapshot, input: unknown, now: number, newId: () => 
       requireThat(op.week === currentTrainingWeek(meso), "Finish the current training week before starting a later week.");
       requireThat(!(meso.completedWorkouts ?? []).some(c => c.week === op.week && c.workoutId === op.workoutId), "This workout slot is already complete.");
       // Same lifecycle as the app: the week's sets are decided once (on its first start), then the session is built.
+      // Days off logged since the last Session hold load or sets, the same as in the app.
+      const dayOff = dayOffEffect({ schedule: dayScheduleFrom(state.preferences.daySchedule), mesocycles: state.mesocycles, now,
+        lookup: (eid: string) => findExercise(eid) });
       const prepared = prepareSession({ meso, workoutId: op.workoutId, week: op.week, checkIn: op.checkIn, profile: state.profile,
-        lookup: (eid: string) => findExercise(eid), weightUnit: state.profile?.weightUnit ?? "kg", mesocycles: state.mesocycles, restCheckins: state.restCheckins });
+        lookup: (eid: string) => findExercise(eid), weightUnit: state.profile?.weightUnit ?? "kg", mesocycles: state.mesocycles, restCheckins: state.restCheckins, dayOff });
       if (prepared.meso !== meso) next.mesocycles = next.mesocycles.map(m => m.id === meso.id ? prepared.meso : m);
       next.preferences.activeWorkout = { ...prepared.workout, startedAt: now }; break;
     }

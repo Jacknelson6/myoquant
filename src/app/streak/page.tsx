@@ -44,7 +44,9 @@ function StreakContent() {
             <h1 className="flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="streak" size={30} />Streak</h1>
           </div>
           <Explainer compact className="-mr-2">
-            <p><strong className="text-foreground">Train or do the rest day check-in every day to grow your streak.</strong> A missed day (a rest day with no check-in, or a training day your week needed) holds it without adding. Only a whole week with no workouts and no check-ins ends it. Today never counts against you.</p>
+            <p><strong className="text-foreground">Train or do the rest day check-in every day to grow your streak.</strong> Once you set training days, train on those and rest on the others. A workout on a rest day is a bonus day and counts too. Until you set them, a day is a training day only when your week can&apos;t spare it.</p>
+            <p><strong className="text-foreground">A day off</strong> is a training day you skip with a reason: sore, sick, too tired or busy. It won&apos;t add to your streak or break it.</p>
+            <p><strong className="text-foreground">A missed day</strong> (a training day with nothing logged, or a rest day with no check-in) holds your streak without adding. Only a whole week with no workouts, check-ins or days off ends it. Today never counts against you.</p>
             <p><strong className="text-foreground">A streak save</strong> covers a missed day, so it still adds to your streak. You earn one every {PASS_RULE.days} streak days and can hold {PASS_RULE.max}. Saves are used automatically.</p>
           </Explainer>
         </header>

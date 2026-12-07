@@ -94,11 +94,23 @@ The easy final week of a **Mesocycle**, or one brought forward by a **Proposal**
 ## Progress
 
 **Streak**:
-The number of days the lifter has shown up since their last whole week off, shown as "12 day streak". A day adds to it when the lifter trained or did the **Rest day check-in**. A past day with neither is a missed day: a held **Pass** covers it, and with no Pass it still holds the streak (no growth, no reset). The streak resets to 0 only after a whole calendar week (Monday to Sunday) with no **Session** and no check-in. A check-in never stands in for a **Session** the week still needs: plans set Sessions per week, so once the days left in the week are too few for the Sessions still to do, each day without a **Session** is a missed planned day. Today never counts against it. This daily rule started on 7 December 2026; before that, any rest day kept the streak, and that history still counts as it did.
+The number of days the lifter has shown up since their last whole week off, shown as "12 day streak". Every day is a training day or a rest day. Once the lifter sets **Training days**, those weekdays are the training days and the rest are rest days; until then a day is a training day only when the week can't spare it (the days left in the week, Monday to Sunday, are too few for the **Sessions** still to do), and every other day can be a rest day. A day adds to the streak when the lifter trained (a **Bonus day** too) or, on a rest day, did the **Rest day check-in**. A check-in never stands in for a **Session** on a training day. A **Day off** neither adds nor breaks it, and without Training days each one asks for one Session fewer that week. A past training day with no Session and no Day off, or a past rest day with no check-in, is a missed day: a held **Pass** covers it and the day still adds, and with no Pass it holds the streak (no growth, no reset). The streak resets to 0 only after a whole calendar week (Monday to Sunday) with no Session, no check-in and no Day off. Today never counts against it. This daily rule started on 7 December 2026; before that, any rest day kept the streak, and that history still counts as it did.
 _Avoid_: Chain, weekly streak
 
+**Training day**:
+The weekday a **Workout** is planned for (Monday to Sunday), set by the lifter on the plan's current week. Days with no Workout are rest days. Two Workouts share a day only when the lifter agrees.
+_Avoid_: Schedule slot, gym day
+
+**Day off**:
+A training day the lifter skipped with a logged reason (Sore, Sick, Too tired, Busy or travel, Other), optionally moving its **Workout** to a free day later that week. It is offered only on a day the lifter is due to train; on a day they can skip, the **Rest day check-in** shows instead. It neither adds to the **Streak** nor breaks it. Sore starts those muscles at Sore in the next **Check-in**; Sick holds load and sets next **Session** (two Sick days in a week offer an early **Deload**); Too tired holds load; Busy changes nothing. "Just missed it" is logged but stays missed.
+_Avoid_: Excused day, skip, rest day (in the UI); "excused" is the code name for the day's streak state
+
+**Bonus day**:
+A day the lifter trained that had no **Workout** planned. It counts toward the **Streak**.
+_Avoid_: Extra day
+
 **Pass**:
-A missed day (a missed planned training day, or a rest day with no **Rest day check-in**) covered automatically, so the day counts as saved rather than missed and still adds a streak day. One is earned for every 7 streak days, and a lifter holds at most 2. It is never bought.
+A missed day (a training day with no **Session** and no **Day off**, or a rest day with no **Rest day check-in**) covered automatically, so the day counts as saved rather than missed and still adds a streak day. One is earned for every 7 streak days, and a lifter holds at most 2. It is never bought.
 _Avoid_: Streak freeze, shield, repair
 
 **XP**:
@@ -108,6 +120,14 @@ _Avoid_: Points, score, coins
 **Level**:
 A rank reached by total **XP**. Each **Level** needs a bit more **XP** than the one before. Levels never lock training features.
 _Avoid_: Rank, tier (for levels)
+
+**Estimated max**:
+The most a lifter could likely lift for one rep, worked out from a logged set (the average of the Epley and Brzycki formulas), shown as "Est. max".
+_Avoid_: 1RM, e1RM, one-rep max (in the UI)
+
+**Strength standard**:
+Where a lift's **Estimated max** sits among competitive raw lifters of the same sex, bodyweight class and age band, from OpenPowerlifting's public data, shown as a percentile and a band: Beginner, Novice, Intermediate, Advanced or Elite.
+_Avoid_: Ranking, leaderboard, strength level
 
 **Badge**:
 A collectible award for a milestone, such as a first personal best or a finished **Mesocycle**, some with tiers.

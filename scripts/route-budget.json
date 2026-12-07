@@ -4,6 +4,7 @@
     "/": 315,
     "/auth": 310,
     "/dashboard": 340,
+    "/exercises": 325,
     "/features": 310,
     "/guidebook": 305,
     "/mesocycle": 315,

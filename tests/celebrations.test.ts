@@ -11,7 +11,7 @@ const WEEK = Date.UTC(2026, 10, 30);
 
 function after(streakCurrent: number): Progress {
   return {
-    streak: { current: streakCurrent, longest: streakCurrent, passes: 0, towardPass: streakCurrent, weekDots: [], lastTrained: WEEK,
+    streak: { current: streakCurrent, longest: streakCurrent, passes: 0, towardPass: streakCurrent, weekDots: [], lastTrained: WEEK, toExplain: null,
       weeks: [{ start: WEEK - 7 * 864e5, status: "perfect", earnedPass: false }, { start: WEEK, status: "perfect", earnedPass: false }] },
     xp: { total: 400, level: 2, intoLevel: 100, toNextLevel: 300, bySource: noXp },
     lessonsDue: [],

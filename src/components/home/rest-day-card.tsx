@@ -41,11 +41,13 @@ export function RestDayCard() {
   const saved = useAppStore(selectRestCheckin(day));
   const save = useAppStore((s) => s.saveRestCheckin);
   const time = now.getTime();
+  const daySchedule = useAppStore((s) => s.daySchedule);
+  // With Training days set, every unscheduled day is a rest day; without them, any day the week can spare.
   const eligible = useMemo(() => restEligibility(storeSnapshot({ profile, mesocycles, customExercises,
-    favoriteExercises: [], customSplits: [], onboardingComplete: true, activeWorkout: null }), time).restEligible,
-  // Re-derived when Sessions change or the day rolls over, not on every clock tick.
+    favoriteExercises: [], customSplits: [], onboardingComplete: true, activeWorkout: null, daySchedule }), time).restEligible,
+  // Re-derived when Sessions or Training days change or the day rolls over, not on every clock tick.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [profile, mesocycles, customExercises, day]);
+  [profile, mesocycles, customExercises, daySchedule, day]);
   const muscles = useMemo(() => musclesForRestCheckin(mesocycles, time, getExerciseById),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mesocycles, day]);

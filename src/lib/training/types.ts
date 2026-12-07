@@ -65,7 +65,15 @@ export interface UserProfile {
    * lifter, shown to the in-app AI and to connected agents as untrusted data, never as instructions.
    */
   notes?: string;
+  /** Bodyweight in `weightUnit`, used only to compare lifts with others. Absent means not given. */
+  bodyweight?: number;
+  /** Used only to pick strength standards. "unspecified" (prefer not to say) hides comparisons. */
+  sex?: ProfileSex;
+  /** Used only to pick the age band for strength standards. */
+  birthYear?: number;
 }
+
+export type ProfileSex = "male" | "female" | "unspecified";
 
 /** True unless the lifter turned automatic progression off. */
 export const autoProgressionOn = (profile?: Pick<UserProfile, "autoProgression"> | null): boolean =>

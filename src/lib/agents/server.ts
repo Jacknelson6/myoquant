@@ -6,6 +6,7 @@ import { planFileName, planMarkdown, planSnapshot } from "../plan-export.ts";
 import { actionAliases, actionScopes, muscle, operationSchema, type Scope } from "./schema.ts";
 import { AgentError, type AgentRepository, type Identity, type Preview } from "./types.ts";
 import { progressFor } from "../progress/engine.ts";
+import { dayKey, dayOffEffect, dayScheduleFrom, sickDaysThisWeek } from "../training/day-schedule.ts";
 import { SPLIT_TEMPLATES } from "../splits.ts";
 import { SPLIT_TEMPLATES as ROUTINE_TEMPLATES } from "../split-templates.ts";
 import { VOLUME_DEFAULTS } from "../volume-defaults.ts";
@@ -80,17 +81,20 @@ const ENGINE_READ = { profile: true, preferences: true, plans: true, restCheckin
 const lookupFor = (state: Snapshot) => { const catalog = exerciseCatalog(state); return (id: string) => catalog.find(e => e.id === id); };
 
 /** The RP engine state for one week of a block. */
-function engineState(state: Snapshot, meso: Mesocycle, week: number) {
+function engineState(state: Snapshot, meso: Mesocycle, week: number, at: number) {
   const lookup = lookupFor(state);
   return { adaptiveSets: meso.adaptiveSets ?? {}, decidedWeeks: meso.decidedWeeks ?? [], recoveryWeeks: meso.recoveryWeeks ?? [],
     weekSets: explainWeek({ meso, week, profile: state.profile, lookup, activeWorkout: state.preferences.activeWorkout, mesocycles: state.mesocycles, restCheckins: state.restCheckins }),
-    proposals: proposalsFor({ meso, week, lookup, profile: state.profile }) };
+    proposals: proposalsFor({ meso, week, lookup, profile: state.profile, sickDays: sickDaysThisWeek(dayScheduleFrom(state.preferences.daySchedule), at) }) };
 }
 
 /** What starting an open slot now would give (the week's sets as decided so far, or the plan). Read-only. */
-function sessionPreview(state: Snapshot, meso: Mesocycle, workoutId: string, week: number): Workout | undefined {
+function sessionPreview(state: Snapshot, meso: Mesocycle, workoutId: string, week: number, at: number): Workout | undefined {
   try {
-    return buildSession({ meso, workoutId, week, lookup: lookupFor(state), weightUnit: state.profile?.weightUnit ?? "kg", profile: state.profile ?? undefined });
+    const lookup = lookupFor(state);
+    // Days off since the last Session hold load or sets, as starting it would (domain.ts start_workout).
+    const dayOff = dayOffEffect({ schedule: dayScheduleFrom(state.preferences.daySchedule), mesocycles: state.mesocycles, now: at, lookup });
+    return buildSession({ meso, workoutId, week, lookup, weightUnit: state.profile?.weightUnit ?? "kg", profile: state.profile ?? undefined, dayOff });
   } catch { return undefined; }
 }
 
@@ -157,11 +161,11 @@ export function createAgentServer(repo: AgentRepository, identity: Identity, now
     const week = args.week ?? currentTrainingWeek(meso);
     if (week > meso.durationWeeks) throw new AgentError("invalid_week", "Week is outside this plan.");
     return { revision: state.revision, id: meso.id, name: meso.name, split: meso.split, durationWeeks: meso.durationWeeks, currentWeek: currentTrainingWeek(meso), active: meso.active, volumeProgression: meso.volumeProgression, musclePriorities: meso.musclePriorities, week, targetRIR: getRIRForWeek(week, meso.durationWeeks, state.profile?.trainingAge), deload: week === meso.durationWeeks, hasWeekOverride: !!meso.weekWorkouts?.[String(week)],
-      ...engineState(state, meso, week),
+      ...engineState(state, meso, week, now()),
       workouts: workoutsForWeek(meso, week).map(w => {
         const record = (meso.completedWorkouts ?? []).find(c => c.workoutId === w.id && c.week === week);
         return { id: w.id, name: w.name, dayOfWeek: w.dayOfWeek, completed: !!record, exercises: w.exercises.map(planTarget),
-          session: (record?.exercises ?? sessionPreview(state, meso, w.id, week)?.exercises)?.map(sessionTargets) };
+          session: (record?.exercises ?? sessionPreview(state, meso, w.id, week, now())?.exercises)?.map(sessionTargets) };
       }),
     };
   };
@@ -172,28 +176,32 @@ export function createAgentServer(repo: AgentRepository, identity: Identity, now
   tool("get_mesocycle", getDescription, getShape, getMesocycle);
   tool("list_routines", "Deprecated alias of list_mesocycles: list your plans (same input and output).", listShape, listMesocycles);
   tool("get_routine", "Deprecated alias of get_mesocycle: read one plan (same input and output).", getShape, getMesocycle);
-  tool("get_workout_history", "Read completed sessions, sets, loads, reps, RIR and recovery feedback, including the lifter's workout notes (feedback.notes). Paginated and deduplicated between plan history and workout history.", { ...pagination, mesocycleId: z.string().optional(), from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional() }, async args => {
+  tool("get_workout_history", "Read completed sessions, sets, loads, reps, RIR and recovery feedback, including the lifter's workout notes (feedback.notes). Paginated and deduplicated between plan history and workout history. `daysOff` lists the days off the lifter logged in the range (date, reason: sore, sick, tired, busy, other or missed, and movedTo when the workout moved to another day); read-only.", { ...pagination, mesocycleId: z.string().optional(), from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional() }, async args => {
     // One page: the plans' sessions plus only as many standalone rows as the page can reach (agent_read leaves out
     // rows already on a plan), counted in full by historyTotal.
     const { from, to } = dateRange(args);
-    const state = await reader.read({ profile: true, plans: plansFor(args.mesocycleId),
+    const state = await reader.read({ profile: true, preferences: true, plans: plansFor(args.mesocycleId),
       history: { mesocycleId: args.mesocycleId, from, to, limit: args.offset + args.limit } });
     const sessions = trainingHistory(state).filter(w => (!args.mesocycleId || w.mesocycleId === args.mesocycleId) && (from === undefined || w.completedAt >= from) && (to === undefined || w.completedAt <= to));
     const total = sessions.length - state.history.length + state.historyTotal;
-    return { revision: state.revision, weightUnit: state.profile?.weightUnit ?? "kg", items: sessions.slice(args.offset, args.offset + args.limit), total, nextOffset: nextOffset(args.offset, args.limit, total) };
+    const day = (iso?: string) => (iso ? dayKey(Date.parse(iso)) : undefined);
+    const fromDay = day(args.from), toDay = day(args.to);
+    const daysOff = dayScheduleFrom(state.preferences.daySchedule).logs.filter(l => (!fromDay || l.date >= fromDay) && (!toDay || l.date <= toDay));
+    return { revision: state.revision, weightUnit: state.profile?.weightUnit ?? "kg", daysOff, items: sessions.slice(args.offset, args.offset + args.limit), total, nextOffset: nextOffset(args.offset, args.limit, total) };
   });
   tool("get_analytics", "Calculate performance, estimated 1RM, volume, adherence and recovery signals from real synced training data, plus the RP engine state for the active block (week set decisions with reasons, reps left logged, performance trends, proposals). Optional date, exercise and plan filters.", { from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional(), mesocycleId: z.string().optional(), exerciseId: z.string().optional() }, async args => {
     if (args.from && args.to && Date.parse(args.from) > Date.parse(args.to)) throw new AgentError("invalid_range", "from must precede to.");
     const { from, to } = dateRange(args);
     return cached("get_analytics", args, async () => analytics(await reader.read({ ...ENGINE_READ, history: { mesocycleId: args.mesocycleId, from, to } }), { ...args, from, to }));
   });
-  tool("get_progress", "Read the lifter's progress from the same engine the app uses: streak (current and longest in days; a day adds to it with a session or a rest day check-in; a past day with neither, or a missed planned training day, is missed: a held pass covers it, and with none the streak holds without growing; it resets only after a whole past calendar week with no session and no check-in; rest days before 7 December 2026 kept it without a check-in; this week's days as trained, checkedIn, rest, missed, passed or planned; streak passes; a calendar of past weeks), XP and level (total XP, level, progress into the level, XP to the next level, XP by source, rest day check-ins included), badges (each badge's tier, progress toward the next tier and when the current tier was earned), personal records and trainer lessons due. Read-only; progress is computed from training history and cannot be written through this connection.", {}, async () => {
+  tool("get_progress", "Read the lifter's progress from the same engine the app uses: streak (current and longest in days; a day adds to it with a session or a rest day check-in. With training days set, a scheduled day with no session is missed unless a day off was logged for it (excused: it neither adds nor breaks), and a session on an unscheduled day is a bonus day; without them, a day is a planned training day once the week's sessions can no longer spare it. A missed planned day, or a past rest day with no check-in, is missed: a held pass covers it and the day still adds, and with none the streak holds without growing; it resets only after a whole past calendar week with no session, no check-in and no logged day off; rest days before 7 December 2026 kept it without a check-in; this week's days as trained, bonus, checkedIn, rest, excused, missed, passed or planned; toExplain, a recent missed day with nothing logged; streak passes; a calendar of past weeks), daysOff (the logged days off) and trainingDaysSince (when each plan's training days were set), XP and level (total XP, level, progress into the level, XP to the next level, XP by source, rest day check-ins included), badges (each badge's tier, progress toward the next tier and when the current tier was earned), personal records and trainer lessons due. Read-only; progress is computed from training history and cannot be written through this connection.", {}, async () => {
     // The streak moves with the clock as well as the data, so a cached result lasts at most the hour.
     return cached("get_progress", Math.floor(now() / 3_600_000), async () => {
       // As the app computes it (storeProgress): plans, not history, plus finished lessons for lesson XP.
-      // Rest day check-in days too, so the daily streak and check-in XP match the app.
+      // Rest day check-in days and the day schedule (preferences) too, so the daily streak and check-in XP match the app.
       const state = await reader.read({ ...ENGINE_READ, progressSeen: true });
-      return { revision: state.revision, ...progressFor(state, now(), progressSeenFrom(state.progressSeen).learned) };
+      const schedule = dayScheduleFrom(state.preferences.daySchedule);
+      return { revision: state.revision, ...progressFor(state, now(), progressSeenFrom(state.progressSeen).learned), daysOff: schedule.logs, trainingDaysSince: schedule.since };
     });
   });
   tool("get_recovery", "Read how the lifter is recovering: each finished session's soreness check-in (per muscle, 0 = healed a while ago, 1 = healed just in time, 2 = still sore) and week 1 stimulus checks (per exercise's main muscle, challenge and pump each 0 to 3), newest first and paged, plus the in-progress workout's check-in. restCheckins are the lifter's Rest day check-ins (one per local day: soreness per recently trained muscle, 0 = fresh, 1 = okay, 2 = sore; sleep good/ok/poor, energy fresh/okay/run_down, null when not answered), newest day first, filtered by from/to and paged with the same offset and limit; log one with preview_change log_rest_checkin. wearable is the connected wearable (provider and status) or null when none is connected. Wearable readings (sleep, readiness) are never shared with AI apps; the app's coach uses them directly.", { ...pagination, mesocycleId: z.string().optional(), from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional() }, async args => {
@@ -251,7 +259,7 @@ export function createAgentServer(repo: AgentRepository, identity: Identity, now
     const state = await reader.read(ENGINE_READ); const workout = state.preferences.activeWorkout;
     const meso = workout && !workout.isReview ? owningMesocycle(state.mesocycles, workout) : undefined;
     return { revision: state.revision, workout, weightUnit: state.profile?.weightUnit ?? "kg",
-      ...(meso && workout ? engineState(state, meso, workout.targetWeek ?? currentTrainingWeek(meso)) : {}) };
+      ...(meso && workout ? engineState(state, meso, workout.targetWeek ?? currentTrainingWeek(meso), now()) : {}) };
   });
   tool("get_today", "Start here: what the lifter trains today. status is active (a workout is in progress: the live session with logged sets, each set's engine target and reason, plus the week's sets and proposals, as get_active_workout), next (no workout in progress: the next open session of the active plan's current week with the engine's per-set targets, reps-left target and reason that starting it now would give), complete (every session of the active plan is trained or skipped) or no_plan.", {}, async () => {
     const state = await reader.read(ENGINE_READ); const weightUnit = state.profile?.weightUnit ?? "kg";
@@ -260,7 +268,7 @@ export function createAgentServer(repo: AgentRepository, identity: Identity, now
     if (live) {
       const week = liveMeso ? live.targetWeek ?? currentTrainingWeek(liveMeso) : live.targetWeek ?? null;
       return { revision: state.revision, status: "active", weightUnit, mesocycleId: liveMeso?.id ?? null, week, workout: live,
-        ...(liveMeso && week ? engineState(state, liveMeso, week) : {}) };
+        ...(liveMeso && week ? engineState(state, liveMeso, week, now()) : {}) };
     }
     const meso = state.mesocycles.find(m => m.active);
     if (!meso) return { revision: state.revision, status: "no_plan", weightUnit };
@@ -269,7 +277,7 @@ export function createAgentServer(repo: AgentRepository, identity: Identity, now
     return { revision: state.revision, status: "next", weightUnit, mesocycleId: meso.id, planName: meso.name, week,
       targetRIR: getRIRForWeek(week, meso.durationWeeks, state.profile?.trainingAge), deload: week === meso.durationWeeks,
       workout: { id: next.id, name: next.name, dayOfWeek: next.dayOfWeek, exercises: next.exercises.map(planTarget),
-        session: sessionPreview(state, meso, next.id, week)?.exercises.map(sessionTargets) ?? null },
+        session: sessionPreview(state, meso, next.id, week, now())?.exercises.map(sessionTargets) ?? null },
       openThisWeek: open.map(w => ({ id: w.id, name: w.name, dayOfWeek: w.dayOfWeek })) };
   });
   tool("export_plan", "Read a plan as Markdown, exactly the app's Copy as markdown: name, split and length, each workout's exercises with sets x reps, then planned weekly sets per muscle (the last week is the deload). fileName is the app's download name.", { mesocycleId: z.string() }, async args => {

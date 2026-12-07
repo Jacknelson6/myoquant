@@ -4,12 +4,13 @@ import { DEFAULT_WEIGHT_UNIT, landmarksWithDefaults } from "./settings-logic";
 import { supabase } from "./supabase";
 import { cancelPendingWorkoutSync, useAppStore } from "./store";
 import { getCloudOwner, notifyCloudConflict, setCloudEpoch } from "./cloud-version";
-import { activeWorkoutUpsert, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert, restCheckinUpsert } from "./cloud-rows";
+import { activeWorkoutUpsert, comparisonFromRow, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert, restCheckinUpsert } from "./cloud-rows";
 import { cleanRestCheckin, mergeRestCheckins } from "./training/rest-checkin";
 import { hasUnsyncedHistory } from "./training/sync-history";
 import { goalsOf } from "./training/goals";
 import { CloudRefreshError } from "./cloud-refresh-error";
 import { addsToSeen, mergeProgressSeen, progressSeenFrom } from "./progress/seen";
+import { addsToSchedule, dayScheduleFrom, mergeDaySchedule } from "./training/day-schedule";
 import { flushOutboxWithin, forgetAcceptedRows, queueWrites } from "./outbox";
 import { reportCloudRefreshed, reportSyncError } from "./sync-status";
 import type { Mesocycle, RestCheckin, Split, Workout } from "./store";
@@ -234,18 +235,23 @@ export async function hydrateFromCloud(userId: string, options: { acceptRemote?:
     const cloudCheckins = (Array.isArray(snapshot.rest_checkins) ? snapshot.rest_checkins as Record<string, unknown>[] : [])
       .map((r) => cleanRestCheckin({ ...r, updatedAt: Number(r.updated_at) })).filter((c): c is RestCheckin => c !== null);
     const checkins = localIsOurs && !options.acceptRemote ? mergeRestCheckins(cloudCheckins, local.restCheckins) : mergeRestCheckins(cloudCheckins, []);
+    // Days off merge per day (the later log wins), so a day logged offline is never lost. Local additions are pushed back.
+    const cloudDays = dayScheduleFrom(prefs?.day_schedule);
+    const daySchedule = localIsOurs && !options.acceptRemote ? mergeDaySchedule(cloudDays, local.daySchedule) : cloudDays;
+    const pushDays = localIsOurs && !options.acceptRemote && addsToSchedule(cloudDays, local.daySchedule);
     const hasData = !!profile || cloudMesos.length > 0 || !!prefs;
     if (hasData || options.acceptRemote || newAgentData) {
       failureReason = "storage";
       // Data and its epoch persist together in IndexedDB, including crash/reload.
       useAppStore.setState({
-        profile: profile ? { name: profile.name ?? "", trainingAge: profile.training_age ?? "intermediate", goal: profile.goal ?? "hypertrophy", goals: goalsOf({ goal: profile.goal ?? "hypertrophy", goals: profile.goals ?? undefined }), availableDays: profile.available_days ?? 4, volumeLandmarks: landmarksWithDefaults(profile.training_age ?? "intermediate", profile.volume_landmarks), dietPhase: profile.diet_phase ?? "maintenance", weightUnit: profile.weight_unit ?? DEFAULT_WEIGHT_UNIT, autoProgression: profile.auto_progression !== false, recoveryAdjusts: profile.recovery_adjusts !== false, ...(profile.notes ? { notes: String(profile.notes) } : {}) } : null,
+        profile: profile ? { name: profile.name ?? "", trainingAge: profile.training_age ?? "intermediate", goal: profile.goal ?? "hypertrophy", goals: goalsOf({ goal: profile.goal ?? "hypertrophy", goals: profile.goals ?? undefined }), availableDays: profile.available_days ?? 4, volumeLandmarks: landmarksWithDefaults(profile.training_age ?? "intermediate", profile.volume_landmarks), dietPhase: profile.diet_phase ?? "maintenance", weightUnit: profile.weight_unit ?? DEFAULT_WEIGHT_UNIT, autoProgression: profile.auto_progression !== false, recoveryAdjusts: profile.recovery_adjusts !== false, ...(profile.notes ? { notes: String(profile.notes) } : {}), ...comparisonFromRow(profile) } : null,
         mesocycles: merged,
         favoriteExercises: prefs?.favorite_exercises ?? [], customExercises: prefs?.custom_exercises ?? [], customSplits: prefs?.custom_splits ?? [],
         onboardingComplete: prefs?.onboarding_complete ?? false,
         activeWorkout,
         progressSeen,
         restCheckins: checkins.merged,
+        daySchedule,
         cloudEpoch: snapshotEpoch,
       });
     }
@@ -253,13 +259,14 @@ export async function hydrateFromCloud(userId: string, options: { acceptRemote?:
     reportCloudRefreshed();
     // Local work is already persisted. The re-push goes through the outbox, so a
     // failed send is retried instead of dropped, and never fails the hydrate.
-    if (repush.length > 0 || keptLocalWorkout || pushSeen || checkins.push.length > 0) {
+    if (repush.length > 0 || keptLocalWorkout || pushSeen || checkins.push.length > 0 || pushDays) {
       try {
         await queueWrites((ownerId) => ownerId !== userId ? [] : [
           ...repush.map((meso) => mesocycleUpsert(userId, meso)),
           ...(keptLocalWorkout ? [activeWorkoutUpsert(userId, activeWorkout)] : []),
           ...(pushSeen ? [preferencesUpsert(userId, preferencesFields({ progressSeen }))] : []),
           ...checkins.push.map((c) => restCheckinUpsert(userId, c)),
+          ...(pushDays ? [preferencesUpsert(userId, preferencesFields({ daySchedule }))] : []),
         ]);
       } catch (err) { console.error("hydrateFromCloud: failed to queue the re-push", err); reportSyncError(err); }
     }
@@ -294,6 +301,7 @@ export async function pushLocalDataToCloud(userId: string) {
         customExercises: store.customExercises,
         onboardingComplete: store.onboardingComplete,
         progressSeen: store.progressSeen,
+        daySchedule: store.daySchedule,
       })),
       activeWorkoutUpsert(userId, store.activeWorkout),
       ...store.restCheckins.map((c) => restCheckinUpsert(userId, c)),

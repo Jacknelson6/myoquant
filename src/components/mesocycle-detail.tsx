@@ -14,6 +14,7 @@ import { VolumeEditor } from "./volume-editor";
 import { MuscleVolumeGrid } from "./muscle-volume-grid";
 import { CountUp } from "./count-up";
 import { MesocyclePath } from "./mesocycle-path";
+import { TrainingDays } from "./workout/day-picker";
 import { PlanActions } from "./plan-actions";
 import { IconButton, Sheet, Segmented, StatusDot } from "@/components/ui";
 
@@ -192,7 +193,12 @@ export function MesocycleDetail({ mesocycleId, onBack, onOpenPlan }: MesocycleDe
             animate="center"
             exit="exit"
           >
-            {tab === "path" && <MesocyclePath meso={mesocycle} />}
+            {tab === "path" && (
+              <>
+                <MesocyclePath meso={mesocycle} />
+                <TrainingDays meso={mesocycle} />
+              </>
+            )}
 
             {tab === "volume" && (
               <section aria-label="Sets per muscle">

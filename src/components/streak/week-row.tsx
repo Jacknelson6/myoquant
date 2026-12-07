@@ -9,8 +9,9 @@ import { cn } from "@/lib/utils";
 const LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
 /**
- * This week, Monday to Sunday, the same on the streak celebration and the streak page. Trained days fill with ember,
- * a checked-in rest day is an ember check on a soft ember disc, days still planned are outlined, rest days are a short dash, a missed day is a dim x, a day a pass covered is an
+ * This week, Monday to Sunday, the same on the streak celebration and the streak page. Trained days (bonus days too)
+ * fill with ember, a checked-in rest day is an ember check on a soft ember disc, days still planned are outlined, rest
+ * days are a short dash, a logged day off is a small neutral dot, a missed day is a dim x, a day a pass covered is an
  * ember ring, and today carries a ring. Letters under each dot and the "This week" caption make it read on its own.
  */
 export function WeekRow({ dots, delay = 0, caption = true, fill = false, className }: {
@@ -41,7 +42,7 @@ export function WeekRow({ dots, delay = 0, caption = true, fill = false, classNa
 }
 
 function Mark({ state, delay, reduce }: { state: DayState; delay: number; reduce: boolean }) {
-  if (state === "trained") {
+  if (state === "trained" || state === "bonus") {
     return (
       <motion.span className="h-full w-full rounded-full bg-ember shadow-[0_0_8px_var(--color-ember-glow)]"
         initial={reduce ? false : { scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
@@ -60,5 +61,6 @@ function Mark({ state, delay, reduce }: { state: DayState; delay: number; reduce
   if (state === "planned") return <span className="h-full w-full rounded-full border border-border-strong" />;
   if (state === "passed") return <span className="h-full w-full rounded-full border border-ember/70" />;
   if (state === "missed") return <X size={12} strokeWidth={2} className="text-text-muted/60" />;
+  if (state === "excused") return <span className="h-2 w-2 rounded-full bg-text-muted/60" />;
   return <span className="h-px w-2.5 rounded-full bg-text-muted/70" />;
 }

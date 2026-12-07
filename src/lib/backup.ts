@@ -7,6 +7,7 @@ import { progressSeenFrom, type ProgressSeen } from "./progress/seen";
 import { goalsOf } from "./training/goals";
 import { cleanRestCheckin } from "./training/rest-checkin";
 import type { RestCheckin } from "./training/types";
+import { dayScheduleFrom, type DaySchedule } from "./training/day-schedule";
 
 /**
  * Backup import. A backup file is untrusted input: it is parsed and validated
@@ -32,6 +33,9 @@ const profile = z.object({
   autoProgression: z.boolean().optional(),
   recoveryAdjusts: z.boolean().optional(),
   notes: z.string().max(2000).optional(),
+  bodyweight: z.number().positive().max(1000).optional(),
+  sex: z.enum(["male", "female", "unspecified"]).optional(),
+  birthYear: z.number().int().min(1900).max(2100).optional(),
 }).passthrough();
 
 const workoutSet = z.object({ weight: z.number(), reps: z.number(), completed: z.boolean() }).passthrough();
@@ -65,6 +69,9 @@ const progressSeen = z.object({
   // Older backups may carry a `look` choice; passthrough accepts it and progressSeenFrom ignores it.
 }).passthrough();
 
+// Days off are read through dayScheduleFrom, which drops anything malformed, so only the outer shape is checked here.
+const daySchedule = z.object({ logs: z.array(z.unknown()).optional(), since: z.record(z.number()).optional() }).passthrough();
+
 const backupSchema = z.object({
   version: z.string(),
   profile: profile.nullable().optional(),
@@ -76,6 +83,7 @@ const backupSchema = z.object({
   activeWorkout: workout.nullable().optional(),
   progressSeen: progressSeen.optional(),
   restCheckins: z.array(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).passthrough()).optional(),
+  daySchedule: daySchedule.optional(),
 }).passthrough();
 
 /** The parts of a backup the app restores. Missing keys are left as they are. */
@@ -89,12 +97,13 @@ export interface Backup {
   activeWorkout?: Workout;
   progressSeen?: ProgressSeen;
   restCheckins?: RestCheckin[];
+  daySchedule?: DaySchedule;
 }
 
 /** The store fields a backup file holds. */
 interface BackupSource {
   profile: UserProfile | null; mesocycles: Mesocycle[]; customExercises: Exercise[]; customSplits: SplitTemplate[];
-  favoriteExercises: string[]; onboardingComplete: boolean; progressSeen: ProgressSeen; restCheckins: RestCheckin[];
+  favoriteExercises: string[]; onboardingComplete: boolean; progressSeen: ProgressSeen; restCheckins: RestCheckin[]; daySchedule: DaySchedule;
 }
 
 /** The backup file's content, read back by `importBackup`. */
@@ -102,7 +111,7 @@ export function backupData(s: BackupSource) {
   return {
     profile: s.profile, mesocycles: s.mesocycles, customExercises: s.customExercises, customSplits: s.customSplits,
     favoriteExercises: s.favoriteExercises, onboardingComplete: s.onboardingComplete, progressSeen: s.progressSeen,
-    restCheckins: s.restCheckins, exportedAt: new Date().toISOString(), version: "0.2.0",
+    restCheckins: s.restCheckins, daySchedule: s.daySchedule, exportedAt: new Date().toISOString(), version: "0.2.0",
   };
 }
 
@@ -124,6 +133,7 @@ function describe(issue: z.ZodIssue): string {
     : head === "activeWorkout" ? "the workout in progress"
     : head === "progressSeen" ? "your celebrations and lessons"
     : head === "restCheckins" ? list("rest day check-in", "your rest day check-ins")
+    : head === "daySchedule" ? "your training days and days off"
     : "the file";
   const field = rest.length > 0 ? String(rest[rest.length - 1]) : typeof index === "string" ? index : "";
   if (!field && issue.code === "invalid_type" && issue.expected === "array") return `${where} should be a list`;
@@ -166,6 +176,7 @@ export function importBackup(json: string, options: { dryRun?: boolean } = {}): 
     ...(data.activeWorkout ? { activeWorkout: data.activeWorkout as unknown as Workout } : {}),
     ...(data.progressSeen ? { progressSeen: progressSeenFrom(data.progressSeen) } : {}),
     ...(data.restCheckins ? { restCheckins: data.restCheckins.map(cleanRestCheckin).filter((c): c is RestCheckin => c !== null) } : {}),
+    ...(data.daySchedule ? { daySchedule: dayScheduleFrom(data.daySchedule) } : {}),
   };
   if (Object.keys(backup).length === 0) return { ok: false, error: "This backup has nothing to restore." };
   if (!options.dryRun) useAppStore.getState().restoreBackup(backup);

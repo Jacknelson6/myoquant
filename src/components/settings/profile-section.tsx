@@ -9,8 +9,9 @@ import { PROFILE_NOTES_MAX, workoutNotes } from "@/lib/training/notes";
 import { GOAL_LABELS, goalsOf } from "@/lib/training/goals";
 import { SettingsGroup, SettingsRow } from "./settings-row";
 import { GoalsEditor } from "./goals-editor";
+import { ComparisonProfileForm, SEX_OPTIONS } from "@/components/lifts/comparison-profile-form";
 
-type Field = "name" | "trainingAge" | "goal" | "dietPhase" | "days" | "notes";
+type Field = "name" | "trainingAge" | "goal" | "dietPhase" | "days" | "notes" | "compare";
 type Diet = UserProfile["dietPhase"];
 
 const AGE: { value: TrainingAge; label: string }[] = [
@@ -35,6 +36,7 @@ const SHEETS: Record<Field, { title: string; description?: string }> = {
   dietPhase: { title: "Eating phase" },
   days: { title: "Training days" },
   notes: { title: "Notes" },
+  compare: { title: "Body and age", description: "Only used to compare your lifts with lifters like you" },
 };
 
 export function ProfileSection() {
@@ -154,6 +156,7 @@ export function ProfileSection() {
               )}
             </div>
           )}
+          {field === "compare" && open && <ComparisonProfileForm year={new Date().getFullYear()} onSaved={close} />}
         </Sheet>
       }
     >
@@ -162,6 +165,9 @@ export function ProfileSection() {
       <SettingsRow label="Goals" value={profile ? `${GOAL_LABELS[goals[0]]}${goals.length > 1 ? ` +${goals.length - 1}` : ""}` : "Not set"} onClick={() => show("goal")} />
       <SettingsRow label="Eating phase" value={labelOf(DIET, profile?.dietPhase)} onClick={() => show("dietPhase")} />
       <SettingsRow label="Training days" value={profile ? `${profile.availableDays} a week` : "Not set"} onClick={() => show("days")} />
+      <SettingsRow label="Bodyweight" value={profile?.bodyweight ? `${profile.bodyweight} ${profile.weightUnit}` : "Not set"} onClick={() => show("compare")} />
+      <SettingsRow label="Sex" value={labelOf(SEX_OPTIONS, profile?.sex)} onClick={() => show("compare")} />
+      <SettingsRow label="Birth year" value={profile?.birthYear ? String(profile.birthYear) : "Not set"} onClick={() => show("compare")} />
       <SettingsRow label="Notes" value={profile?.notes ? "Added" : "None"} onClick={() => show("notes")} />
     </SettingsGroup>
   );

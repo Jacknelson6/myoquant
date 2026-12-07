@@ -11,14 +11,14 @@ import { cn } from "@/lib/utils";
 
 type Streak = Progress["streak"];
 
-/** How one calendar day reads: in the streak (trained, checked in or held), missed, covered by a pass, or still planned. */
-type DayMark = "trained" | "checkedIn" | "streak" | "passed" | "missed" | "planned";
+/** How one calendar day reads: in the streak (trained, checked in or held), missed, covered by a pass, a day off, or still planned. */
+type DayMark = "trained" | "checkedIn" | "streak" | "passed" | "missed" | "planned" | "excused";
 
 const LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
 const MARK_LABEL: Record<DayMark, string> = {
   trained: DAY_STATE_LABEL.trained, checkedIn: DAY_STATE_LABEL.checkedIn, passed: DAY_STATE_LABEL.passed,
-  missed: DAY_STATE_LABEL.missed, planned: DAY_STATE_LABEL.planned, streak: "streak day",
+  missed: DAY_STATE_LABEL.missed, planned: DAY_STATE_LABEL.planned, streak: "streak day", excused: DAY_STATE_LABEL.excused,
 };
 
 const dayStart = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -36,12 +36,14 @@ function dayMarks(streak: Streak, today: number): Map<number, DayMark> {
   let day = todayCounts ? today : addDays(today, -1);
   for (let left = streak.current, guard = 0; left > 0 && guard < 2000; guard++, day = addDays(day, -1)) {
     if (known.get(day)?.state === "passed") { marks.set(day, "passed"); continue; }
+    // A logged day off neither adds nor breaks, so the run steps over it.
+    if (known.get(day)?.state === "excused") { marks.set(day, "excused"); continue; }
     marks.set(day, "streak");
     left--;
   }
   for (const [date, d] of known) {
-    if (d.state === "trained" || d.trained) marks.set(date, "trained");
-    else if (d.state === "checkedIn" || d.state === "missed" || d.state === "passed" || d.state === "planned") marks.set(date, d.state);
+    if (d.state === "trained" || d.state === "bonus" || d.trained) marks.set(date, "trained");
+    else if (d.state === "checkedIn" || d.state === "missed" || d.state === "passed" || d.state === "planned" || d.state === "excused") marks.set(date, d.state);
   }
   if (streak.lastTrained != null) marks.set(dayStart(streak.lastTrained), "trained");
   return marks;
@@ -51,7 +53,8 @@ const inRun = (m: DayMark | undefined) => m === "trained" || m === "checkedIn" |
 
 /**
  * The streak as a month calendar: streak days sit on one ember band so a run reads at a glance, a trained day shows a
- * lit ember flame, a missed day is an open circle, a saved day is an ember ring and today carries a ring.
+ * lit ember flame, a missed day is an open circle, a day off carries a small dot, a saved day is an ember ring and
+ * today carries a ring.
  */
 export function StreakCalendar({ streak }: { streak: Streak }) {
   const reduce = useReducedMotion() ?? false;
@@ -121,10 +124,12 @@ function DayCell({ date, col, today, marks }: { date: number; col: number; today
         mark === "passed" && "border-2 border-ember bg-background/60 font-medium text-ember",
         mark === "missed" && "border border-white/30 text-text-muted",
         mark === "planned" && "border border-dashed border-white/30 text-foreground/80",
+        mark === "excused" && "text-text-muted",
         !mark && (date > today ? "text-text-muted/50" : "text-text-muted"),
         isToday && "ring-2 ring-foreground/70 ring-offset-2 ring-offset-[#141518]",
       )}>
         {mark === "trained" ? <EmberIcon name="streak" size={24} /> : n}
+        {mark === "excused" && <span className="absolute bottom-[3px] h-1 w-1 rounded-full bg-text-muted/60" />}
       </span>
     </li>
   );

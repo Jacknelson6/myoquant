@@ -5,6 +5,8 @@ import { useAppStore } from "@/lib/store";
 import { getExerciseById } from "@/lib/exercises";
 import { currentTrainingWeek, deloadNow } from "@/lib/training/weeks";
 import { proposalsFor } from "@/lib/training/engine/volume";
+import { sickDaysThisWeek } from "@/lib/training/day-schedule";
+import { useNow } from "@/lib/use-now";
 import type { Mesocycle, TrainingProposal } from "@/lib/training/types";
 import { Button, InsightCard } from "@/components/ui";
 import { useToast } from "@/components/toast";
@@ -64,6 +66,8 @@ export function ProposalCards({ className }: { className?: string }) {
   const meso = useAppStore((s) => s.mesocycles.find((m) => m.active));
   const customExercises = useAppStore((s) => s.customExercises);
   const autoProgression = useAppStore((s) => s.profile?.autoProgression);
+  const daySchedule = useAppStore((s) => s.daySchedule);
+  const now = useNow().getTime();
   const proposals = useMemo(() => {
     if (!meso) return [];
     try {
@@ -72,11 +76,12 @@ export function ProposalCards({ className }: { className?: string }) {
         week: currentTrainingWeek(meso),
         lookup: (id) => getExerciseById(id) ?? customExercises.find((e) => e.id === id),
         profile: { autoProgression },
+        sickDays: sickDaysThisWeek(daySchedule, now),
       });
     } catch {
       return [];
     }
-  }, [meso, customExercises, autoProgression]);
+  }, [meso, customExercises, autoProgression, daySchedule, now]);
 
   if (!meso || proposals.length === 0) return null;
   return (

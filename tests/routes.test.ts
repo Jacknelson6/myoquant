@@ -26,6 +26,7 @@ const ROUTES: Record<string, string> = {
   "/streak": "streak/page.tsx",
   "/p": "p/page.tsx",
   "/guidebook": "guidebook/page.tsx",
+  "/exercises": "exercises/page.tsx",
   "/oauth/consent": "oauth/consent/page.tsx",
   "not-found": "not-found.tsx",
 };

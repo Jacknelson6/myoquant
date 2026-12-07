@@ -562,3 +562,16 @@ test("the owner can save progress seen state, the app snapshot returns it, and d
   await asActor(db, owner(USER_A, epoch), tx => tx.query("select public.delete_my_data()"));
   assert.equal((await rpc<AppSnapshot>(db, owner(), "app_read_state")).preferences, null);
 });
+
+test("the owner can save training days and days off; the app and the connector both read them; delete my data wipes them", async () => {
+  const schedule = { logs: [{ date: "2026-12-01", reason: "sick", at: 5 }], since: { "meso-a": 10 } };
+  const epoch = String((await rpc<AppSnapshot>(db, owner(), "app_read_state")).epoch);
+  await asActor(db, owner(USER_A, epoch), tx => tx.query("update public.user_preferences set day_schedule = $1 where user_id = $2", [JSON.stringify(schedule), USER_A]));
+  assert.deepEqual((await rpc<AppSnapshot>(db, owner(), "app_read_state")).preferences!.day_schedule, schedule);
+  const key = await createKey(db);
+  assert.deepEqual((await readState(db, key.hash)).preferences.daySchedule, schedule, "the connector reads the same days");
+  const fresh = await db.query<{ day_schedule: unknown }>("insert into public.user_preferences(user_id) values ($1) on conflict (user_id) do update set user_id = excluded.user_id returning day_schedule", [USER_B]);
+  assert.deepEqual(fresh.rows[0].day_schedule, {}, "a row without days off defaults to an empty object");
+  await asActor(db, owner(USER_A, epoch), tx => tx.query("select public.delete_my_data()"));
+  assert.equal((await rpc<AppSnapshot>(db, owner(), "app_read_state")).preferences, null);
+});

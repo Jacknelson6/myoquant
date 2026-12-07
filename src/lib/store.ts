@@ -14,11 +14,12 @@ import { shouldCheckNote } from "./notes/basics";
 import { checkWorkoutNote } from "./notes/client";
 import { getCloudOwner } from "./cloud-version";
 import { queueWrites, setOutboxRowResolver } from "./outbox";
-import { activeWorkoutUpsert, historyUpsert, mesocycleDelete, mesocycleRow, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert, restCheckinUpsert } from "./cloud-rows";
+import { activeWorkoutUpsert, comparisonFields, historyUpsert, mesocycleDelete, mesocycleRow, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert, restCheckinUpsert } from "./cloud-rows";
 import { mergeRestCheckins, restCheckinOn, saveRestCheckin as withRestCheckin, type RestCheckinInput } from "./training/rest-checkin";
 import type { Backup } from "./backup";
 import { EMPTY_PROGRESS_SEEN, mergeProgressSeen, progressSeenFrom, type ProgressSeen, type SeenList } from "./progress/seen";
 import { requestPersistentStorage } from "./idb-storage";
+import { dayOffEffect, dayScheduleFrom, EMPTY_DAY_SCHEDULE, mergeDaySchedule, setTrainingDay, withLog, type DayLog, type DaySchedule } from "./training/day-schedule";
 
 export * from "./training/types";
 import { autoProgressionOn } from "./training/types";
@@ -49,6 +50,8 @@ export interface AppState {
   updateProfileNotes: (notes: string) => void;
   /** The ranked goals (1 to 4, most important first). Keeps `goal` in step (goals.ts). */
   updateGoals: (goals: TrainingGoal[]) => void;
+  /** Set or clear (undefined) the optional "How you compare" fields: bodyweight, sex, birth year. */
+  updateComparisonProfile: (fields: Partial<Pick<UserProfile, "bodyweight" | "sex" | "birthYear">>) => void;
   updateVolumeLandmarks: (muscle: MuscleGroup, landmarks: VolumeLandmarks) => void;
   resetToDefaults: () => void;
 
@@ -127,6 +130,12 @@ export interface AppState {
   restCheckins: RestCheckin[];
   /** Saves (or edits) a day's Rest day check-in and queues it. Unchanged answers queue nothing. */
   saveRestCheckin: (input: RestCheckinInput) => void;
+  // Training days and days off (see training/day-schedule.ts)
+  daySchedule: DaySchedule;
+  /** Logs (or replaces) the day's Day off. One preferences write. */
+  logDay: (log: Omit<DayLog, "at">) => void;
+  /** Moves a Workout to a weekday (0 = Monday). The block follows its Training days from today on. */
+  setWorkoutDay: (mesoId: string, workoutId: string, weekday: number) => void;
 
   // UI state
   hydrated: boolean;
@@ -272,6 +281,17 @@ export const useAppStore = create<AppState>()(
         // Always sends the list, so dropping back to one goal clears a longer list in the cloud.
         void queueWrites((userId) => [profileUpsert(userId, { goal: next.goal, goals: next.goals })]);
       },
+      updateComparisonProfile: (fields) => {
+        const current = get().profile;
+        if (!current) return;
+        const profile = { ...current, ...fields };
+        for (const key of ["bodyweight", "sex", "birthYear"] as const) if (profile[key] === undefined) delete profile[key];
+        set({ profile });
+        const row = comparisonFields(profile);
+        const changed = Object.fromEntries(Object.entries(row).filter(([k]) =>
+          (k === "birth_year" ? "birthYear" : k) in fields));
+        void queueWrites((userId) => [profileUpsert(userId, changed)]);
+      },
       updateVolumeLandmarks: (muscle, landmarks) => {
         set((state) => ({
           profile: state.profile
@@ -355,6 +375,7 @@ export const useAppStore = create<AppState>()(
         const progressSeen = backup.progressSeen ? mergeProgressSeen(before.progressSeen, backup.progressSeen) : undefined;
         // Check-ins merge by day (the newer copy wins), so a restore never loses a day saved since the backup.
         const checkins = backup.restCheckins ? mergeRestCheckins(before.restCheckins, backup.restCheckins) : undefined;
+        const daySchedule = backup.daySchedule ? mergeDaySchedule(before.daySchedule, backup.daySchedule) : undefined;
         const staleIds = backup.mesocycles ? before.mesocycles.filter((m) => !backup.mesocycles!.some((b) => b.id === m.id)).map((m) => m.id) : [];
         // One state change, one ordered batch. Deletes are queued before the
         // upserts so a late delete can never wipe a restored row.
@@ -368,10 +389,11 @@ export const useAppStore = create<AppState>()(
           ...(backup.activeWorkout ? { activeWorkout: backup.activeWorkout } : {}),
           ...(progressSeen ? { progressSeen } : {}),
           ...(checkins ? { restCheckins: checkins.merged } : {}),
+          ...(daySchedule ? { daySchedule } : {}),
         });
         const prefs = preferencesFields({
           favoriteExercises: backup.favoriteExercises, customSplits: backup.customSplits,
-          customExercises: backup.customExercises, onboardingComplete: backup.onboardingComplete, progressSeen,
+          customExercises: backup.customExercises, onboardingComplete: backup.onboardingComplete, progressSeen, daySchedule,
         });
         void queueWrites((userId) => [
           ...staleIds.map(mesocycleDelete),
@@ -408,8 +430,10 @@ export const useAppStore = create<AppState>()(
             sets: Array.from({ length: ex.targetSets }, () => ({ weight: ex.suggestedWeight ?? 0, reps: ex.targetReps, completed: false })) })) });
         let fresh: Workout;
         if (meso) {
+          // Days off since the last Session hold load or sets (REASON_EFFECTS in training/day-schedule.ts).
+          const dayOff = dayOffEffect({ schedule: state.daySchedule, mesocycles: state.mesocycles, now: Date.now(), lookup: getExerciseById });
           const session = { workoutId: workout.id, week: workout.targetWeek ?? currentTrainingWeek(meso), checkIn, readiness,
-            profile: state.profile, lookup: getExerciseById, weightUnit, mesocycles: state.mesocycles, restCheckins: state.restCheckins };
+            profile: state.profile, lookup: getExerciseById, weightUnit, mesocycles: state.mesocycles, restCheckins: state.restCheckins, dayOff };
           try {
             const prepared = prepareSession({ ...session, meso });
             if (prepared.meso !== meso) {
@@ -755,6 +779,25 @@ export const useAppStore = create<AppState>()(
         set({ restCheckins });
         if (saved) void queueWrites((userId) => [restCheckinUpsert(userId, saved)]);
       },
+      // Training days and days off
+      daySchedule: EMPTY_DAY_SCHEDULE,
+      logDay: (log) => {
+        const daySchedule = withLog(get().daySchedule, { ...log, at: Date.now() });
+        set({ daySchedule });
+        void queueWrites((userId) => [preferencesUpsert(userId, preferencesFields({ daySchedule }))]);
+      },
+      setWorkoutDay: (mesoId, workoutId, weekday) => {
+        const meso = get().mesocycles.find((m) => m.id === mesoId);
+        if (!meso) return;
+        const moved = setTrainingDay(meso, workoutId, weekday);
+        get().updateMesocycle(mesoId, { workouts: moved.workouts, weekWorkouts: moved.weekWorkouts });
+        const current = get().daySchedule;
+        if (mesoId in current.since) return;
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const daySchedule = { ...current, since: { ...current.since, [mesoId]: today.getTime() } };
+        set({ daySchedule });
+        void queueWrites((userId) => [preferencesUpsert(userId, preferencesFields({ daySchedule }))]);
+      },
 
       // UI
       hydrated: false,
@@ -788,6 +831,7 @@ export const useAppStore = create<AppState>()(
           onboardingComplete: false,
           progressSeen: EMPTY_PROGRESS_SEEN,
           restCheckins: [],
+          daySchedule: EMPTY_DAY_SCHEDULE,
           cloudEpoch: 0,
           ownerId: null,
           recovery: null,
@@ -805,7 +849,8 @@ export const useAppStore = create<AppState>()(
       // Saved progressSeen may predate a field or carry a retired one: read it through the same parser as the cloud.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<AppState>;
-        return { ...current, ...p, progressSeen: p.progressSeen ? progressSeenFrom(p.progressSeen) : current.progressSeen };
+        return { ...current, ...p, progressSeen: p.progressSeen ? progressSeenFrom(p.progressSeen) : current.progressSeen,
+          daySchedule: p.daySchedule ? dayScheduleFrom(p.daySchedule) : current.daySchedule };
       },
       storage: createJSONStorage(() => idbStorage),
       // Only persist user data: never functions, the static exercise catalog, or the
@@ -820,6 +865,7 @@ export const useAppStore = create<AppState>()(
         onboardingComplete: s.onboardingComplete,
         progressSeen: s.progressSeen,
         restCheckins: s.restCheckins,
+        daySchedule: s.daySchedule,
         ownerId: s.ownerId,
         cloudEpoch: s.cloudEpoch,
         recovery: s.recovery,

@@ -5,6 +5,7 @@ import type { PlanSnapshot } from "../plan-export.ts";
 import type { ReadRequest, ReadResult } from "./reads.ts";
 import type { ReviewProposal } from "../review/types.ts";
 import type { MuscleOver } from "../training/over-limit.ts";
+import type { DaySchedule } from "../training/day-schedule.ts";
 
 export interface Preferences {
   favoriteExercises: string[];
@@ -12,6 +13,8 @@ export interface Preferences {
   customSplits: SplitTemplate[];
   onboardingComplete: boolean;
   activeWorkout: Workout | null;
+  /** Training days set per block and Days off (src/lib/training/day-schedule.ts). Absent reads as none. */
+  daySchedule?: DaySchedule;
 }
 export interface HistoryWorkout extends Omit<Workout, "mesocycleId"> { mesocycleId: string | null }
 /** One of the lifter's plan share links (plan_shares), without its snapshot. Times are epoch milliseconds. */

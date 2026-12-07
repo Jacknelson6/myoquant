@@ -19,6 +19,7 @@ import { MyoInsightCard } from "@/components/myo/myo-insight";
 import { Myo } from "@/components/myo/myo";
 import { ProgressCard } from "@/components/home/progress-card";
 import { RestDayCard } from "@/components/home/rest-day-card";
+import { DayAskCard, TakeDayOff } from "@/components/home/day-off";
 import { useProgress } from "@/components/use-progress";
 import { Button, Card, EmptyState, PageSkeleton, SectionTitle } from "@/components/ui";
 import { ExercisePreview } from "@/components/exercise-preview";
@@ -190,6 +191,11 @@ function DashboardContent() {
               <ProgressCard progress={progressNow} />
             </StaggerItem>
 
+            {/* Ember asks once about a missed training day nobody explained */}
+            <StaggerItem>
+              <DayAskCard />
+            </StaggerItem>
+
             {/* The next action: what's next, when, and one button. Nothing here repeats elsewhere on Home. */}
             <StaggerItem>
               <Card as="section" className="relative p-5">
@@ -269,6 +275,7 @@ function DashboardContent() {
                   </>
                 )}
               </Card>
+              {state.status === "next" && !workoutInProgress && <TakeDayOff workoutId={nextWorkout?.id} />}
             </StaggerItem>
 
             {/* Rest day check-in beside the next workout, only on a day the lifter can skip */}

@@ -25,6 +25,7 @@ const PARITY: Record<string, Match> = {
   updateVolumeLandmarks: { actions: ["update_settings"] },
   resetToDefaults: { actions: ["update_settings"] },
   updateRecoveryAdjusts: { excluded: ADR4 },
+  updateComparisonProfile: { excluded: "Bodyweight, sex and birth year are used only for the in-app lift comparison; the connector never reads or writes them." },
   // Store: plans
   createMesocycle: { actions: ["create_mesocycle", "set_mesocycle_active"] },
   addMesocycle: { actions: ["create_mesocycle", "duplicate_plan"] },
@@ -60,6 +61,8 @@ const PARITY: Record<string, Match> = {
   toggleFavoriteExercise: { actions: ["set_favorite"] },
   // Store: progress, onboarding and device state
   markProgressSeen: { excluded: "Celebrations claimed, lessons read and tags opened happen as the lifter sees them in the app; the connector reads them with get_progress and get_learning." },
+  logDay: { excluded: "Days off are the lifter's own log, made on Home; the connector reads them (get_progress, get_workout_history) and never writes one." },
+  setWorkoutDay: { excluded: "Training days are set by the lifter in the plan; the connector reads them through get_progress and never moves a Workout's day." },
   saveRestCheckin: { actions: ["log_rest_checkin"], tools: ["get_recovery"] },
   setTrainerTips: { excluded: "Whether Ember shows tips in the app is a display choice on the lifter's screen; the connector shows no tips." },
   setOnboardingComplete: { excluded: "Onboarding is the app's first-run flow; the connector reads its status with get_preferences." },

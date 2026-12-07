@@ -58,7 +58,7 @@ after(async () => {
 
 const goodBackup = () => {
   const snap = fixtureSnapshot();
-  return { ...snap.preferences, profile: { ...snap.profile!, name: "Restored" },
+  return { ...snap.preferences, profile: { ...snap.profile!, name: "Restored", bodyweight: 80, sex: "male", birthYear: 1990 },
     mesocycles: [{ ...fixtureMesocycle(), id: "meso-restored", name: "Restored block" }],
     favoriteExercises: ["bb-flat-bench"], exportedAt: "2026-11-01T00:00:00.000Z", version: "0.2.0" };
 };
@@ -72,6 +72,8 @@ test("bad backups are refused with a plain message and change nothing", async ()
     ["mesocycles not a list", JSON.stringify({ ...goodBackup(), mesocycles: "nope" }), /your plans/i],
     ["plan missing its id", JSON.stringify({ ...goodBackup(), mesocycles: [{ ...fixtureMesocycle(), id: undefined }] }), /plan 1/i],
     ["a bad weight unit", JSON.stringify({ ...goodBackup(), profile: { ...goodBackup().profile, weightUnit: "stone" } }), /profile/i],
+    ["a bad sex value", JSON.stringify({ ...goodBackup(), profile: { ...goodBackup().profile, sex: "other" } }), /profile/i],
+    ["a negative bodyweight", JSON.stringify({ ...goodBackup(), profile: { ...goodBackup().profile, bodyweight: -80 } }), /profile/i],
   ];
   for (const [label, json, expected] of cases) {
     const result = backup.importBackup(json);
@@ -101,6 +103,7 @@ test("a good backup is applied through queued writes, deletes before upserts", a
   const state = useAppStore.getState();
   assert.deepEqual(state.mesocycles.map(m => m.id), ["meso-restored"]);
   assert.equal(state.profile?.name, "Restored");
+  assert.deepEqual([state.profile?.bodyweight, state.profile?.sex, state.profile?.birthYear], [80, "male", 1990]);
   assert.deepEqual(state.favoriteExercises, ["bb-flat-bench"]);
   const queued = await outbox.readOutbox();
   assert.deepEqual(queued.map(op => `${op.kind}:${op.key}`),

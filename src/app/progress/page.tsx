@@ -8,7 +8,7 @@ import { allCompletedSessions, getWeekRange, weeklyVolume } from "@/lib/workout-
 import { liftTrend } from "@/lib/progress-summary";
 import { MyoInsightCard } from "@/components/myo/myo-insight";
 import { VolumeBars } from "@/components/volume-bars";
-import { ExerciseProgress } from "@/components/exercise-progress";
+import { LiftList } from "@/components/lifts/lift-list";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page-transition";
 import { AuthGuard } from "@/components/auth-guard";
 import { Explainer } from "@/components/explainer";
@@ -54,8 +54,9 @@ function ProgressContent() {
             <p><strong className="text-foreground">You are progressing</strong> when you lift more weight, or do more reps at the same weight, than last time.</p>
             <p><strong className="text-foreground">New bests</strong> count the sessions where you beat your previous best on a lift.</p>
             <p><strong className="text-foreground">Sets per muscle</strong> counts this week&apos;s hard sets. The muscle an exercise works counts a full set; helper muscles count half. The bar color shows where that lands for you: too little to grow, enough to maintain, growing, or more than you can recover from.</p>
-            <p><strong className="text-foreground">Your lifts</strong> lists everything you have logged with your best set. Tap one to see its trend: the heaviest weight each session. A line that climbs means you are getting stronger.</p>
-            <p><strong className="text-foreground">Estimated 1-rep max</strong> is worked out from your best set, so you never have to test a true max.</p>
+            <p><strong className="text-foreground">Your lifts</strong> lists everything you have logged, most recent first, with its estimated max and the change over the last 4 weeks. Tap one for its full trend and how it compares.</p>
+            <p><strong className="text-foreground">Est. max</strong> is the most you could likely lift once, worked out from your best set, so you never have to test it.</p>
+            <p><strong className="text-foreground">How you compare</strong> places your squat, bench press and deadlift among competitive raw lifters of your sex, bodyweight and age, from OpenPowerlifting&apos;s public data. Competitors skew strong, so a lower number here is normal.</p>
           </Explainer>
         </header>
 
@@ -92,7 +93,7 @@ function ProgressContent() {
               <SectionTitle>
                 <span id="your-lifts">Your lifts</span>
               </SectionTitle>
-              <ExerciseProgress />
+              <LiftList />
             </section>
           </StaggerItem>
         </StaggerContainer>

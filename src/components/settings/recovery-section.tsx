@@ -2,6 +2,7 @@
 
 import { useEffect, useReducer, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
@@ -40,6 +41,8 @@ function syncedAgo(t: number | null): string {
 /** Connect Oura, see its status and the last seven days, switch its influence off, or disconnect (spec #52). */
 export function RecoverySection() {
   const { user } = useAuth();
+  const router = useRouter();
+  const [needAccount, setNeedAccount] = useState(false);
   const recovery = useAppStore((s) => s.recovery);
   const adjusts = useAppStore((s) => s.profile?.recoveryAdjusts !== false);
   const updateRecoveryAdjusts = useAppStore((s) => s.updateRecoveryAdjusts);
@@ -194,8 +197,26 @@ export function RecoverySection() {
 
   if (!user) {
     return (
-      <SettingsGroup title="Recovery data">
-        <SettingsRow label="Connect Oura" hint="Needs an account" subtext disabled />
+      <SettingsGroup
+        title="Recovery data"
+        overlays={
+          <Sheet
+            open={needAccount}
+            onClose={() => setNeedAccount(false)}
+            title="Oura needs an account"
+            footer={
+              <Button block onClick={() => router.push("/auth?account=1")}>Create account</Button>
+            }
+          >
+            <p className="text-sm text-text-muted">Your ring syncs to your account, not this phone.</p>
+          </Sheet>
+        }
+      >
+        <SettingsRow
+          label="Connect Oura"
+          onClick={() => setNeedAccount(true)}
+          value={<OuraWordmark className="ml-4 mr-2.5 block" />}
+        />
         {adjustRow}
       </SettingsGroup>
     );

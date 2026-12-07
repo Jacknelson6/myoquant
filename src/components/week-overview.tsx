@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Button, Sheet } from "@/components/ui";
 import { useAppStore, type Mesocycle, type Workout, type WorkoutExercise, type WeightUnit, type CompletedWorkoutRecord } from "@/lib/store";
 import type { UserProfile } from "@/lib/training/types";
@@ -9,6 +9,8 @@ import { getExerciseById } from "@/lib/exercises";
 import { cn } from "@/lib/utils";
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 import { plannedSetText } from "@/components/workout/flow";
+import { ExerciseDetailSheet, ExerciseInfoButton } from "@/components/exercises/exercise-detail";
+import type { Exercise } from "@/lib/training/types";
 
 export interface DayInfo {
   workout: Workout;
@@ -66,15 +68,20 @@ function groupSets(sets: { weight: number; reps: number; bodyweight?: boolean }[
  */
 export function DayExercises({ day, unit }: { day: DayInfo; unit: string }) {
   const done = !!day.record;
+  const [detail, setDetail] = useState<Exercise | null>(null);
   return (
+    <>
     <ul className="divide-y divide-border">
       {day.exercises.map((ex, i) => {
         const info = getExerciseById(ex.exerciseId);
         const sets = done ? ex.sets.filter((s) => s.completed && s.reps > 0) : ex.sets.filter((s) => s.reps > 0);
         const skipped = done && sets.length === 0;
         return (
-          <li key={`${ex.exerciseId}-${i}`} className="py-2.5">
-            <p className={cn("text-sm font-medium leading-tight", skipped && "text-text-muted line-through")}>{info?.name ?? "Exercise"}</p>
+          <li key={`${ex.exerciseId}-${i}`} className="py-1.5">
+            <div className="flex items-center gap-2">
+              <p className={cn("min-w-0 flex-1 text-sm font-medium leading-tight", skipped && "text-text-muted line-through")}>{info?.name ?? "Exercise"}</p>
+              {info && <ExerciseInfoButton name={info.name} onOpen={() => setDetail(info)} className="-my-1.5 -mr-2" />}
+            </div>
             {skipped ? (
               <p className="mt-1 text-xs text-text-muted">Skipped</p>
             ) : sets.length > 0 ? (
@@ -90,6 +97,8 @@ export function DayExercises({ day, unit }: { day: DayInfo; unit: string }) {
         );
       })}
     </ul>
+    <ExerciseDetailSheet exercise={detail} onClose={() => setDetail(null)} />
+    </>
   );
 }
 

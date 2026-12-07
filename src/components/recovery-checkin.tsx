@@ -11,6 +11,8 @@ import { layoutSpring } from "@/lib/motion";
 import type { MuscleGroup, RecoveryCheckIn, Soreness, Workout } from "@/lib/training/types";
 import { useTrainerLesson } from "@/components/trainer/use-trainer-lesson";
 import { LEVEL_WORDS, localDay, readinessHoldsLoad, todaysReadiness } from "@/lib/training/recovery";
+import { dayOffEffect } from "@/lib/training/day-schedule";
+import { useNow } from "@/lib/use-now";
 import { syncRecovery } from "@/lib/wearables/client";
 import { TONE_DOT } from "@/components/ui";
 import { LEVEL_TONE } from "@/components/settings/recovery-section";
@@ -114,13 +116,22 @@ export function RecoveryCheckInSheet() {
   // Start the workout only after the sheet has slid away, so its exit is never cut off when the page swaps underneath.
   const [leaving, setLeaving] = useState<{ checkIn?: RecoveryCheckIn } | null>(null);
   const muscles = useMemo(() => musclesOf(pending), [pending]);
+  // A Sore Day off since the last Session starts those muscles at Sore; the lifter can still change it.
+  const daySchedule = useAppStore((s) => s.daySchedule);
+  const mesocycles = useAppStore((s) => s.mesocycles);
+  const now = useNow().getTime();
+  const soreDefaults = useMemo<RecoveryCheckIn>(() => {
+    if (!pending) return {};
+    const sore = new Set(dayOffEffect({ schedule: daySchedule, mesocycles, now, lookup: getExerciseById }).soreMuscles);
+    return Object.fromEntries(muscles.filter((m) => sore.has(m)).map((m) => [m, 2 as const]));
+  }, [pending, daySchedule, mesocycles, muscles, now]);
   useTrainerLesson(pending);
   if (!pending) return null;
 
   function start(withCheckIn: boolean) {
     if (leaving || !pending) return;
     const workout = pending;
-    const answers = withCheckIn ? checkIn : undefined;
+    const answers = withCheckIn ? { ...soreDefaults, ...checkIn } : undefined;
     const opts = { ignoreReadiness };
     setLeaving({ checkIn: answers });
     // A timer, not onAnimationComplete: the workout must start even if animation frames are throttled.
@@ -177,7 +188,7 @@ export function RecoveryCheckInSheet() {
         
         <div className="space-y-3">
           {muscles.map((m) => {
-            const selected = checkIn[m] ?? 0;
+            const selected = checkIn[m] ?? soreDefaults[m] ?? 0;
             return (
               <div key={m}>
                 <p className="mb-1.5 text-sm text-foreground/85">{m}</p>

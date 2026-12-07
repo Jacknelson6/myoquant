@@ -156,7 +156,7 @@ test("empty states share one pattern: art, a short headline, at most one ember b
     "src/app/workout/page.tsx",
     "src/app/mesocycle/page.tsx",
     "src/components/workout/history-list.tsx",
-    "src/components/exercise-progress.tsx",
+    "src/components/lifts/lift-list.tsx",
     "src/components/volume-bars.tsx",
     "src/components/settings/landmarks-section.tsx",
     "src/components/session-log-sheet.tsx",
@@ -282,7 +282,7 @@ test("top-level page titles share one step: text-title, normal weight, a 30px Em
 test("empty states show the ember icon in colour, and Progress's empty cards carry the one ember button", () => {
   const dimmed = CODE.filter((f) => /<EmptyState\b[^>]*art=\{<EmberIcon[^>]*\bdim\b/.test(readFileSync(f, "utf8"))).map(rel);
   assert.deepEqual(dimmed, []);
-  for (const f of ["src/components/volume-bars.tsx", "src/components/exercise-progress.tsx"]) {
+  for (const f of ["src/components/volume-bars.tsx", "src/components/lifts/lift-list.tsx"]) {
     assert.match(readFileSync(join(ROOT, f), "utf8"), /<EmptyState\b[\s\S]*?\baction=\{\{ label: "[^"]+", onClick/, f);
   }
 });
@@ -298,7 +298,8 @@ test("QA's phone subtext is hidden below md: plan builder, plan calendar, histor
     ["components/workout/overlays.tsx", /description="Every time you've logged it"\s+subtext\b/],
     ["components/settings/account-section.tsx", /hint="Clearing your browser's data deletes it[^"]*"\s+subtext\b/],
     ["components/agent-connections.tsx", /hint="Connecting an AI needs accounts[^"]*"\s+subtext\b/],
-    ["components/settings/recovery-section.tsx", /hint="Needs an account"\s+subtext\b/],
+    // Local mode: no hint at all; tapping the row opens the Create account sheet (#62).
+    ["components/settings/recovery-section.tsx", /label="Connect Oura"\s+onClick=\{\(\) => setNeedAccount\(true\)\}/],
     ["components/landing/guide.tsx", new RegExp(`${PHONE_HIDDEN}>\\s*<strong[^>]*>iPhone:`)],
     ["components/landing/guide.tsx", new RegExp(`${PHONE_HIDDEN}>\\s*<strong[^>]*>Android:`)],
     // The components behind the `subtext` flag.

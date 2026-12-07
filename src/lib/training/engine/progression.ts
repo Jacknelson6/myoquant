@@ -116,6 +116,8 @@ export interface ProgressionInput {
   bodyweight?: boolean;
   /** Real joint pain: repeat last time exactly. */
   freeze?: boolean;
+  /** A Day off (sick or too tired) since the last Session: repeat last time exactly, no progression. */
+  hold?: boolean;
   /** Mild joint discomfort, a pain note or low recovery today: reps may rise, load may not. */
   holdLoad?: "mild" | "note" | "readiness";
   /** Recovery session: last time's weights at half the reps. */
@@ -127,7 +129,7 @@ export interface ProgressionInput {
 }
 
 export type ProgressionKind = "first" | "reps" | "moreInTank" | "load" | "bigJump" | "repeat" | "bodyweight" | "bodyweightTop"
-  | "holdMild" | "holdNote" | "holdReadiness" | "pain" | "recovery" | "cutReps";
+  | "holdMild" | "holdNote" | "holdReadiness" | "holdDayOff" | "pain" | "recovery" | "cutReps";
 
 export interface Progression { targets: SetTarget[]; kind: ProgressionKind; reason: string; firstExposure: boolean }
 
@@ -238,6 +240,7 @@ export function nextSetTargets(input: ProgressionInput): Progression {
   const anchors = anchorsFor(last.sets.filter(s => s.reps > 0), count);
   if (input.recovery) return done("recovery", anchors.map(a => ({ weight: a.weight, reps: Math.max(1, Math.ceil(a.reps / 2)) })));
   if (input.freeze) return done("pain", anchors.map(a => ({ weight: a.weight, reps: a.reps })));
+  if (input.hold) return done("holdDayOff", anchors.map(a => ({ weight: a.weight, reps: a.reps })));
 
   const prev = usable.at(-2);
   const sessionTarget = last.targetRIR ?? input.previousWeekRIR ?? t;
@@ -345,6 +348,7 @@ export function reasonFor(kind: ProgressionKind, ctx: ReasonContext): string {
     case "holdMild": return "Your joints felt a bit off last time, so same weight and keep every rep slow and controlled.";
     case "holdNote": return "Your last note mentioned pain here, so the weight stays the same.";
     case "holdReadiness": return READINESS_HOLD_REASON;
+    case "holdDayOff": return "You took a day off to recover, so same weights and reps as last time.";
     case "pain": return "This hurt last time, so the weight stays put; try swapping to a different exercise.";
     case "recovery": return `Recovery session: half the sets and reps so your ${(ctx.muscle ?? "muscles").toLowerCase()} can bounce back.`;
   }

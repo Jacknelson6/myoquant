@@ -9,6 +9,7 @@ import { getRIRForWeek, isDeloadWeek } from "../../rir.ts";
 import { canDeloadAt, workoutsForWeek } from "../weeks.ts";
 import { weeklyCapacity } from "./caps.ts";
 import { landmarksFor, PHASE_EFFECTS, pickForPhase, type DietPhase } from "./phase.ts";
+import { SICK_DAYS_FOR_LIGHTER_WEEK } from "../day-schedule.ts";
 
 export type { DietPhase } from "./phase.ts";
 export { landmarksFor, PHASE_EFFECTS } from "./phase.ts";
@@ -267,10 +268,20 @@ function needsRecovery(meso: Mesocycle, muscle: MuscleGroup, sorted: CompletedWo
  * the last 2 weeks, to have needed one (accepted ones count). One bad day never proposes anything.
  * Nothing is proposed while the lifter has automatic progression off.
  */
-export function proposalsFor(input: { meso: Mesocycle; week: number; lookup: Lookup; profile?: Pick<UserProfile, "autoProgression"> | null }): TrainingProposal[] {
+export function proposalsFor(input: { meso: Mesocycle; week: number; lookup: Lookup; profile?: Pick<UserProfile, "autoProgression"> | null;
+  /** Sick days logged this calendar week (sickDaysThisWeek). Enough of them offer the lighter week. */
+  sickDays?: number }): TrainingProposal[] {
   const { meso, week, lookup } = input;
   if (!autoProgressionOn(input.profile) || isDeloadWeek(week, meso.durationWeeks)) return [];
   const dismissed = new Set(meso.dismissedProposals ?? []);
+  const sickId = `early_deload:sick:${week}`;
+  if ((input.sickDays ?? 0) >= SICK_DAYS_FOR_LIGHTER_WEEK && canDeloadAt(meso, week) && !dismissed.has(sickId)) {
+    return [{
+      id: sickId, kind: "early_deload", muscles: [], week,
+      title: "Take an easy week now",
+      body: "You've been sick more than once this week. Moving to the easy week now lets your body recover, and your logged workouts stay exactly as they are.",
+    }];
+  }
   const sorted = [...(meso.completedWorkouts ?? [])].sort((a, b) => a.completedAt - b.completedAt);
 
   const muscles = new Set<MuscleGroup>();

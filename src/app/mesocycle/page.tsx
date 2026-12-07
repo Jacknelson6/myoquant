@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import dynamic from "next/dynamic";
 import { ChevronRight, Plus } from "lucide-react";
@@ -10,6 +11,7 @@ import { copyMesocycle } from "@/lib/training/plan";
 import { NewMesocycleChooser, type NewMesocycleChoice } from "@/components/new-mesocycle/new-mesocycle-chooser";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page-transition";
 import { AuthGuard } from "@/components/auth-guard";
+import { MyoFrame } from "@/components/exercises/myo-demo";
 import { spring } from "@/lib/motion";
 import { useHistoryLayer } from "@/lib/use-history-layer";
 import { Button, EmptyState, PageSkeleton, Sheet, SectionTitle, StatusDot } from "@/components/ui";
@@ -215,6 +217,16 @@ function MesocycleContent() {
               </ul>
             </StaggerItem>
           )}
+          <StaggerItem>
+            <Link
+              href="/exercises"
+              className="card flex min-h-[60px] items-center gap-3 px-3 py-2 transition-colors pointer-fine:hover:bg-white/[0.03]"
+            >
+              <MyoFrame pattern="curl" size={44} />
+              <span className="flex-1 text-base text-foreground">Exercises</span>
+              <ChevronRight size={18} className="shrink-0 text-text-muted" aria-hidden="true" />
+            </Link>
+          </StaggerItem>
         </StaggerContainer>
 
         <NewMesocycleChooser

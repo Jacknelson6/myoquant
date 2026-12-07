@@ -31,7 +31,7 @@ function lifter(): Snapshot {
 
 test("rest-eligible: Monday with both Sessions still owed and six days left after today", () => {
   const r = restEligibility(lifter(), at(0, 0));
-  assert.deepEqual(r, { restEligible: true, trainedToday: false, owed: 2, daysLeft: 6 });
+  assert.deepEqual(r, { restEligible: true, trainedToday: false, dayOffToday: false, scheduled: false, owed: 2, daysLeft: 6 });
 });
 
 test("must train: Saturday with both Sessions owed and only Sunday left", () => {
@@ -60,7 +60,7 @@ test("a week already done leaves every remaining day rest-eligible", () => {
   const state = lifter();
   finish(state, 2, 0, at(0, 0)); finish(state, 2, 1, at(0, 1));
   const r = restEligibility(state, at(0, 6));
-  assert.deepEqual(r, { restEligible: true, trainedToday: false, owed: 0, daysLeft: 0 });
+  assert.deepEqual(r, { restEligible: true, trainedToday: false, dayOffToday: false, scheduled: false, owed: 0, daysLeft: 0 });
 });
 
 // ── The record and its rules ────────────────────────────────────

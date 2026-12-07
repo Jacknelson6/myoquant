@@ -206,3 +206,14 @@ coins, rims, bezels, shields, domes, metal, chrome, glass, pedestals or frames.
 - **One voice file.** Every line Myo says is in `src/lib/progress/myo-voice.ts`:
   short, warm, a little playful, sentence case, glossary terms only, no em
   dashes. Heat words ("still warm", "lit") sparingly.
+- **Demos.** In the exercise library (`/exercises`) Myo demos each movement
+  pattern (`src/lib/exercise-library.ts`): two key frames per pattern in
+  `public/myo/demo/<pattern>-start.webp` and `-end.webp`, same character and
+  lighting, props drawn in the same glowing ember. `MyoDemo` crossfades them at
+  a calm rep tempo (about 1.2s up, a short hold, 1.6s down) with a slight
+  squash and stretch, pauses off screen, and shows both frames side by side
+  with reduced motion. Form cues are per pattern, in `formCues` in the voice
+  file, so they stay true for every exercise in the pattern.
+- **Muscle map.** `MuscleMap` is an abstract front and back figure drawn in
+  code (`src/lib/muscle-map.ts`, no anatomy assets): primary muscles ember with
+  a soft glow, secondary a dimmer ember, the rest graphite.

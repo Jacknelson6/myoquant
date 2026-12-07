@@ -10,6 +10,7 @@ import { SetRow } from "./set-row";
 import { CoachSheet, FirstExposureNote, PainNotice, RepsLeftQuestion, StimulusQuestion } from "./coaching";
 import { skipped, targetChip } from "./flow";
 import type { WorkoutSession } from "./use-workout-session";
+import { ExerciseDetailSheet, ExerciseInfoButton } from "@/components/exercises/exercise-detail";
 
 // --- Mini summary for completed exercises ---
 function ExerciseMiniSummary({ sets, unit }: { sets: WorkoutSet[]; unit: string }) {
@@ -38,6 +39,7 @@ export function WorkoutExerciseCard({ session, exerciseIdx, trainer }: {
     touched, typedKey, nudges, shakeWeightKey, shakeRepsKey, skippedLeft, reopenedLeft, exerciseRefs,
   } = session;
   const [coachOpen, setCoachOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const exercise = exercises[exerciseIdx];
   const exData = getExerciseById(exercise.exerciseId);
   if (!exData) return null;
@@ -79,6 +81,7 @@ export function WorkoutExerciseCard({ session, exerciseIdx, trainer }: {
               <Sparkles size={18} className="text-accent-text" aria-hidden="true" />
             </IconButton>
           )}
+          <ExerciseInfoButton name={exData.name} onOpen={() => setInfoOpen(true)} />
           <IconButton
             label={`${exData.name} history`}
             tone="subtle"
@@ -169,6 +172,7 @@ export function WorkoutExerciseCard({ session, exerciseIdx, trainer }: {
         </>
       )}
 
+      <ExerciseDetailSheet exercise={infoOpen ? exData : null} onClose={() => setInfoOpen(false)} />
       {coachText && <CoachSheet open={coachOpen} exerciseName={exData.name} text={coachText} onClose={() => setCoachOpen(false)} />}
     </div>
   );

@@ -3,7 +3,9 @@
 import { currentTrainingWeek, workoutsForWeek } from "@/lib/training/weeks";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 import { useAppStore, type Workout } from "@/lib/store";
 import { useToast } from "@/components/toast";
 import { startTarget } from "@/lib/home-summary";
@@ -16,6 +18,7 @@ import { AuthGuard } from "@/components/auth-guard";
 import { EmptyState, PageSkeleton } from "@/components/ui";
 import { EmberIcon } from "@/components/rewards/ember-icon";
 import { Myo } from "@/components/myo/myo";
+import { MyoFrame } from "@/components/exercises/myo-demo";
 
 const emptySubscribe = () => () => {};
 
@@ -89,6 +92,7 @@ function WorkoutContent() {
             title="No plan yet"
             action={{ label: "Create plan", onClick: () => router.push("/mesocycle") }}
           />
+          <ExercisesEntry className="mt-3" />
         </div>
       </PageTransition>
     );
@@ -101,8 +105,23 @@ function WorkoutContent() {
         <h1 className="mb-6 flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="workout" size={30} />Today</h1>
         <ProposalCards className="mb-4" />
         <TodayCard meso={activeMeso} />
+        <ExercisesEntry className="mt-3" />
       </div>
       <RecoveryCheckInSheet />
     </PageTransition>
+  );
+}
+
+/** The way into the exercise library, where Ember demos every movement. */
+function ExercisesEntry({ className }: { className?: string }) {
+  return (
+    <Link
+      href="/exercises"
+      className={`card flex min-h-[60px] items-center gap-3 px-3 py-2 transition-colors pointer-fine:hover:bg-white/[0.03] ${className ?? ""}`}
+    >
+      <MyoFrame pattern="curl" size={44} />
+      <span className="flex-1 text-base text-foreground">Exercises</span>
+      <ChevronRight size={18} className="shrink-0 text-text-muted" aria-hidden="true" />
+    </Link>
   );
 }
