@@ -14,7 +14,8 @@ export function Segmented<T extends string>({
   className,
   size = "md",
 }: {
-  value: T;
+  /** Undefined shows no choice yet (an optional answer); tapping the selected option calls onChange with it again. */
+  value: T | undefined;
   onChange: (v: T) => void;
   options: { value: T; label: string }[];
   /** Unique id so the thumb animation doesn't jump between instances. */

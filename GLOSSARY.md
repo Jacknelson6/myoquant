@@ -26,7 +26,7 @@ The span of reps an **Exercise** is trained in for a whole **Mesocycle**, drawn 
 _Avoid_: Rep target (for the range itself)
 
 **Volume landmarks**:
-A muscle's weekly set thresholds: Keep (enough to maintain), Grow (the least that still builds muscle), Sweet spot (where most people grow best) and Limit (the most the lifter can recover from). They start from training experience; the Limit then adapts to how each muscle actually recovers, the eating phase shifts the Sweet spot and Limit, and numbers the lifter sets by hand in Advanced win.
+A muscle's weekly set thresholds: Keep (enough to maintain), Grow (the least that still builds muscle), Sweet spot (where most people grow best) and Limit (the most the lifter can recover from). They start from training experience; the Limit then adapts to how each muscle actually recovers (Sessions, Rest day check-ins and Yes answers to "Recovering well?"), the eating phase shifts the Sweet spot and Limit, and numbers the lifter sets by hand in Advanced win.
 _Avoid_: MV, MEV, MAV, MRV in anything a lifter reads
 
 ## Coaching
@@ -56,6 +56,10 @@ _Avoid_: Engine note, reason (in the UI)
 The soreness question asked before a **Session** ("Any soreness?"), answered per muscle as Fresh, Okay or Sore.
 _Avoid_: Recovery feedback, soreness survey
 
+**Rest day check-in**:
+The short card on Today on a day the lifter can skip (no **Session** yet, and the week's owed Sessions still fit in the days left): soreness for muscles trained in the last three days, sleep (Good, OK, Poor) and energy (Fresh, Okay, Run down). One per day, editable that day.
+_Avoid_: Daily survey, rest log
+
 **Stimulus check**:
 Two scores (challenge and pump) a lifter gives a muscle in week one, used to set the next week's sets.
 _Avoid_: Pump rating (as a standalone question)
@@ -69,8 +73,16 @@ A change the coach suggests and the lifter accepts or dismisses, never applied a
 _Avoid_: Recommendation, alert
 
 **Recovery level**:
-How well the lifter recovered overnight, from a connected wearable's daily summary: good, normal, low or very low. Low or very low holds load; it never adds work.
+How well the lifter recovered overnight: good, normal, low or very low. It comes from a connected wearable's daily summary, or, when the wearable has no reading for the day (or none is connected), from the sleep and energy answers of the **Rest day check-in**. Low or very low holds load; it never adds work.
 _Avoid_: Readiness level (in the UI), recovery score, fatigue score
+
+**Recovering well?**:
+The question asked instead of a refusal whenever a change would put a muscle over its Limit (plan editor, week edit, a weekly review suggestion, or an AI change). Yes keeps the change and leaves a **Good-recovery mark**; No trims the extra sets back to the Limit with a one-line note. The lifter can dismiss it.
+_Avoid_: Over-limit warning, over_limit refusal
+
+**Good-recovery mark**:
+The record a Yes to **Recovering well?** leaves on the plan for that muscle and week. The learned Limit reads it as evidence the muscle can take more.
+_Avoid_: Override, exception
 
 **Recovery session**:
 A lighter **Session** for one muscle, with half the sets and reps, after it underperforms two sessions in a row.
@@ -82,15 +94,15 @@ The easy final week of a **Mesocycle**, or one brought forward by a **Proposal**
 ## Progress
 
 **Streak**:
-The number of calendar days in a row the lifter kept training on plan, shown as "12 day streak". A day keeps it if the lifter trained or the plan needed no **Session** that day (a rest day). Plans set Sessions per week, so a day becomes a missed planned day only once the days left in the week (Monday to Sunday) are too few for the Sessions still to do; missing one breaks the streak unless a **Pass** covers it. Today never breaks it.
+The number of days the lifter has shown up since their last whole week off, shown as "12 day streak". A day adds to it when the lifter trained or did the **Rest day check-in**. A past day with neither is a missed day: a held **Pass** covers it, and with no Pass it still holds the streak (no growth, no reset). The streak resets to 0 only after a whole calendar week (Monday to Sunday) with no **Session** and no check-in. A check-in never stands in for a **Session** the week still needs: plans set Sessions per week, so once the days left in the week are too few for the Sessions still to do, each day without a **Session** is a missed planned day. Today never counts against it. This daily rule started on 7 December 2026; before that, any rest day kept the streak, and that history still counts as it did.
 _Avoid_: Chain, weekly streak
 
 **Pass**:
-A missed planned training day forgiven automatically so the **Streak** survives. One is earned for every 7 streak days, and a lifter holds at most 2. It is never bought.
+A missed day (a missed planned training day, or a rest day with no **Rest day check-in**) covered automatically, so the day counts as saved rather than missed and still adds a streak day. One is earned for every 7 streak days, and a lifter holds at most 2. It is never bought.
 _Avoid_: Streak freeze, shield, repair
 
 **XP**:
-Points derived from **Session** history: for each **Session**, hard set, personal best, perfect week, finished **Deload** and finished **Mesocycle**. Hard sets earn nothing beyond a muscle's planned sets for the week, and a redone **Session** never earns twice.
+Points derived from **Session** history: for each **Session**, hard set, personal best, perfect week, finished **Deload** and finished **Mesocycle**, plus a little for each **Rest day check-in** (once per day). Hard sets earn nothing beyond a muscle's planned sets for the week, and a redone **Session** never earns twice.
 _Avoid_: Points, score, coins
 
 **Level**:

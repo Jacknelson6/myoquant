@@ -104,3 +104,16 @@ test("generation failures return only fixed codes", async () => {
   assert.equal(res.status, 502);
   assert.deepEqual(await res.json(), { error: "review_unavailable" });
 });
+
+test("rest day check-ins pass through to the model, and a malformed or oversized list is refused", async () => {
+  const restCheckins = [{ day: "2026-12-06", weekday: "Sunday", sleep: "poor", energy: "run_down", soreness: { Chest: 2 } }];
+  let seen: unknown;
+  const ok = make({ generate: async (i) => { seen = i; return { summary: "Good week.", proposals: [] }; } });
+  assert.equal((await handleRequest(post({ ...input, restCheckins }), ok.deps)).status, 200);
+  assert.deepEqual((seen as { restCheckins: unknown }).restCheckins, restCheckins);
+  for (const bad of ["x", new Array(15).fill(restCheckins[0])]) {
+    const { deps, calls } = make();
+    assert.equal((await handleRequest(post({ ...input, restCheckins: bad }), deps)).status, 400);
+    assert.equal(calls.generate, 0);
+  }
+});

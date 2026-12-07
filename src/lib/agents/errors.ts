@@ -26,6 +26,7 @@ export const REFUSALS: Record<string, string> = {
   audit_not_found: "No change with that ID exists in your account, so read list_changes first.",
   preview_limit_reached: "Too many previews are waiting, so apply or let unused previews expire first.",
   change_too_large: "This change is too large, so split it into smaller changes.",
+  recovering_well_required: "This change puts a muscle over its Limit, so ask the lifter \"Recovering well?\" and apply again with recoveringWell true to keep it or false to trim it to the Limit.",
 };
 const UNKNOWN = "Myoquant could not complete the request, so retry once and contact support if it persists.";
 

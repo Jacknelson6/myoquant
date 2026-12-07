@@ -70,6 +70,7 @@ export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps)
   const weightUnit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
   const profile = useAppStore((s) => s.profile);
   const mesocycles = useAppStore((s) => s.mesocycles);
+  const restCheckins = useAppStore((s) => s.restCheckins);
   const meso = useMemo(() => mesocycles.find((m) => m.workouts.some((w) => w.id === workout.id)), [mesocycles, workout.id]);
   const [now] = useState(() => Date.now());
 
@@ -189,7 +190,7 @@ export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps)
     if (!meso || !week || !profile) return [];
     try {
       const trained = new Set(workout.exercises.filter((e) => e.sets.some(isLoggedSet)).map((e) => getExerciseById(e.exerciseId)?.primaryMuscle));
-      const { decided, muscles } = explainWeek({ meso, week, profile, lookup: getExerciseById, activeWorkout: workout, mesocycles });
+      const { decided, muscles } = explainWeek({ meso, week, profile, lookup: getExerciseById, activeWorkout: workout, mesocycles, restCheckins });
       if (!decided) return [];
       return muscles
         .filter((m) => trained.has(m.muscle) && m.action !== undefined)
@@ -199,7 +200,7 @@ export function WorkoutSummary({ workout, week, onFinish }: WorkoutSummaryProps)
     } catch {
       return [];
     }
-  }, [meso, week, profile, workout, mesocycles]);
+  }, [meso, week, profile, workout, mesocycles, restCheckins]);
 
   // What happens next, from the progression engine.
   const coach = useMemo(() => {

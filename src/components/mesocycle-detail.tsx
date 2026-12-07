@@ -8,6 +8,7 @@ import { useAppStore, type MuscleGroup, ALL_MUSCLE_GROUPS } from "@/lib/store";
 import { useEffectiveLandmarks } from "@/components/use-landmarks";
 import { calculateVolumeProgression } from "@/lib/volume-calc";
 import { currentTrainingWeek } from "@/lib/training/weeks";
+import { withGoodRecovery } from "@/lib/training/over-limit";
 import { VolumeChart } from "./volume-chart";
 import { VolumeEditor } from "./volume-editor";
 import { MuscleVolumeGrid } from "./muscle-volume-grid";
@@ -78,6 +79,15 @@ export function MesocycleDetail({ mesocycleId, onBack, onOpenPlan }: MesocycleDe
           [muscle]: newProgression,
         },
       });
+    },
+    [mesocycle, mesocycleId, updateMesocycle]
+  );
+
+  // "Recovering well?" Yes on the ramp: a good-recovery mark for the muscle in the current week.
+  const handleRecoveredWell = useCallback(
+    (muscle: MuscleGroup) => {
+      if (!mesocycle) return;
+      updateMesocycle(mesocycleId, { goodRecoveryWeeks: withGoodRecovery(mesocycle, [muscle], currentTrainingWeek(mesocycle)) });
     },
     [mesocycle, mesocycleId, updateMesocycle]
   );
@@ -211,6 +221,7 @@ export function MesocycleDetail({ mesocycleId, onBack, onOpenPlan }: MesocycleDe
             landmarks={landmarks[sheetMuscle]}
             durationWeeks={mesocycle.durationWeeks}
             onChange={handleVolumeChange}
+            onRecoveredWell={handleRecoveredWell}
           />
           <div className="border-t border-border pt-5">
             <VolumeChart

@@ -1,5 +1,6 @@
 import { scrubRecoveryData } from "../wearables/privacy.ts";
-import type { Exercise, Mesocycle, MuscleAction, MuscleGroup, Soreness, UserProfile, VolumeLandmarks, WorkoutExercise } from "../training/types.ts";
+import type { Exercise, Mesocycle, MuscleAction, MuscleGroup, RestCheckin, Soreness, UserProfile, VolumeLandmarks, WorkoutExercise } from "../training/types.ts";
+import { localDay, midnightOfDay } from "../training/recovery.ts";
 import { getRIRForWeek } from "../rir.ts";
 import { plannedSetsFor } from "../training/engine/volume.ts";
 import { workoutsForWeek } from "../training/weeks.ts";
@@ -7,7 +8,7 @@ import { explainWeek } from "../training/lifecycle.ts";
 import { exerciseHistory, performanceTrend } from "../training/engine/history.ts";
 import { PROFILE_NOTES_MAX } from "../training/notes.ts";
 import { GOAL_LABELS, goalsOf } from "../training/goals.ts";
-import type { ReviewInput } from "./types.ts";
+import type { ReviewInput, ReviewRestCheckin } from "./types.ts";
 
 type Decision = NonNullable<ReviewInput["muscles"][number]["decision"]>;
 const ACTION_FOR: Record<Decision["action"], MuscleAction> = { add: "progress", hold: "hold", reduce: "back_off", recovery: "back_off" };
@@ -36,8 +37,39 @@ function targetVsActual(e: WorkoutExercise | undefined): NonNullable<ReviewInput
     repsPlanned: planned.reduce((n, s) => n + s.target!.reps, 0), repsDone: done.reduce((n, s) => n + s.reps, 0) };
 }
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/**
+ * Rest day check-ins inside the reviewed plan week: from the local day of its first Session, for at most 7 days,
+ * and before the first Session of the next week. Oldest first; empty answers are left out.
+ */
+function weekRestCheckins(meso: Mesocycle, week: number, checkins: readonly RestCheckin[]): ReviewRestCheckin[] {
+  const done = meso.completedWorkouts ?? [];
+  const starts = (w: number) => done.filter(r => r.week === w).map(r => r.completedAt);
+  const own = starts(week), next = starts(week + 1);
+  if (own.length === 0) return [];
+  const first = Math.min(...own);
+  const from = localDay(first);
+  const lastDay = new Date(first); lastDay.setDate(lastDay.getDate() + 6);
+  const until = next.length ? localDay(Math.min(...next)) : null; // exclusive
+  const to = localDay(lastDay);
+  return checkins
+    .filter(c => c.day >= from && c.day <= to && (until === null || c.day < until))
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .flatMap(c => {
+      const sore = Object.fromEntries(Object.entries(c.soreness ?? {}).filter(([, v]) => v === 0 || v === 1 || v === 2));
+      const midnight = midnightOfDay(c.day);
+      if (midnight === undefined) return [];
+      const row: ReviewRestCheckin = { day: c.day, weekday: WEEKDAYS[new Date(midnight).getDay()],
+        ...(c.sleep ? { sleep: c.sleep } : {}), ...(c.energy ? { energy: c.energy } : {}),
+        ...(Object.keys(sore).length ? { soreness: sore } : {}) };
+      return row.sleep || row.energy || row.soreness ? [row] : [];
+    });
+}
+
 export function buildReviewInput(meso: Mesocycle, week: number, lookup: (id: string) => Exercise | undefined,
-  landmarks: Record<MuscleGroup, VolumeLandmarks> | null, profile?: UserProfile | null, mesocycles?: Mesocycle[]): ReviewInput {
+  landmarks: Record<MuscleGroup, VolumeLandmarks> | null, profile?: UserProfile | null, mesocycles?: Mesocycle[],
+  restCheckins: readonly RestCheckin[] = []): ReviewInput {
   const records = (meso.completedWorkouts ?? []).filter(r => r.week === week);
   const muscles = new Map<MuscleGroup, ReviewInput["muscles"][number]>();
   const entry = (m: MuscleGroup) => muscles.get(m) ?? muscles.set(m, { muscle: m, setsDone: 0,
@@ -55,7 +87,7 @@ export function buildReviewInput(meso: Mesocycle, week: number, lookup: (id: str
   }
   // Set decisions come from the saved weekly sets, so muscles with a decision but no logged sets still show up.
   // When the profile is known, the engine's own plain-English reason replaces the generic one.
-  const explained = profile ? explainWeek({ meso, week, profile, lookup, mesocycles }).muscles : [];
+  const explained = profile ? explainWeek({ meso, week, profile, lookup, mesocycles, restCheckins }).muscles : [];
   for (const m of Object.keys(meso.volumeProgression ?? {}) as MuscleGroup[]) {
     const decision = weekDecision(meso, m, week);
     if (!decision || (decision.action === "hold" && !muscles.has(m))) continue;
@@ -70,6 +102,7 @@ export function buildReviewInput(meso: Mesocycle, week: number, lookup: (id: str
     const text = r.feedback?.notes?.trim();
     return text ? [{ workout: meso.workouts.find(w => w.id === r.workoutId)?.name ?? "Workout", notes: text.slice(0, 500) }] : [];
   });
+  const rest = weekRestCheckins(meso, week, restCheckins);
   // The weekly review is an AI call: wearable data and its Coach line never go in (spec #52).
   return scrubRecoveryData({
     mesocycleId: meso.id, week, durationWeeks: meso.durationWeeks, weekRIR: getRIRForWeek(week, meso.durationWeeks),
@@ -86,5 +119,7 @@ export function buildReviewInput(meso: Mesocycle, week: number, lookup: (id: str
     ...(profile ? { goals: goalsOf(profile).map((g) => GOAL_LABELS[g]) } : {}),
     ...(profile?.notes?.trim() ? { lifterNotes: profile.notes.trim().slice(0, PROFILE_NOTES_MAX) } : {}),
     ...(weekNotes.length ? { workoutNotes: weekNotes } : {}),
+    // The lifter's own answers may reach the AI; Oura readings never do (ADR 0004).
+    ...(rest.length ? { restCheckins: rest } : {}),
   });
 }

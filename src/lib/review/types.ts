@@ -1,4 +1,4 @@
-import type { MuscleAction, MuscleGroup, Soreness, VolumeLandmarks } from "../training/types.ts";
+import type { EnergyRating, MuscleAction, MuscleGroup, SleepRating, Soreness, VolumeLandmarks } from "../training/types.ts";
 import type { Performance } from "../training/engine/score.ts";
 
 export interface ReviewInput {
@@ -22,6 +22,13 @@ export interface ReviewInput {
   goals?: string[];
   /** Notes the lifter wrote on this week's workouts, oldest first. */
   workoutNotes?: { workout: string; notes: string }[];
+  /** The lifter's own Rest day check-ins during the reviewed week, oldest first (spec #81). Never wearable data. */
+  restCheckins?: ReviewRestCheckin[];
+}
+export interface ReviewRestCheckin {
+  day: string; weekday: string; sleep?: SleepRating; energy?: EnergyRating;
+  /** Only the muscles the lifter rated; omitted when none. */
+  soreness?: Partial<Record<MuscleGroup, Soreness>>;
 }
 type Why = { title: string; rationale: string };
 export type ReviewProposal =

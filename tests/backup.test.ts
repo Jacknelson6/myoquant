@@ -127,3 +127,21 @@ test("backups round trip ranked goals; an older backup without them restores goa
   assert.equal(backup.importBackup(JSON.stringify(bad)).ok, false);
   await outbox.settleOutbox();
 });
+
+test("the export holds rest day check-ins; a restore merges them by day and queues only what the device lacked", async () => {
+  useAppStore.setState({ restCheckins: [{ day: "2027-01-11", soreness: {}, sleep: "good", updatedAt: 50 }] });
+  const exported = backup.backupData(useAppStore.getState());
+  assert.deepEqual(exported.restCheckins, [{ day: "2027-01-11", soreness: {}, sleep: "good", updatedAt: 50 }]);
+  const file = { ...goodBackup(), restCheckins: [
+    { day: "2027-01-11", soreness: {}, sleep: "poor", updatedAt: 40 },
+    { day: "2027-01-12", soreness: { Quads: 2, Nope: 1 }, energy: "run_down", updatedAt: 60 },
+  ] };
+  assert.equal(backup.importBackup(JSON.stringify(file)).ok, true);
+  await outbox.settleOutbox();
+  assert.deepEqual(useAppStore.getState().restCheckins, [
+    { day: "2027-01-11", soreness: {}, sleep: "good", updatedAt: 50 },
+    { day: "2027-01-12", soreness: { Quads: 2 }, energy: "run_down", updatedAt: 60 },
+  ]);
+  assert.deepEqual((await outbox.readOutbox()).filter(op => op.kind === "restCheckin.upsert").map(op => op.key), ["2027-01-12"]);
+  assert.equal(backup.importBackup(JSON.stringify({ ...goodBackup(), restCheckins: [{ day: "Monday" }] })).ok, false);
+});

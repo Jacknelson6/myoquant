@@ -6,7 +6,7 @@ import { progressDelta, progressFor } from "../src/lib/progress/engine.ts";
 import type { Progress, ProgressDelta } from "../src/lib/progress/engine.ts";
 import { completeSlot, fixtureSnapshot, NOW } from "./fixtures.ts";
 
-const noXp = { session: 0, hardSet: 0, personalBest: 0, perfectWeek: 0, finishedDeload: 0, finishedMesocycle: 0, lesson: 0 };
+const noXp = { session: 0, hardSet: 0, personalBest: 0, perfectWeek: 0, finishedDeload: 0, finishedMesocycle: 0, lesson: 0, restCheckin: 0 };
 const WEEK = Date.UTC(2026, 10, 30);
 
 function after(streakCurrent: number): Progress {

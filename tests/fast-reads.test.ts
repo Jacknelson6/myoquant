@@ -62,7 +62,7 @@ const READS: [string, Record<string, unknown>][] = [
   ["get_progress", {}], ["search_exercises", { query: "press", limit: 5 }], ["list_splits", {}], ["get_preferences", {}],
   ["get_active_workout", {}], ["export_plan", { mesocycleId: "meso-a" }], ["list_share_links", {}], ["list_share_links", { mesocycleId: "meso-old" }],
   ["export_data", { section: "profile" }], ["export_data", { section: "preferences" }], ["export_data", { section: "mesocycles" }],
-  ["export_data", { section: "history", limit: 7 }], ["export_data", { section: "history", offset: 28, limit: 7 }],
+  ["export_data", { section: "history", limit: 7 }], ["export_data", { section: "history", offset: 28, limit: 7 }], ["export_data", { section: "restCheckins" }],
   ["get_today", {}],
 ];
 

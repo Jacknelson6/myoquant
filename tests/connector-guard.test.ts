@@ -6,6 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createMcpHandler, type CallLog } from "../src/lib/agents/http.ts";
 import { refusalFrom, REFUSALS } from "../src/lib/agents/errors.ts";
+import { answeredChange } from "../src/lib/agents/domain.ts";
 import { scopes, type Scope } from "../src/lib/agents/schema.ts";
 import { AgentError, type AgentRepository, type Identity, type Preview } from "../src/lib/agents/types.ts";
 import { applyPatch, fixtureSnapshot, NOW, weekEdit } from "./fixtures.ts";
@@ -27,9 +28,9 @@ function connect(granted: Scope[] = [...scopes], logs: CallLog[] = [], initial =
     authenticate: async () => identity,
     snapshot: async () => structuredClone(state),
     preview: async (revision, change) => { const p = { ...change, id: crypto.randomUUID(), revision, expiresAt: new Date(NOW + 900_000).toISOString() }; previews.set(p.id, p); return p; },
-    apply: async previewId => {
+    apply: async (previewId, _key, recoveringWell) => {
       if (backend.refuseApply) throw refusalFrom({ message: backend.refuseApply });
-      state = applyPatch(state, previews.get(previewId)!.patch); state.revision++;
+      state = applyPatch(state, answeredChange(previews.get(previewId)!, recoveringWell).patch); state.revision++;
       return { auditId: crypto.randomUUID(), revision: state.revision };
     },
     audit: async () => [],
@@ -74,7 +75,7 @@ test("every database refusal reaches the agent as its stable code and one plain 
   } finally { await client.close(); }
 });
 
-test("named refusals: stale preview, revision conflict, locked history, over a Limit, missing permission", async () => {
+test("named refusals: stale preview, revision conflict, locked history, an unanswered Recovering well?, missing permission", async () => {
   const { client, backend, connected } = connect(["data:read", "workouts:write"]);
   await connected;
   try {
@@ -96,11 +97,15 @@ test("named refusals: stale preview, revision conflict, locked history, over a L
   const planner = connect(["data:read", "plans:write"], [], tight);
   await planner.connected;
   try {
+    // Over a Limit is a question, never a refusal (#82): the preview asks, and an apply without the answer is refused.
     const edit = weekEdit(tight, 3); edit.workouts[0].exercises[0].targetSets = 7;
-    const over = refusalOf(await planner.client.callTool({ name: "preview_change", arguments: { change: edit } }));
-    assert.equal(over.code, "over_limit");
+    const preview = await planner.client.callTool({ name: "preview_change", arguments: { change: edit } });
+    assert.ok(!preview.isError);
+    const { id } = JSON.parse(String((preview.content as { text: string }[])[0].text)).data;
+    const over = refusalOf(await planner.client.callTool({ name: "apply_change", arguments: { previewId: id, idempotencyKey: "apply-over-limit", confirmed: true } }));
+    assert.equal(over.code, "recovering_well_required");
     assert.ok(isOneSentence(over.message), over.message);
-    assert.match(over.message, /Limit/);
+    assert.match(over.message, /Recovering well\?/);
   } finally { await planner.client.close(); }
 });
 

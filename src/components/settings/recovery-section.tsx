@@ -178,10 +178,25 @@ export function RecoverySection() {
     </>
   );
 
+  // Applies to Oura and to the Rest day check-in's sleep and energy (spec #81), so it shows without Oura too.
+  const adjustRow = (
+    <SettingsRow label="Adjust my training">
+      <Segmented
+        id="recovery-adjusts"
+        label="Adjust my training"
+        value={adjusts ? "on" : "off"}
+        onChange={(mode: Mode) => updateRecoveryAdjusts(mode === "on")}
+        options={MODES}
+        size="sm" className="w-[104px]"
+      />
+    </SettingsRow>
+  );
+
   if (!user) {
     return (
       <SettingsGroup title="Recovery data">
         <SettingsRow label="Connect Oura" hint="Needs an account" subtext disabled />
+        {adjustRow}
       </SettingsGroup>
     );
   }
@@ -194,6 +209,7 @@ export function RecoverySection() {
           onClick={openConsent}
           value={<OuraWordmark className="ml-4 mr-2.5 block" />}
         />
+        {adjustRow}
       </SettingsGroup>
     );
   }
@@ -227,18 +243,7 @@ export function RecoverySection() {
           </ol>
         </div>
       )}
-      <SettingsRow
-        label="Adjust my training"
-      >
-        <Segmented
-          id="recovery-adjusts"
-          label="Adjust my training"
-          value={adjusts ? "on" : "off"}
-          onChange={(mode: Mode) => updateRecoveryAdjusts(mode === "on")}
-          options={MODES}
-          size="sm" className="w-[104px]"
-        />
-      </SettingsRow>
+      {adjustRow}
       <SettingsRow label="Disconnect Oura" tone="danger" onClick={() => setDisconnectOpen(true)} />
     </SettingsGroup>
   );

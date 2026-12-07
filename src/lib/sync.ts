@@ -4,14 +4,15 @@ import { DEFAULT_WEIGHT_UNIT, landmarksWithDefaults } from "./settings-logic";
 import { supabase } from "./supabase";
 import { cancelPendingWorkoutSync, useAppStore } from "./store";
 import { getCloudOwner, notifyCloudConflict, setCloudEpoch } from "./cloud-version";
-import { activeWorkoutUpsert, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert } from "./cloud-rows";
+import { activeWorkoutUpsert, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert, restCheckinUpsert } from "./cloud-rows";
+import { cleanRestCheckin, mergeRestCheckins } from "./training/rest-checkin";
 import { hasUnsyncedHistory } from "./training/sync-history";
 import { goalsOf } from "./training/goals";
 import { CloudRefreshError } from "./cloud-refresh-error";
 import { addsToSeen, mergeProgressSeen, progressSeenFrom } from "./progress/seen";
 import { flushOutboxWithin, forgetAcceptedRows, queueWrites } from "./outbox";
 import { reportCloudRefreshed, reportSyncError } from "./sync-status";
-import type { Mesocycle, Split, Workout } from "./store";
+import type { Mesocycle, RestCheckin, Split, Workout } from "./store";
 
 // A stalled network request must never leave the app stuck on the hydration
 // spinner. Race every cloud read against a timeout so `hydrateFromCloud`'s
@@ -65,7 +66,7 @@ export function chooseActiveWorkout(local: Workout | null | undefined, cloud: Wo
 
 const recordKey = (r: { workoutId: string; week: number; completedAt: number }) => `${r.workoutId}|${r.week}|${r.completedAt}`;
 
-type TrainingState = Pick<Mesocycle, "adaptiveSets" | "decidedWeeks" | "recoveryWeeks" | "dismissedProposals" | "skippedWorkouts">;
+type TrainingState = Pick<Mesocycle, "adaptiveSets" | "decidedWeeks" | "recoveryWeeks" | "dismissedProposals" | "skippedWorkouts" | "goodRecoveryWeeks">;
 
 /** Map the cloud `training_state` jsonb back onto Mesocycle fields (absent or malformed gives nothing). */
 export function trainingStateFromCloud(raw: unknown): TrainingState {
@@ -77,6 +78,7 @@ export function trainingStateFromCloud(raw: unknown): TrainingState {
   if (Array.isArray(t.recoveryWeeks)) out.recoveryWeeks = t.recoveryWeeks as TrainingState["recoveryWeeks"];
   if (Array.isArray(t.dismissedProposals)) out.dismissedProposals = t.dismissedProposals as string[];
   if (Array.isArray(t.skippedWorkouts)) out.skippedWorkouts = t.skippedWorkouts as TrainingState["skippedWorkouts"];
+  if (Array.isArray(t.goodRecoveryWeeks)) out.goodRecoveryWeeks = t.goodRecoveryWeeks as TrainingState["goodRecoveryWeeks"];
   return out;
 }
 
@@ -113,6 +115,9 @@ export function mergeTrainingState(cloud: Mesocycle, local: Mesocycle, durationW
   const dismissedProposals = union(cloud.dismissedProposals, local.dismissedProposals, String);
   const skippedWorkouts = union(cloud.skippedWorkouts, local.skippedWorkouts, s => `${s.week}:${s.workoutId}`)?.filter(s => s.week <= (durationWeeks ?? Infinity));
   if ((skippedWorkouts?.length ?? 0) > (cloud.skippedWorkouts?.length ?? 0)) added = true;
+  // Good-recovery marks are history (the lifter's Yes), so a resize keeps them.
+  const goodRecoveryWeeks = union(cloud.goodRecoveryWeeks, local.goodRecoveryWeeks, r => `${r.week}:${r.muscle}`);
+  if ((goodRecoveryWeeks?.length ?? 0) > (cloud.goodRecoveryWeeks?.length ?? 0)) added = true;
   if ((decidedWeeks?.length ?? 0) > (cloud.decidedWeeks?.length ?? 0) || (recoveryWeeks?.length ?? 0) > (cloud.recoveryWeeks?.length ?? 0)
     || (dismissedProposals?.length ?? 0) > (cloud.dismissedProposals?.length ?? 0)) added = true;
   const state: TrainingState = {};
@@ -121,6 +126,7 @@ export function mergeTrainingState(cloud: Mesocycle, local: Mesocycle, durationW
   if (recoveryWeeks) state.recoveryWeeks = recoveryWeeks;
   if (dismissedProposals) state.dismissedProposals = dismissedProposals;
   if (skippedWorkouts) state.skippedWorkouts = skippedWorkouts;
+  if (goodRecoveryWeeks) state.goodRecoveryWeeks = goodRecoveryWeeks;
   return { state, added };
 }
 
@@ -224,6 +230,10 @@ export async function hydrateFromCloud(userId: string, options: { acceptRemote?:
     const cloudSeen = progressSeenFrom(prefs?.progress_seen);
     const progressSeen = localIsOurs ? mergeProgressSeen(cloudSeen, local.progressSeen) : cloudSeen;
     const pushSeen = localIsOurs && addsToSeen(cloudSeen, local.progressSeen);
+    // Rest day check-ins merge by day (the newer save wins); a day only this device has, or edited later, goes back.
+    const cloudCheckins = (Array.isArray(snapshot.rest_checkins) ? snapshot.rest_checkins as Record<string, unknown>[] : [])
+      .map((r) => cleanRestCheckin({ ...r, updatedAt: Number(r.updated_at) })).filter((c): c is RestCheckin => c !== null);
+    const checkins = localIsOurs && !options.acceptRemote ? mergeRestCheckins(cloudCheckins, local.restCheckins) : mergeRestCheckins(cloudCheckins, []);
     const hasData = !!profile || cloudMesos.length > 0 || !!prefs;
     if (hasData || options.acceptRemote || newAgentData) {
       failureReason = "storage";
@@ -235,6 +245,7 @@ export async function hydrateFromCloud(userId: string, options: { acceptRemote?:
         onboardingComplete: prefs?.onboarding_complete ?? false,
         activeWorkout,
         progressSeen,
+        restCheckins: checkins.merged,
         cloudEpoch: snapshotEpoch,
       });
     }
@@ -242,12 +253,13 @@ export async function hydrateFromCloud(userId: string, options: { acceptRemote?:
     reportCloudRefreshed();
     // Local work is already persisted. The re-push goes through the outbox, so a
     // failed send is retried instead of dropped, and never fails the hydrate.
-    if (repush.length > 0 || keptLocalWorkout || pushSeen) {
+    if (repush.length > 0 || keptLocalWorkout || pushSeen || checkins.push.length > 0) {
       try {
         await queueWrites((ownerId) => ownerId !== userId ? [] : [
           ...repush.map((meso) => mesocycleUpsert(userId, meso)),
           ...(keptLocalWorkout ? [activeWorkoutUpsert(userId, activeWorkout)] : []),
           ...(pushSeen ? [preferencesUpsert(userId, preferencesFields({ progressSeen }))] : []),
+          ...checkins.push.map((c) => restCheckinUpsert(userId, c)),
         ]);
       } catch (err) { console.error("hydrateFromCloud: failed to queue the re-push", err); reportSyncError(err); }
     }
@@ -284,6 +296,7 @@ export async function pushLocalDataToCloud(userId: string) {
         progressSeen: store.progressSeen,
       })),
       activeWorkoutUpsert(userId, store.activeWorkout),
+      ...store.restCheckins.map((c) => restCheckinUpsert(userId, c)),
     ];
   });
 }

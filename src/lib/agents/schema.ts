@@ -73,6 +73,11 @@ export const operationSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("set_workout_note"), mesocycleId: id.describe("The finished workout's plan (get_workout_history mesocycleId)."),
     completedAt: z.number().int().positive().describe("The finished workout's completedAt in epoch milliseconds, as get_workout_history returns it."),
     notes: z.string().max(2000).describe("The lifter's note for that workout. Replaces the note; an empty string clears it. Only write what the lifter asked for.") }).strict(),
+  z.object({ action: z.literal("log_rest_checkin"),
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Required: the lifter's own local calendar day today (YYYY-MM-DD), from the lifter's time zone, not the server's. Only today can be logged."),
+    soreness: z.record(muscle, z.union([z.literal(0), z.literal(1), z.literal(2)])).optional()
+      .describe("Per muscle: 0 = fresh, 1 = okay, 2 = still sore. Only muscles trained in the 3 days up to that day."),
+    sleep: z.enum(["good", "ok", "poor"]).optional(), energy: z.enum(["fresh", "okay", "run_down"]).optional() }).strict(),
   z.object({ action: z.literal("finish_workout") }).strict(),
   z.object({ action: z.literal("cancel_workout") }).strict(),
 ]);
@@ -88,7 +93,7 @@ export const actionScopes: Record<Operation["action"], Scope> = {
   skip_week: "plans:write", duplicate_plan: "plans:write", end_plan: "plans:write", rename_plan: "plans:write", delete_plan: "plans:write",
   create_share_link: "plans:write", revoke_share_link: "plans:write", decide_review_suggestion: "plans:write",
   update_settings: "settings:write", set_favorite: "library:write", save_custom_exercise: "library:write", remove_custom_exercise: "library:write", save_custom_split: "library:write", remove_custom_split: "library:write",
-  start_workout: "workouts:write", log_set: "workouts:write", edit_active_workout: "workouts:write", set_workout_feedback: "workouts:write", set_exercise_feedback: "workouts:write", set_workout_note: "workouts:write", finish_workout: "workouts:write", cancel_workout: "workouts:write",
+  start_workout: "workouts:write", log_set: "workouts:write", edit_active_workout: "workouts:write", set_workout_feedback: "workouts:write", set_exercise_feedback: "workouts:write", set_workout_note: "workouts:write", log_rest_checkin: "workouts:write", finish_workout: "workouts:write", cancel_workout: "workouts:write",
 };
 /** Whether preview_undo can reverse an applied action. Finished workout history is locked; everything else has an inverse. */
 export const actionUndoable: Record<Operation["action"], boolean> = {
@@ -96,5 +101,5 @@ export const actionUndoable: Record<Operation["action"], boolean> = {
   skip_week: true, duplicate_plan: true, end_plan: true, rename_plan: true, delete_plan: true,
   create_share_link: true, revoke_share_link: true, decide_review_suggestion: true,
   update_settings: true, set_favorite: true, save_custom_exercise: true, remove_custom_exercise: true, save_custom_split: true, remove_custom_split: true,
-  start_workout: true, log_set: true, edit_active_workout: true, set_workout_feedback: true, set_exercise_feedback: true, set_workout_note: true, finish_workout: false, cancel_workout: true,
+  start_workout: true, log_set: true, edit_active_workout: true, set_workout_feedback: true, set_exercise_feedback: true, set_workout_note: true, log_rest_checkin: true, finish_workout: false, cancel_workout: true,
 };

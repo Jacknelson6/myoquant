@@ -1,7 +1,7 @@
 // Effective volume landmarks: the one answer to "what are this lifter's Keep, Grow, Sweet spot and Limit right now".
 // Order: experience defaults, then the learned Limit (engine/adapt.ts), and a lifter override (Settings > Advanced)
 // wins over both; then the eating phase (engine/phase.ts). The app and the AI connector both read these.
-import { ALL_MUSCLE_GROUPS, type Exercise, type Mesocycle, type MuscleGroup, type UserProfile, type VolumeLandmarks } from "./types.ts";
+import { ALL_MUSCLE_GROUPS, type Exercise, type Mesocycle, type MuscleGroup, type RestCheckin, type UserProfile, type VolumeLandmarks } from "./types.ts";
 import { VOLUME_DEFAULTS } from "../volume-defaults.ts";
 import { getExerciseById } from "../exercises.ts";
 import { learnLimits, shiftLandmarks, type LimitChange } from "./engine/adapt.ts";
@@ -16,6 +16,8 @@ export interface LandmarkContext {
   lookup?: Lookup;
   /** Learn only from what a decision for this week of this block could have known. */
   until?: { mesocycleId: string; week: number };
+  /** Rest day check-ins: lingering soreness and quick recovery teach the learned Limit too. */
+  restCheckins?: readonly RestCheckin[];
 }
 
 const valid = (l: unknown): l is VolumeLandmarks => {
@@ -45,7 +47,7 @@ export function lifterOverrides(profile: LandmarkContext["profile"]): Partial<Re
 const defaultsFor = (profile: LandmarkContext["profile"]) => VOLUME_DEFAULTS[profile.trainingAge] ?? VOLUME_DEFAULTS.intermediate;
 
 function learned(ctx: LandmarkContext) {
-  return learnLimits({ mesocycles: ctx.mesocycles ?? [], lookup: ctx.lookup ?? getExerciseById, defaults: defaultsFor(ctx.profile), until: ctx.until });
+  return learnLimits({ mesocycles: ctx.mesocycles ?? [], lookup: ctx.lookup ?? getExerciseById, defaults: defaultsFor(ctx.profile), until: ctx.until, restCheckins: ctx.restCheckins });
 }
 
 /** Experience defaults plus the learned Limit, before overrides and the eating phase (the Advanced editor's "auto"). */

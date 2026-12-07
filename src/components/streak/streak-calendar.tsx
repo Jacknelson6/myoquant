@@ -6,21 +6,19 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Progress } from "@/lib/progress/engine";
 import { EmberIcon } from "@/components/rewards/ember-icon";
 import { useNow } from "@/lib/use-now";
+import { DAY_STATE_LABEL } from "@/lib/progress/day-labels";
 import { cn } from "@/lib/utils";
 
 type Streak = Progress["streak"];
 
-/** How one calendar day reads: in the streak (trained or held), missed, covered by a pass, or still planned. */
-type DayMark = "trained" | "streak" | "passed" | "missed" | "planned";
+/** How one calendar day reads: in the streak (trained, checked in or held), missed, covered by a pass, or still planned. */
+type DayMark = "trained" | "checkedIn" | "streak" | "passed" | "missed" | "planned";
 
 const LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
 const MARK_LABEL: Record<DayMark, string> = {
-  trained: "trained",
-  streak: "streak day",
-  passed: "covered by a streak save",
-  missed: "missed",
-  planned: "training planned",
+  trained: DAY_STATE_LABEL.trained, checkedIn: DAY_STATE_LABEL.checkedIn, passed: DAY_STATE_LABEL.passed,
+  missed: DAY_STATE_LABEL.missed, planned: DAY_STATE_LABEL.planned, streak: "streak day",
 };
 
 const dayStart = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -34,8 +32,8 @@ const monthStart = (t: number, offset = 0) => { const d = new Date(t); d.setDate
 function dayMarks(streak: Streak, today: number): Map<number, DayMark> {
   const marks = new Map<number, DayMark>();
   const known = new Map(streak.weekDots.map((d) => [dayStart(d.date), d]));
-  const todayTrained = known.get(today)?.trained ?? false;
-  let day = todayTrained ? today : addDays(today, -1);
+  const todayCounts = (known.get(today)?.trained ?? false) || known.get(today)?.state === "checkedIn";
+  let day = todayCounts ? today : addDays(today, -1);
   for (let left = streak.current, guard = 0; left > 0 && guard < 2000; guard++, day = addDays(day, -1)) {
     if (known.get(day)?.state === "passed") { marks.set(day, "passed"); continue; }
     marks.set(day, "streak");
@@ -43,13 +41,13 @@ function dayMarks(streak: Streak, today: number): Map<number, DayMark> {
   }
   for (const [date, d] of known) {
     if (d.state === "trained" || d.trained) marks.set(date, "trained");
-    else if (d.state === "missed" || d.state === "passed" || d.state === "planned") marks.set(date, d.state);
+    else if (d.state === "checkedIn" || d.state === "missed" || d.state === "passed" || d.state === "planned") marks.set(date, d.state);
   }
   if (streak.lastTrained != null) marks.set(dayStart(streak.lastTrained), "trained");
   return marks;
 }
 
-const inRun = (m: DayMark | undefined) => m === "trained" || m === "streak" || m === "passed";
+const inRun = (m: DayMark | undefined) => m === "trained" || m === "checkedIn" || m === "streak" || m === "passed";
 
 /**
  * The streak as a month calendar: streak days sit on one ember band so a run reads at a glance, a trained day shows a
@@ -119,6 +117,7 @@ function DayCell({ date, col, today, marks }: { date: number; col: number; today
         "relative flex h-[34px] w-[34px] items-center justify-center rounded-full text-sm tabular-nums",
         mark === "trained" && "bg-ember/15 shadow-[0_0_10px_var(--color-ember-glow)]",
         mark === "streak" && "font-medium text-ember",
+        mark === "checkedIn" && "bg-ember/10 font-medium text-ember ring-1 ring-ember/40",
         mark === "passed" && "border-2 border-ember bg-background/60 font-medium text-ember",
         mark === "missed" && "border border-white/30 text-text-muted",
         mark === "planned" && "border border-dashed border-white/30 text-foreground/80",

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { PASS_RULE, type Progress, type WeekDot } from "@/lib/progress/engine";
 import { useProgress } from "@/components/use-progress";
@@ -14,6 +14,7 @@ import { StreakCalendar } from "@/components/streak/streak-calendar";
 import { EmberIcon } from "@/components/rewards/ember-icon";
 import { plural } from "@/lib/home-summary";
 import { spring } from "@/lib/motion";
+import { DAY_STATE_LABEL } from "@/lib/progress/day-labels";
 import { cn } from "@/lib/utils";
 
 type Streak = Progress["streak"];
@@ -43,8 +44,8 @@ function StreakContent() {
             <h1 className="flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="streak" size={30} />Streak</h1>
           </div>
           <Explainer compact className="-mr-2">
-            <p><strong className="text-foreground">Your streak counts days on plan.</strong> Training days and the rest days your plan allows both count. A day only counts as missed once the days left this week are too few for the sessions still to do. Today never breaks it.</p>
-            <p><strong className="text-foreground">A streak save</strong> covers a missed training day so your streak keeps going. You earn one every {PASS_RULE.days} streak days and can hold {PASS_RULE.max}. Saves are used automatically.</p>
+            <p><strong className="text-foreground">Train or do the rest day check-in every day to grow your streak.</strong> A missed day (a rest day with no check-in, or a training day your week needed) holds it without adding. Only a whole week with no workouts and no check-ins ends it. Today never counts against you.</p>
+            <p><strong className="text-foreground">A streak save</strong> covers a missed day, so it still adds to your streak. You earn one every {PASS_RULE.days} streak days and can hold {PASS_RULE.max}. Saves are used automatically.</p>
           </Explainer>
         </header>
 
@@ -106,12 +107,9 @@ function WeekCount({ dots }: { dots: WeekDot[] }) {
   return <span className="pb-0.5 text-sm text-text-muted">{plural(n, "session")}</span>;
 }
 
-const DOT_LABEL: Record<WeekDot["state"], string> = {
-  trained: "trained", rest: "rest day", missed: "missed", passed: "covered by a streak save", planned: "training planned",
-};
-
 /**
- * This week, Monday to Sunday: a lit flame for each day trained, a dim dot for a rest day the plan allowed, an ember
+ * This week, Monday to Sunday: a lit flame for each day trained, an ember check for a checked-in rest day, a dim dot
+ * for a rest day before the daily rule or before the streak, an ember
  * ring for a saved day, an open circle for a miss, a dashed ring for a training day still planned. Today is ringed.
  */
 function WeekStrip({ dots, reduce }: { dots: WeekDot[]; reduce: boolean }) {
@@ -122,12 +120,13 @@ function WeekStrip({ dots, reduce }: { dots: WeekDot[]; reduce: boolean }) {
         const future = todayIndex >= 0 && i > todayIndex;
         const state = d.trained ? "trained" : d.state;
         const day = new Date(d.date).toLocaleDateString("en-US", { weekday: "long" });
-        const label = future && state === "rest" ? day : `${day}, ${DOT_LABEL[state]}`;
+        const label = future && state === "rest" ? day : `${day}, ${DAY_STATE_LABEL[state]}`;
         return (
           <li key={d.date} className="flex flex-col items-center gap-2" aria-label={`${label}${d.isToday ? ", today" : ""}`}>
             <motion.span aria-hidden="true"
               className={cn("flex h-10 w-10 items-center justify-center rounded-full",
                 state === "trained" && "bg-ember/15 ring-1 ring-ember/40 shadow-[0_0_12px_var(--color-ember-glow)]",
+                state === "checkedIn" && "bg-ember/10 ring-1 ring-ember/40",
                 state === "passed" && "border-2 border-ember",
                 state === "missed" && "border border-white/30",
                 state === "planned" && "border border-dashed border-white/30",
@@ -136,6 +135,7 @@ function WeekStrip({ dots, reduce }: { dots: WeekDot[]; reduce: boolean }) {
               initial={reduce ? false : { scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
               transition={reduce ? { duration: 0 } : { ...spring.bouncy, delay: 0.15 + i * 0.04 }}>
               {state === "trained" && <EmberIcon name="streak" size={26} />}
+              {state === "checkedIn" && <Check size={18} strokeWidth={2.5} className="text-ember" />}
               {state === "passed" && <EmberIcon name="pass" size={24} />}
               {state === "rest" && !future && <span className="h-1.5 w-1.5 rounded-full bg-white/25" />}
             </motion.span>
@@ -171,7 +171,7 @@ function SavesRow({ passes, reduce }: { passes: number; reduce: boolean }) {
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Streak saves">
         <p className="text-sm text-text-muted">
-          A save covers a missed training day so your streak lives on, and you earn one every {PASS_RULE.days} streak days, up to {PASS_RULE.max}.
+          A save covers a missed day so it still adds to your streak, and you earn one every {PASS_RULE.days} streak days, up to {PASS_RULE.max}.
         </p>
       </Sheet>
     </>

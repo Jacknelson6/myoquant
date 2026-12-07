@@ -42,13 +42,13 @@ Supported transport: **Streamable HTTP**, stateless JSON responses. Every reques
 | `get_active_workout` | Current session, sets with their engine targets, reasons, reps left, week, feedback, and the owning block's week sets and proposals | `data:read` |
 | `export_plan` | A plan as Markdown, the same text as the app's Copy as markdown, plus the app's download file name | `data:read` |
 | `list_share_links` | Your plan share links (public url, plan, made, live or revoked), newest first; never anyone else's | `data:read` |
-| `get_recovery` | Soreness check-ins (per muscle, 0 to 2) and week 1 stimulus checks (challenge and pump, 0 to 3) per finished session, newest first and paged, plus the in-progress workout's check-in. `wearable` is the connected wearable's provider and status, or null; wearable readings are never returned (ADR 0004) | `data:read` |
+| `get_recovery` | Soreness check-ins (per muscle, 0 to 2) and week 1 stimulus checks (challenge and pump, 0 to 3) per finished session, newest first and paged, plus the in-progress workout's check-in. `restCheckins` are the lifter's Rest day check-ins (day, soreness per recently trained muscle 0 = fresh to 2 = sore, sleep, energy), newest day first, filtered by `from`/`to` and paged with the same `offset`/`limit`. `wearable` is the connected wearable's provider and status, or null; wearable readings are never returned (ADR 0004) | `data:read` |
 | `get_weekly_reviews` | Ember's weekly reviews, newest first and paged: each review's `id`, the text as the app shows it (summary, headline, points) and each shown suggestion with its `index`, its decision and `canDecide` (the review card still offers it) | `data:read` |
 | `get_learning` | The Learn path: lessons finished, the next lesson (and whether Ember recommended it), each unit's progress | `data:read` |
 | `preview_change` | Validate a typed operation and return an exact diff | Operation's write scope |
 | `apply_change` | Atomically apply an authorized preview | Preview's write scope |
 | `list_changes`, `preview_undo` | Audit receipts and safe undo previews | Read / original write scope |
-| `export_data` | Revision-consistent, paginated export of all synced sections | `data:export` |
+| `export_data` | Revision-consistent, paginated export of all synced sections (profile, preferences, mesocycles, history, restCheckins) | `data:export` |
 
 Every grant receives `data:read`. Additional permissions are chosen on the consent screen. Write and export tools are hidden from read-only grants. Scope checks are repeated inside Supabase transactions.
 
@@ -57,7 +57,7 @@ Every grant receives `data:read`. Additional permissions are chosen on the conse
 | Scope | Actions |
 | --- | --- |
 | `plans:write` | `create_mesocycle`, `set_mesocycle_active`, `edit_week`, `skip_week`, `duplicate_plan`, `end_plan`, `rename_plan`, `delete_plan`, `create_share_link`, `revoke_share_link`, `decide_review_suggestion` (deprecated aliases: `create_routine`, `set_routine_active`, `rename_routine` for `rename_plan`, `delete_unused_routine` for `delete_plan`) |
-| `workouts:write` | `start_workout`, `log_set`, `edit_active_workout`, `set_workout_feedback`, `set_exercise_feedback`, `set_workout_note`, `finish_workout`, `cancel_workout` |
+| `workouts:write` | `start_workout`, `log_set`, `edit_active_workout`, `set_workout_feedback`, `set_exercise_feedback`, `set_workout_note`, `log_rest_checkin`, `finish_workout`, `cancel_workout` |
 | `settings:write` | `update_settings` |
 | `library:write` | `set_favorite`, `save_custom_exercise`, `remove_custom_exercise`, `save_custom_split`, `remove_custom_split` |
 
@@ -77,9 +77,11 @@ Each one previews an exact diff, applies atomically, can be undone with `preview
 
 ## Settings and notes (app and MCP)
 
-`update_settings` reaches every profile field the app edits: `name`, `trainingAge` (experience), `goals` (ranked, most important first; a lone `goal` moves that goal to the top of the list, as in the app), `dietPhase`, `availableDays`, `weightUnit`, `autoProgression` and `notes`. `volumeLandmarks` sets per-muscle overrides of Keep (`mv`), Grow (`mev`), Sweet spot (`mav`) and Limit (`mrv`): whole weekly sets from 0 to 40 in that order, as the app's editor keeps them. `"automatic"` in place of a muscle's numbers removes its override, like the app's "Make automatic": experience defaults plus the limit learned from training, then the eating phase (`get_profile` `effectiveVolumeLandmarks`).
+`update_settings` reaches every profile field the app edits: `name`, `trainingAge` (experience), `goals` (ranked, most important first; a lone `goal` moves that goal to the top of the list, as in the app), `dietPhase`, `availableDays`, `weightUnit`, `autoProgression` and `notes`. `volumeLandmarks` sets per-muscle overrides of Keep (`mv`), Grow (`mev`), Sweet spot (`mav`) and Limit (`mrv`): whole weekly sets from 0 to 40 in that order, as the app's editor keeps them. `"automatic"` in place of a muscle's numbers removes its override, like the app's "Make automatic": experience defaults plus the limit learned from training (Sessions, Rest day check-ins and "Recovering well?" answers), then the eating phase (`get_profile` `effectiveVolumeLandmarks`).
 
 `set_workout_note` (`workouts:write`) adds, replaces or (with an empty string) clears the note on a finished workout, named by its `mesocycleId` and `completedAt` from `get_workout_history`. It writes the plan's record and the history row; sets, times and the rest of the feedback stay as logged. The workout in progress takes its note through `set_workout_feedback`; anything else is refused with `workout_not_finished`.
+
+`log_rest_checkin` (`workouts:write`) saves a Rest day check-in the lifter reports ("I slept badly and my legs are sore") with the app card's rules (`src/lib/training/rest-checkin.ts`): `day` (required: the lifter's own local calendar day, YYYY-MM-DD; the server may run in UTC, so the AI sends the lifter's date rather than relying on the server's clock. Only today is taken, no backfill: the server accepts the UTC day plus one day either side for time zones, anything else is `invalid_day`), `soreness` per muscle (0 fresh, 1 okay, 2 sore; only muscles trained in the 3 days up to that day, else `muscle_not_trained` naming the ones that can be rated), `sleep` (good, ok, poor) and `energy` (fresh, okay, run_down), at least one answer. Answers are added to that day's check-in; the same answers again make no change. Undoable: undo puts back the earlier answers or removes a check-in the connector created. These are the lifter's own answers, so `get_recovery` returns them; Oura readings never are (ADR 0004).
 
 `create_share_link` (`plans:write`) stores the same frozen snapshot as the app's Share plan (`src/lib/plan-export.ts`) in `plan_shares`, so the link opens on the public `/p?s=<slug>` page like one made in the app; the preview summary carries the url. Undo takes the link down. `revoke_share_link` revokes one of your live links by slug (`list_share_links`); the page then shows the link is gone. Undo brings the same link and snapshot back. Share writes move the revision, whether the connector or the app makes them (migrations `20261212000000_agent_share_links.sql`, `20261216000000_review_fixes.sql`), so a preview or undo made before an app share change is refused with `revision_conflict` or `undo_conflict`; revoking an already revoked link is `share_revoked`.
 
@@ -87,7 +89,7 @@ Each one previews an exact diff, applies atomically, can be undone with `preview
 
 `decide_review_suggestion` (`plans:write`, like the plan change it makes) applies or dismisses one of Ember's weekly review suggestions: `{ reviewId, suggestionId, decision: "apply" | "dismiss" }`, with `reviewId` the review's `id` and `suggestionId` the suggestion's `index` from `get_weekly_reviews`. The review card and the connector run the same rules (`src/lib/review/decide.ts`) through the same `prepareChange` case: the card's Apply and Dismiss call it on the device's state (`decideOnCard`), the connector on the lifter's synced data.
 
-- **Apply** makes the card's plan change to the week after the review (a set change or a swap through `edit_week`'s rules, or the deload moved up) and records the decision, in one change. A Limit (MRV) overshoot is a warning, as when the lifter taps Apply. Undo puts back both the plan and the decision.
+- **Apply** makes the card's plan change to the week after the review (a set change or a swap through `edit_week`'s rules, or the deload moved up) and records the decision, in one change. Over a Limit (MRV) it asks "Recovering well?" first, as the card does (see below). Undo puts back both the plan and the decision.
 - **Dismiss** records only the decision.
 - Refusals: `review_not_found` (no such review in the account), `suggestion_not_found` (no suggestion at that index), `suggestion_already_decided`, `suggestion_not_visible` (the card no longer offers it: its plan is not the active plan, the review is not of the plan's latest reviewable week, or `visibleProposals` hides it, as for a deload that is too early or a set increase next to a pending deload), `workout_in_progress` (Apply never changes the plan under a workout; Dismiss is fine), plus the suggestion's own codes (`unknown_target`, `no_change`, `invalid_swap`, `unknown_exercise`, `deload_too_early`, `deload_not_earlier`).
 
@@ -122,6 +124,8 @@ For example, an agent can reduce next week's pressing sets or swap an exercise w
 
 `preview_change` saves a 15-minute preview in Supabase and returns its ID, base revision, summary, exact diff and warnings. It does not modify training data. `apply_change` requires `confirmed: true`, meaning the agent has checked the exact change against the user's authorization. The client should use its normal tool approval controls; this is not a separate human approval screen in Myoquant.
 
+**"Recovering well?"** A change that would put a muscle over its Limit (MRV), from `edit_week` or an applied review suggestion, is never refused. Its preview carries `recoveringWell`: the `question`, the muscles `over` (weighted sets and Limit), a one-line `note` and the `trimmed` alternative (summary, warnings, diff). Ask the lifter the question, then pass the answer to `apply_change` as `recoveringWell`: `true` applies the change as previewed and records a good-recovery mark for each muscle and week on the plan, `false` applies the trimmed change (the extra sets cut back to the Limit). Without an answer the apply is refused with `recovering_well_required`. The app's plan editor and weekly review card ask the same question with the same rule (`src/lib/training/over-limit.ts`).
+
 Every app mutation increments the user's data revision. Apply locks that user's transaction, revalidates the credential and required scope, checks the preview revision, applies all changed rows, advances the agent epoch, and records an audit receipt in one transaction.
 
 Use a unique 8 to 128 character idempotency key for each apply. After a network timeout, retry the **same preview and same key**. Supabase returns the original receipt. A reused key with another preview fails. If data changed after a preview, make a new preview from a fresh read.
@@ -147,7 +151,8 @@ Every refusal comes back with a stable code and one plain sentence the agent can
 | `preview_expired` | The preview is older than 15 minutes | Preview the change again |
 | `revision_conflict` | Data changed after the preview | Read again, then preview again |
 | `history_is_immutable` | Finished workout history is locked | Only its note can change (`set_workout_note`) |
-| `over_limit` | A week edit puts a muscle over its Limit (MRV) | Reduce its sets or change its landmarks first |
+| `recovering_well_required` | The preview goes over a Limit and `apply_change` had no `recoveringWell` | Ask the lifter "Recovering well?" and apply again with the answer |
+| `muscle_not_trained` | `log_rest_checkin` rated soreness for a muscle not trained in the last 3 days | Rate only the muscles the message names |
 | `insufficient_scope` | The grant lacks the permission | Reconnect and approve the permission |
 | `rate_limit_exceeded` | Too many calls (HTTP 429) | Wait `Retry-After` seconds (also `retryAfter` in the body) |
 
@@ -159,7 +164,7 @@ The full list of database refusals and their sentences is `REFUSALS` in `src/lib
 
 ## Parity with the app
 
-`tests/connector-parity.test.ts` reads every action the app can take from its source (store actions, outbox writes, database calls and edge function calls) and fails unless each has a matching connector action or tool, or a stated reason it is left out. Left out on purpose: wearable readings and settings (ADR 0004), connection management and Delete my data (lifter only), backup restore, and screen-only state. Applying or dismissing Ember's review suggestions matches `decide_review_suggestion`. A new app action needs a connector action or an entry with its reason there.
+`tests/connector-parity.test.ts` reads every action the app can take from its source (store actions, outbox writes, database calls and edge function calls) and fails unless each has a matching connector action or tool, or a stated reason it is left out. Left out on purpose: wearable readings and settings (ADR 0004), connection management and Delete my data (lifter only), backup restore, and screen-only state. Applying or dismissing Ember's review suggestions matches `decide_review_suggestion`. The app's Rest day check-in (`saveRestCheckin`, outbox `restCheckinUpsert`) matches `log_rest_checkin` and `get_recovery`. A new app action needs a connector action or an entry with its reason there.
 
 The guide resource (`myoquant://guide`) lists every tool the grant has with its permission and description, and every `preview_change` action with the permission it needs.
 

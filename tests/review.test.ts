@@ -8,6 +8,8 @@ import { afterLoad, decideOnCard, errorCopy, reviewableWeek, showReviewCard, spl
 import { exerciseCatalog, prepareChange } from "../src/lib/agents/domain.ts";
 import { EXERCISE_DATABASE, getExerciseById } from "../src/lib/exercises.ts";
 import { completeSlot, completeThroughWeek, fixtureCustomExercise, fixtureSnapshot, NOW } from "./fixtures.ts";
+import { localDay } from "../src/lib/training/recovery.ts";
+import type { RestCheckin } from "../src/lib/training/types.ts";
 
 const lookupFor = (state: ReturnType<typeof fixtureSnapshot>) => (id: string) => exerciseCatalog(state).find(e => e.id === id);
 const setSets = (targetSets: number, workoutId = "workout-a", exerciseId = "bb-flat-bench") =>
@@ -273,4 +275,34 @@ test("volume rows list shortfalls first and skip muscles without a target", () =
     { muscle: "Abs", setsDone: 4, rampTarget: null },
   ]);
   assert.deepEqual(rows.map(r => [r.muscle, r.status]), [["Biceps", "under"], ["Quads", "on"], ["Hamstrings", "over"]]);
+});
+
+test("review input carries the reviewed week's rest day check-ins with the weekday, and nothing outside the week", () => {
+  const DAY = 86_400_000;
+  const state = fixtureSnapshot(); completeSlot(state, 1); completeSlot(state, 1, 1);
+  const meso = state.mesocycles[0];
+  // Week 1 runs from its first Session (5 days back) until the first Session of week 2 (today).
+  meso.completedWorkouts![0].completedAt = NOW - 5 * DAY;
+  meso.completedWorkouts![1].completedAt = NOW - 3 * DAY;
+  completeSlot(state, 2);
+  const day = (n: number) => localDay(NOW - n * DAY);
+  const weekday = (n: number) => new Date(NOW - n * DAY).toLocaleDateString("en-US", { weekday: "long" });
+  const checkins: RestCheckin[] = [
+    { day: day(6), soreness: {}, sleep: "good", updatedAt: 1 }, // before the week
+    { day: day(4), soreness: { Chest: 2 }, sleep: "poor", energy: "run_down", updatedAt: 1 },
+    { day: day(2), soreness: {}, energy: "fresh", updatedAt: 1 },
+    { day: day(0), soreness: {}, sleep: "ok", updatedAt: 1 }, // week 2 has started
+  ];
+  const input = buildReviewInput(meso, 1, getExerciseById, state.profile!.volumeLandmarks, null, undefined, checkins);
+  assert.deepEqual(input.restCheckins, [
+    { day: day(4), weekday: weekday(4), sleep: "poor", energy: "run_down", soreness: { Chest: 2 } },
+    { day: day(2), weekday: weekday(2), energy: "fresh" },
+  ]);
+  assert.equal("restCheckins" in buildReviewInput(meso, 1, getExerciseById, null), false, "no check-ins, no field");
+  assert.equal("restCheckins" in buildReviewInput(meso, 1, getExerciseById, null, null, undefined, [checkins[0]]), false);
+});
+
+test("the review prompt may name weekday patterns from rest day check-ins", () => {
+  assert.match(REVIEW_SYSTEM_PROMPT, /restCheckins/);
+  assert.match(REVIEW_SYSTEM_PROMPT, /weekday/);
 });

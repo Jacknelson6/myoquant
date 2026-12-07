@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createMcpHandler } from "../src/lib/agents/http.ts";
 import { AgentError, type AgentRepository, type Identity, type Preview, type Snapshot } from "../src/lib/agents/types.ts";
-import { prepareChange } from "../src/lib/agents/domain.ts";
+import { answeredChange, prepareChange } from "../src/lib/agents/domain.ts";
 import { scopes, type Scope } from "../src/lib/agents/schema.ts";
 import { analytics, trainingHistory } from "../src/lib/agents/analytics.ts";
 import { progressFor } from "../src/lib/progress/engine.ts";
@@ -30,9 +30,9 @@ function backend(readOnly: boolean | Scope[] = false, initial: Snapshot = fixtur
     authenticate: async () => { calls++; check(); return identity; },
     snapshot: async () => { check(); return structuredClone(state); },
     preview: async (revision, change) => { check(); const draft = { ...change, id: crypto.randomUUID(), revision, expiresAt: new Date(Date.now() + 900000).toISOString() }; drafts.set(draft.id, draft); return draft; },
-    apply: async (previewId, key) => {
+    apply: async (previewId, key, recoveringWell) => {
       check(); const prior = receipts.get(key); if (prior) { if (prior.previewId !== previewId) throw new AgentError("idempotency_conflict", "Key reused."); return prior; }
-      const draft = drafts.get(previewId); assert.ok(draft);
+      const draft = answeredChange(drafts.get(previewId)!, recoveringWell);
       if (draft.revision !== state.revision) throw new AgentError("revision_conflict", "Create a fresh preview.");
       if (!identity.scopes.includes(draft.scope)) throw new AgentError("insufficient_scope", "Scope missing.");
       state = applyPatch(state, draft.patch); state.revision++; state.epoch++;
@@ -94,6 +94,42 @@ test("MCP preview leaves data untouched, applies once and reads the new state", 
     assert.equal(db.read().profile?.name, "New name");
     assert.equal(db.read().revision, 8);
   } finally { await client.close(); }
+});
+
+test("an over-limit edit previews Recovering well? and apply_change takes the lifter's answer", async () => {
+  const tight = fixtureSnapshot();
+  tight.profile!.volumeLandmarks.Chest = { mv: 1, mev: 2, mav: 4, mrv: 6 };
+  const edit = { action: "edit_week", mesocycleId: "meso-a", week: 1, workouts: tight.mesocycles[0].workouts.map(w => ({ id: w.id, name: w.name, dayOfWeek: w.dayOfWeek,
+    exercises: w.exercises.map(e => ({ exerciseId: e.exerciseId, targetSets: e.exerciseId === "bb-flat-bench" ? 7 : e.targetSets, targetReps: e.targetReps })) })) };
+  const bench = (s: Snapshot) => (s.mesocycles[0].weekWorkouts?.["1"] ?? s.mesocycles[0].workouts)[0].exercises[0].targetSets;
+  const answered = async (recoveringWell?: boolean) => {
+    const { client, db } = await connected(false, tight);
+    try {
+      const result = await client.callTool({ name: "preview_change", arguments: { change: edit } });
+      assert.ok(!result.isError, "an over-limit edit is never refused");
+      const preview = dataOf(result) as { id: string; recoveringWell: { question: string; over: { muscle: string; sets: number; limit: number }[]; note: string; trimmed: { summary: string; diff: unknown[] } } };
+      assert.equal(preview.recoveringWell.question, "Recovering well?");
+      assert.deepEqual(preview.recoveringWell.over.map(o => [o.muscle, o.sets, o.limit]), [["Chest", 7, 6]]);
+      assert.match(preview.recoveringWell.note, /Chest 7 to 6 sets/);
+      assert.ok(preview.recoveringWell.trimmed.diff.length, "the trimmed alternative is shown");
+      assert.ok(!("patch" in preview.recoveringWell.trimmed));
+      const receipt = await client.callTool({ name: "apply_change", arguments: { previewId: preview.id, idempotencyKey: "answer-0001", confirmed: true,
+        ...(recoveringWell === undefined ? {} : { recoveringWell }) } });
+      return { receipt, state: db.read() };
+    } finally { await client.close(); }
+  };
+  const missing = await answered();
+  assert.equal(missing.receipt.isError, true);
+  assert.match(JSON.stringify(missing.receipt.content), /recovering_well_required/);
+  assert.equal(bench(missing.state), 4, "nothing changes without an answer");
+  const yes = await answered(true);
+  assert.ok(!yes.receipt.isError);
+  assert.equal(bench(yes.state), 7);
+  assert.deepEqual(yes.state.mesocycles[0].goodRecoveryWeeks, [{ muscle: "Chest", week: 1 }]);
+  const no = await answered(false);
+  assert.ok(!no.receipt.isError);
+  assert.equal(bench(no.state), 6);
+  assert.equal(no.state.mesocycles[0].goodRecoveryWeeks, undefined);
 });
 
 test("read-only keys cannot discover or call write/export tools", async () => {
@@ -297,6 +333,20 @@ test("analytics reports engine week decisions, reps left and trends instead of l
   assert.ok(Array.isArray(engine.proposals));
 });
 
+test("get_progress counts the lifter's Rest day check-ins like the app (daily streak and check-in XP)", async () => {
+  const snap = fixtureSnapshot(); completeThroughWeek(snap, 1);
+  const day = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  snap.restCheckins = [1, 2, 3].map(n => ({ day: day(NOW - n * 864e5), soreness: {}, updatedAt: NOW - n * 864e5 }));
+  const app = progressFor(snap, NOW);
+  assert.ok(app.xp.bySource.restCheckin > 0);
+  const { client } = await connected(true, snap);
+  try {
+    const progress = dataOf(await client.callTool({ name: "get_progress", arguments: {} }));
+    assert.deepEqual(progress.streak, JSON.parse(JSON.stringify(app.streak)));
+    assert.deepEqual(progress.xp, JSON.parse(JSON.stringify(app.xp)));
+  } finally { await client.close(); }
+});
+
 test("get_progress returns the progress engine's output for the snapshot and writes nothing", async () => {
   const snap = fixtureSnapshot(); completeThroughWeek(snap, 1);
   for (const readOnly of [true, false]) {
@@ -413,4 +463,25 @@ test("share links and export (#71): links via preview and apply under plans:writ
     const attempt = await reader.client.callTool({ name: "preview_change", arguments: { change: { action: "create_share_link", mesocycleId: "meso-a" } } });
     assert.match(JSON.stringify(attempt.content), /insufficient_scope/);
   } finally { await reader.client.close(); }
+});
+
+test("get_profile's learned limits include rest day check-ins (#85)", async () => {
+  const state = fixtureSnapshot();
+  const DAY = 86_400_000, start = new Date(2026, 0, 5, 18).getTime();
+  const day = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const meso = state.mesocycles[0];
+  meso.active = false; meso.durationWeeks = 6; meso.createdAt = start - DAY;
+  meso.completedWorkouts = [10, 11, 12, 13, 14, 10].map((reps, i) => ({ workoutId: meso.workouts[0].id, week: i + 1, completedAt: start + i * 7 * DAY,
+    checkIn: i ? { Chest: 1 as const } : undefined,
+    exercises: [{ exerciseId: "bb-flat-bench", targetSets: i === 5 ? 6 : 12, targetReps: reps,
+      sets: Array.from({ length: i === 5 ? 6 : 12 }, () => ({ weight: 60, reps, completed: true, target: { weight: 60, reps } })) }] }));
+  const without = effectiveLandmarks({ profile: state.profile!, mesocycles: state.mesocycles }).Chest.mrv;
+  state.restCheckins = [0, 1, 2, 3].map(i => ({ day: day(start + i * 7 * DAY + 2 * DAY), soreness: { Chest: 2 as const }, updatedAt: start + i * 7 * DAY + 2 * DAY }));
+  const { client } = await connected(true, state);
+  try {
+    const profile = dataOf(await client.callTool({ name: "get_profile", arguments: {} }));
+    const chest = (profile.effectiveVolumeLandmarks as Record<string, { mrv: number }>).Chest;
+    assert.ok(chest.mrv < without, `lingering soreness lowered the limit: ${chest.mrv} vs ${without}`);
+    assert.deepEqual(profile.effectiveVolumeLandmarks, effectiveLandmarks({ profile: state.profile!, mesocycles: state.mesocycles, restCheckins: state.restCheckins }));
+  } finally { await client.close(); }
 });

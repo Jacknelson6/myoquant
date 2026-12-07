@@ -307,7 +307,7 @@ function LiftCard() {
 
 function XpRows() {
   const rows: [string, number][] = [["Session", XP_TABLE.session], ["Hard set", XP_TABLE.hardSet], ["New best", XP_TABLE.personalBest],
-    ["Perfect week", XP_TABLE.perfectWeek], ["Lesson", XP_TABLE.lesson]];
+    ["Perfect week", XP_TABLE.perfectWeek], ["Lesson", XP_TABLE.lesson], ["Rest day check-in", XP_TABLE.restCheckin]];
   return (
     <div className="card-flat w-full divide-y divide-white/[0.06]">
       {rows.map(([label, xp]) => (

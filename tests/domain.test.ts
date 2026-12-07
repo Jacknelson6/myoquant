@@ -100,17 +100,19 @@ test("week edits reject unknown or duplicate exercises", () => {
   rejectsChange(state, duplicate, /only once per workout/);
 });
 
-test("week edits reject excess recoverable volume and warn above adaptive volume", () => {
+test("week edits ask Recovering well? over a Limit and warn above the Sweet spot", () => {
   const state = fixtureSnapshot();
   state.profile!.volumeLandmarks.Chest = { mv: 1, mev: 2, mav: 4, mrv: 6 };
   const operation = weekEdit(state); operation.workouts[0].exercises[0].targetSets = 7;
-  assert.throws(() => prepareChange(state, operation, NOW), (e: unknown) => e instanceof AgentError && e.code === "over_limit" && /over its Limit of 6/.test(e.message) && !/MRV/.test(e.message));
+  const asked = prepareChange(state, operation, NOW);
+  assert.equal(asked.recoveringWell?.question, "Recovering well?");
+  assert.doesNotMatch(asked.warnings.join(" "), /MAV|MRV/);
   operation.workouts[0].exercises[0].targetSets = 5;
   // The lifter reads these in the app (Apply on a weekly review): Sweet spot and Limit, never MAV or MRV.
   const sweet = prepareChange(state, operation, NOW).warnings.join(" ");
   assert.match(sweet, /Chest is above its Sweet spot/); assert.doesNotMatch(sweet, /MAV|MRV/);
   operation.workouts[0].exercises[0].targetSets = 7;
-  const limit = prepareChange(state, operation, NOW, undefined, { allowAboveMrv: true }).warnings.join(" ");
+  const limit = prepareChange(state, operation, NOW, undefined, { recoveringWell: true }).warnings.join(" ");
   assert.match(limit, /Chest is above its Limit: 7 weighted sets \(Limit 6\)/); assert.doesNotMatch(limit, /MAV|MRV/);
 });
 

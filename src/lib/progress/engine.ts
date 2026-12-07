@@ -8,6 +8,7 @@ import { plannedSetsFor } from "../training/engine/volume.ts";
 import { calendarWeek } from "../home-summary.ts";
 import { workoutsForWeek } from "../training/weeks.ts";
 import { estimate1RM, isLoggedSet } from "../training/metrics.ts";
+import { isDay, midnightOfDay, possibleToday } from "../training/recovery.ts";
 import { blockFinished, lessonsDueFor, weekFinished, type ConceptId } from "./curriculum.ts";
 import { finishedLessons } from "./learn.ts";
 import { ALL_MUSCLE_GROUPS } from "../training/types.ts";
@@ -29,6 +30,8 @@ export const XP_TABLE = {
   finishedMesocycle: 250,
   /** A finished learning-path lesson (learn.ts), once per lesson. Small, so reading never outpaces training. */
   lesson: 20,
+  /** A Rest day check-in, once per day. On the order of a hard set, never near a Session. */
+  restCheckin: 5,
   /** XP from level 1 to level 2. */
   levelBase: 300,
   /** Each later level needs this much more than the one before. */
@@ -36,23 +39,33 @@ export const XP_TABLE = {
 } as const;
 
 /**
- * What one day of the streak was: `trained`, `rest` (nothing planned for it, or before the streak), `missed` (a
- * planned training day that was not trained and broke the streak), `passed` (missed, but a pass covered it),
- * `planned` (today or later, still needed to finish the week's Sessions).
+ * What one day of the streak was: `trained`, `checkedIn` (a rest day with a Rest day check-in), `rest` (a rest day
+ * before the daily rule, today before anything happened, or a day with no streak to keep), `missed` (a day that broke
+ * the streak: a planned training day not trained, or from DAILY_STREAK_FROM a rest day with no check-in), `passed`
+ * (missed, but a pass covered it), `planned` (today or later, still needed to finish the week's Sessions).
  */
-export type DayState = "trained" | "rest" | "missed" | "passed" | "planned";
+export type DayState = "trained" | "checkedIn" | "rest" | "missed" | "passed" | "planned";
+
+/**
+ * Local midnight of the first day of the daily streak rule (spec #81, #84): Monday 7 December 2026, the release
+ * of the Rest day check-in. From this day a past rest day keeps the streak only with a check-in; earlier rest days keep
+ * counting as they always did, so no existing streak shrinks on upgrade. Built in local time, like every streak day.
+ */
+export const DAILY_STREAK_FROM = new Date(2026, 11, 7).getTime();
 
 export interface WeekDot {
   /** Local midnight that starts the day. */
   date: number;
   /** A Session was finished that day. */
   trained: boolean;
+  /** A Rest day check-in was saved for that day. */
+  checkedIn: boolean;
   isToday: boolean;
   state: DayState;
 }
 
 /** What XP was earned for. */
-export type XpSource = "session" | "hardSet" | "personalBest" | "perfectWeek" | "finishedDeload" | "finishedMesocycle" | "lesson";
+export type XpSource = "session" | "hardSet" | "personalBest" | "perfectWeek" | "finishedDeload" | "finishedMesocycle" | "lesson" | "restCheckin";
 
 export interface Level { total: number; level: number; intoLevel: number; toNextLevel: number }
 
@@ -84,17 +97,35 @@ export interface Progress {
   records: { heaviestLift: { exerciseId: string; weight: number; reps: number } | null };
 }
 
+/** Inputs to progressFor that are not Session history. Rest day check-ins come from snapshot.restCheckins. */
+export interface ProgressOptions {
+  /** First day of the daily streak rule; tests of the earlier rule pass Infinity. */
+  dailyStreakFrom?: number;
+}
+
+/** Check-in days of a RestCheckin list. */
+function restCheckinDays(checkins: readonly { day: string }[] | undefined): string[] {
+  return (checkins ?? []).map(c => c.day);
+}
+
 /**
  * `learned` is progressSeen.learned (finished path lessons); each real lesson earns XP_TABLE.lesson once. It is not in
  * the Snapshot, so callers without it (the AI connector) simply leave lesson XP out.
  */
-export function progressFor(snapshot: Snapshot, now: number, learned: readonly string[] = []): Progress {
+export function progressFor(snapshot: Snapshot, now: number, learned: readonly string[] = [], options: ProgressOptions = {}): Progress {
   const list = sessions(snapshot.mesocycles, now);
   const catalog = new Map([...EXERCISE_DATABASE, ...snapshot.preferences.customExercises].map(e => [e.id, e]));
   const availableDays = snapshot.profile?.availableDays ?? 1;
-  const facts = (upTo: SessionFact[], at: number) => factsFor(upTo, at, availableDays, snapshot.mesocycles, id => catalog.get(id));
+  const days = restCheckinDays(snapshot.restCheckins);
+  const checkedIn = checkedInDays(days);
+  const daily = { checkedIn, from: options.dailyStreakFrom ?? DAILY_STREAK_FROM };
+  const facts = (upTo: SessionFact[], at: number) => factsFor(upTo, at, availableDays, snapshot.mesocycles, id => catalog.get(id), daily);
   const { streak, bySource, badgeValues } = facts(list, now);
   bySource.lesson = finishedLessons(learned).length * XP_TABLE.lesson;
+  // Compared as calendar days, not through the clock's time zone: the AI connector's server may run in UTC while the
+  // lifter's today is already tomorrow there. No lifter can have checked in past possibleToday's latest day.
+  const latest = possibleToday(now).latest;
+  bySource.restCheckin = new Set([...days].filter(day => isDay(day) && day <= latest)).size * XP_TABLE.restCheckin;
   const xp = { ...levelFor(sum(bySource)), bySource };
   return {
     streak: { current: streak.current, longest: streak.longest, weekDots: streak.weekDots, passes: streak.passes,
@@ -108,10 +139,20 @@ export function progressFor(snapshot: Snapshot, now: number, learned: readonly s
 
 interface Facts { streak: StreakFacts; bySource: Record<XpSource, number>; badgeValues: Record<BadgeId, number> }
 
+/** The daily streak rule's inputs: local midnights with a Rest day check-in, and the rule's first day. */
+interface DailyRule { checkedIn: ReadonlySet<number>; from: number }
+
+/** Local midnights of "YYYY-MM-DD" days; malformed days are skipped. */
+function checkedInDays(days: Iterable<string>): Set<number> {
+  const out = new Set<number>();
+  for (const day of days) { const t = midnightOfDay(day); if (t !== undefined) out.add(t); }
+  return out;
+}
+
 /** Streak, XP by source and badge values for a run of Sessions, as of `now`. */
 function factsFor(list: SessionFact[], now: number, availableDays: number, mesocycles: Mesocycle[],
-  lookup: (id: string) => Exercise | undefined): Facts {
-  const streak = streakFor(list, now, availableDays);
+  lookup: (id: string) => Exercise | undefined, daily: DailyRule): Facts {
+  const streak = streakFor(list, now, availableDays, daily);
   const bySource = xpFor(list, lookup);
   bySource.perfectWeek = streak.perfectWeeks * XP_TABLE.perfectWeek;
   let finishedBlocks = 0, deloads = 0;
@@ -218,7 +259,7 @@ function plannedSets(meso: Mesocycle, week: number, muscle: MuscleGroup, lookup:
 }
 
 function xpFor(list: SessionFact[], lookup: (id: string) => Exercise | undefined): Record<XpSource, number> {
-  const xp: Record<XpSource, number> = { session: 0, hardSet: 0, personalBest: 0, perfectWeek: 0, finishedDeload: 0, finishedMesocycle: 0, lesson: 0 };
+  const xp: Record<XpSource, number> = { session: 0, hardSet: 0, personalBest: 0, perfectWeek: 0, finishedDeload: 0, finishedMesocycle: 0, lesson: 0, restCheckin: 0 };
   const hardSets = new Map<string, number>(); // per block week and muscle
   const best = new Map<string, number>(); // best estimated max per Exercise so far
   for (const s of list) {
@@ -290,14 +331,19 @@ interface StreakFacts {
  * when it is needed: once the days left in the week (Monday to Sunday) are fewer than the Sessions still to do, each
  * day that passes untrained is a missed planned day. Every other untrained day is a rest day.
  *
- * - A trained day and a rest day both keep the streak alive and add a day; rest days never start a streak.
- * - A missed planned day spends a pass when one is held (the streak holds but does not grow), else breaks it.
+ * - A trained day and a checked-in rest day (a Rest day check-in) keep the streak alive and add a day. A check-in
+ *   never stands in for a Session: on a planned training day it changes nothing.
+ * - Daily rule (from `daily.from`): a past rest day with no check-in is missed like a planned day. Before it, every rest
+ *   day kept the streak and added a day once a streak had started, so history before the switch is unchanged.
+ * - A missed day spends a pass when one is held, and the saved day still adds a day; with none it holds the streak
+ *   (no growth, no reset, no progress toward a pass) and shows as missed. The streak resets to 0 only after a whole calendar week (Monday
+ *   to Sunday, fully past) with no Session and no Rest day check-in.
  * - Every `PASS_RULE.days` streak days earn a pass, up to `PASS_RULE.max`.
- * - Today adds once trained and never breaks anything while it is still open.
+ * - Today adds once trained or checked in (when it can be a rest day) and never breaks anything while it is still open.
  * - The week of the first Session only asks for as many Sessions as days were left in it (for the streak; a perfect
  *   week always needs every planned Session).
  */
-function streakFor(list: SessionFact[], now: number, availableDays: number): StreakFacts {
+function streakFor(list: SessionFact[], now: number, availableDays: number, daily: DailyRule): StreakFacts {
   const today = dayStart(now), thisWeek = calendarWeek(now).start;
   const perDay = new Map<number, number>();
   for (const s of list) perDay.set(dayStart(s.at), (perDay.get(dayStart(s.at)) ?? 0) + 1);
@@ -305,6 +351,13 @@ function streakFor(list: SessionFact[], now: number, availableDays: number): Str
   let run = 0, longest = 0, passes = 0, towardPass = 0, perfectWeeks = 0;
   const weeks: StreakWeek[] = [];
   let weekDots: WeekDot[] = [];
+  // A missed day spends a held pass (the saved day still adds); with none it holds the streak. Only an empty week resets it.
+  const miss = (): DayState => {
+    if (passes > 0) { passes--; covered = true; return "passed"; }
+    broke = true;
+    return "missed";
+  };
+  let broke = false, covered = false;
   const grow = (): boolean => {
     run++;
     if (++towardPass < PASS_RULE.days) return false;
@@ -314,39 +367,47 @@ function streakFor(list: SessionFact[], now: number, availableDays: number): Str
     return true;
   };
   for (let week = calendarWeek(first).start; week <= thisWeek; week = addDays(week, 7)) {
-    const inWeek = list.filter(s => calendarWeek(s.at).start === week);
-    const firstIndex = week === calendarWeek(first).start ? dayIndex(first, week) : 0;
-    const planned = weekTarget(inWeek, availableDays);
-    // The first week only asks for the days left in it, so a late start never counts as missed days; a perfect week
-    // still means every planned Session.
-    const target = Math.min(planned, 7 - firstIndex);
+    const { inWeek, planned, target } = weekPlan(list, week, first, availableDays);
     const perfect = inWeek.length > 0 && inWeek.length >= planned;
     if (perfect) perfectWeeks++;
-    let done = 0, owed = 0, broke = false, covered = false, earnedPass = false;
+    let done = 0, owed = 0, earnedPass = false;
+    broke = false; covered = false;
     const days: DayState[] = [];
     for (let i = 0; i < 7; i++) {
       const day = addDays(week, i);
-      const trained = perDay.get(day) ?? 0;
-      if (list.length === 0 || day < first || day > today || (day === today && trained === 0)) {
+      const trained = perDay.get(day) ?? 0, checked = daily.checkedIn.has(day);
+      if (list.length === 0 || day < first || day > today) {
         days.push("rest");
         continue;
       }
       done += trained;
-      // Sessions this week can no longer fit in the days left after this one.
-      const deficit = Math.max(0, target - done - (6 - i));
+      const deficit = overSlack(target, done, i);
       const missed = deficit - owed;
+      if (day === today && trained === 0) {
+        // Still open: a check-in on a day that can be a rest day adds it; nothing breaks until the day is over.
+        if (checked && missed <= 0) { earnedPass = grow() || earnedPass; days.push("checkedIn"); }
+        else days.push("rest");
+        longest = Math.max(longest, run);
+        continue;
+      }
       owed = deficit;
       if (trained > 0) { earnedPass = grow() || earnedPass; days.push("trained"); }
       else if (missed > 0) {
         let state: DayState = "passed";
-        for (let k = 0; k < missed; k++) {
-          if (passes > 0) { passes--; covered = true; }
-          else { run = 0; towardPass = 0; broke = true; state = "missed"; }
-        }
+        for (let k = 0; k < missed; k++) if (miss() === "missed") state = "missed";
+        // A day a pass saved counts as a streak day, so a held pass is worth more than going without one.
+        if (state === "passed" && run > 0) earnedPass = grow() || earnedPass;
         days.push(state);
-      } else {
+      } else if (checked) {
+        earnedPass = grow() || earnedPass;
+        days.push("checkedIn");
+      } else if (day < daily.from || run === 0) {
         if (run > 0) earnedPass = grow() || earnedPass;
         days.push("rest");
+      } else {
+        const state = miss();
+        if (state === "passed") earnedPass = grow() || earnedPass;
+        days.push(state);
       }
       longest = Math.max(longest, run);
     }
@@ -356,15 +417,68 @@ function streakFor(list: SessionFact[], now: number, availableDays: number): Str
       weekDots = days.map((state, i) => {
         const date = addDays(week, i);
         const trained = (perDay.get(date) ?? 0) > 0;
-        if (date >= today && !trained && still > 0) { still--; state = "planned"; }
-        return { date, trained, isToday: date === today, state };
+        if (date >= today && !trained && state !== "checkedIn" && still > 0) { still--; state = "planned"; }
+        return { date, trained, checkedIn: daily.checkedIn.has(date), isToday: date === today, state };
       });
+    }
+    // A whole calendar week, fully past, with no Session and no Rest day check-in ends the streak.
+    if (addDays(week, 7) <= today && inWeek.length === 0 && !Array.from({ length: 7 }, (_, i) => addDays(week, i)).some(d => daily.checkedIn.has(d))) {
+      run = 0; towardPass = 0;
     }
     if (list.length === 0) break;
     const status: StreakWeek["status"] = perfect ? "perfect" : week === thisWeek ? "open" : broke ? "missed" : covered ? "passed" : "missed";
     weeks.push({ start: week, status, earnedPass });
   }
   return { current: run, longest, passes, perfectWeeks, weeks, towardPass, weekDots };
+}
+
+/**
+ * One calendar week's Session target. The first week only asks for the days left in it, so a late start never counts
+ * as missed days; `planned` (every planned Session) is what a perfect week means.
+ */
+function weekPlan(list: SessionFact[], week: number, first: number, availableDays: number) {
+  const inWeek = list.filter(s => calendarWeek(s.at).start === week);
+  const firstIndex = week === calendarWeek(first).start ? dayIndex(first, week) : 0;
+  const planned = weekTarget(inWeek, availableDays);
+  return { inWeek, planned, target: Math.min(planned, 7 - firstIndex) };
+}
+
+/**
+ * The week's slack rule: how many of the week's Sessions can no longer fit in the days left after day `i` (0 is
+ * Monday) once `done` are done. Above 0 the day is a planned training day; 0 means it can be a rest day.
+ */
+function overSlack(target: number, done: number, i: number): number {
+  return Math.max(0, target - done - (6 - i));
+}
+
+/** Whether today can be a rest day, from the same slack rule the streak uses to decide a missed planned day. */
+export interface RestEligibility {
+  /** No Session today and the Sessions still owed this week fit in the days left after today. */
+  restEligible: boolean;
+  trainedToday: boolean;
+  /** Sessions still to do this calendar week (Monday to Sunday). */
+  owed: number;
+  /** Days left in the week after today. */
+  daysLeft: number;
+}
+
+/**
+ * Today's rest-eligibility (spec #81): the Rest day check-in shows only when this is true; on a must-train day only the
+ * workout shows. Plans stay Sessions per week, so rest days come from slack in the week, never a weekday schedule.
+ */
+export function restEligibility(snapshot: Snapshot, now: number): RestEligibility {
+  const list = sessions(snapshot.mesocycles, now);
+  const today = dayStart(now), week = calendarWeek(now).start;
+  const first = list.length > 0 ? Math.min(dayStart(list[0].at), today) : today;
+  const { inWeek, target } = weekPlan(list, week, first, snapshot.profile?.availableDays ?? 1);
+  const i = dayIndex(today, week);
+  const trainedToday = inWeek.some(s => dayStart(s.at) === today);
+  const doneBefore = inWeek.filter(s => dayStart(s.at) < today).length;
+  const done = inWeek.length;
+  return {
+    restEligible: !trainedToday && overSlack(target, doneBefore, i) === 0,
+    trainedToday, owed: Math.max(0, target - done), daysLeft: 6 - i,
+  };
 }
 
 /** Local midnight that starts the day of `t`. */

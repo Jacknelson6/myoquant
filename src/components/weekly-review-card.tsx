@@ -8,6 +8,7 @@ import type { VolumeStatus } from "@/lib/review/card-logic";
 import type { WeeklyReviewState } from "@/components/home/use-weekly-review";
 import { plural } from "@/lib/home-summary";
 import { cn } from "@/lib/utils";
+import { RecoveringWellSheet } from "./recovering-well-sheet";
 
 const STATUS_TONE: Record<VolumeStatus, Tone> = { under: "ok", on: "good", over: "neutral" };
 const STATUS_LABEL: Record<VolumeStatus, string> = { under: "under target", on: "on target", over: "over target" };
@@ -146,6 +147,7 @@ export function WeeklyReviewCard({ review: r }: { review: WeeklyReviewState }) {
           </motion.div>
         )}
       </AnimatePresence>
+      <RecoveringWellSheet over={r.question} onAnswer={r.answerQuestion} onDismiss={r.dismissQuestion} />
     </div>
   );
 }

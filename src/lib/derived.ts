@@ -1,7 +1,7 @@
 import { getExerciseById } from "./exercises.ts";
 import { weekState, type WeekState } from "./home-summary.ts";
 import { automaticLandmarks, effectiveLandmarks } from "./training/landmarks.ts";
-import type { Mesocycle, MuscleGroup, UserProfile, VolumeLandmarks } from "./training/types.ts";
+import type { Mesocycle, MuscleGroup, RestCheckin, UserProfile, VolumeLandmarks } from "./training/types.ts";
 
 /**
  * Derived values shared by every screen. Each remembers its last inputs (by identity: the store makes new objects
@@ -22,12 +22,12 @@ function lastResult<A extends unknown[], R>(fn: (...args: A) => R): ((...args: A
 type Landmarks = Record<MuscleGroup, VolumeLandmarks>;
 
 /** The landmarks the coach uses right now (see effectiveLandmarks). Null before the profile exists. */
-export const effectiveLandmarksOf = lastResult((profile: UserProfile | null, mesocycles: Mesocycle[]): Landmarks | null =>
-  profile ? effectiveLandmarks({ profile, mesocycles, lookup: getExerciseById }) : null);
+export const effectiveLandmarksOf = lastResult((profile: UserProfile | null, mesocycles: Mesocycle[], restCheckins?: readonly RestCheckin[]): Landmarks | null =>
+  profile ? effectiveLandmarks({ profile, mesocycles, lookup: getExerciseById, restCheckins }) : null);
 
 /** Experience defaults plus the learned Limit, before overrides and the eating phase. */
-export const automaticLandmarksOf = lastResult((profile: UserProfile | null, mesocycles: Mesocycle[]): Landmarks | null =>
-  profile ? automaticLandmarks({ profile, mesocycles, lookup: getExerciseById }) : null);
+export const automaticLandmarksOf = lastResult((profile: UserProfile | null, mesocycles: Mesocycle[], restCheckins?: readonly RestCheckin[]): Landmarks | null =>
+  profile ? automaticLandmarks({ profile, mesocycles, lookup: getExerciseById, restCheckins }) : null);
 
 /**
  * The plan's week state, recomputed when the plan changes or the local day rolls over. `cacheDay` (the local day key)

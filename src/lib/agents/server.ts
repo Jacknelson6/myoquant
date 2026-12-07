@@ -15,7 +15,7 @@ import { getRIRForWeek } from "../rir.ts";
 import { buildSession } from "../training/engine/session.ts";
 import { proposalsFor } from "../training/engine/volume.ts";
 import { explainWeek, owningMesocycle } from "../training/lifecycle.ts";
-import type { Mesocycle, Workout, WorkoutExercise } from "../training/types.ts";
+import type { Mesocycle, RestCheckin, Workout, WorkoutExercise } from "../training/types.ts";
 import type { Snapshot } from "./types.ts";
 import { goalsOf } from "../training/goals.ts";
 import { scrubRecoveryData } from "../wearables/privacy.ts";
@@ -32,13 +32,21 @@ export const TOOLS = ["get_profile", "list_mesocycles", "get_mesocycle", "list_r
   "get_progress", "get_recovery", "get_weekly_reviews", "get_learning", "search_exercises", "list_splits", "get_preferences", "get_active_workout",
   "get_today", "export_plan", "list_share_links", "preview_change", "apply_change", "preview_undo", "list_changes", "export_data"] as const;
 export type ToolName = typeof TOOLS[number];
-const publicPreview = (p: Preview) => ({ id: p.id, revision: p.revision, expiresAt: p.expiresAt, action: p.action, summary: p.summary, warnings: p.warnings, diff: p.diff, undoable: p.undoable });
+const publicPreview = (p: Preview) => ({ id: p.id, revision: p.revision, expiresAt: p.expiresAt, action: p.action, summary: p.summary, warnings: p.warnings, diff: p.diff, undoable: p.undoable,
+  // Over a Limit: the question for the lifter and what No would apply instead (#82).
+  ...(p.recoveringWell ? { recoveringWell: { question: p.recoveringWell.question, over: p.recoveringWell.over, note: p.recoveringWell.note,
+    trimmed: { summary: p.recoveringWell.trimmed.summary, warnings: p.recoveringWell.trimmed.warnings, diff: p.recoveringWell.trimmed.diff } } } : {}) });
 const pagination = { offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(100).default(20) };
 /** Where the next page starts, or null on the last page. */
 const nextOffset = (offset: number, limit: number, total: number) => offset + limit < total ? offset + limit : null;
 const page = <T>(items: T[], offset: number, limit: number) => ({ items: items.slice(offset, offset + limit), total: items.length, nextOffset: nextOffset(offset, limit, items.length) });
 /** A tool's optional from/to (ISO datetimes) as epoch milliseconds. */
 const dateRange = (args: { from?: string; to?: string }) => ({ from: args.from ? Date.parse(args.from) : undefined, to: args.to ? Date.parse(args.to) : undefined });
+/** Rest day check-ins whose day falls in an optional from/to (ISO datetimes, compared by calendar day), newest day first. */
+const restCheckinsIn = (list: RestCheckin[], from?: string, to?: string) => list
+  .filter(c => (!from || c.day >= from.slice(0, 10)) && (!to || c.day <= to.slice(0, 10)))
+  .sort((a, b) => b.day.localeCompare(a.day))
+  .map(c => ({ day: c.day, soreness: c.soreness, sleep: c.sleep ?? null, energy: c.energy ?? null, updatedAt: new Date(c.updatedAt).toISOString() }));
 /** One plan when the tool names one, otherwise every plan. */
 const plansFor = (mesocycleId?: string) => mesocycleId ? { ids: [mesocycleId] } : true as const;
 
@@ -67,7 +75,7 @@ function requestReader(repo: AgentRepository) {
   };
 }
 /** Everything the engines need about the lifter, without share links. */
-const ENGINE_READ = { profile: true, preferences: true, plans: true } as const;
+const ENGINE_READ = { profile: true, preferences: true, plans: true, restCheckins: true } as const;
 
 const lookupFor = (state: Snapshot) => { const catalog = exerciseCatalog(state); return (id: string) => catalog.find(e => e.id === id); };
 
@@ -75,7 +83,7 @@ const lookupFor = (state: Snapshot) => { const catalog = exerciseCatalog(state);
 function engineState(state: Snapshot, meso: Mesocycle, week: number) {
   const lookup = lookupFor(state);
   return { adaptiveSets: meso.adaptiveSets ?? {}, decidedWeeks: meso.decidedWeeks ?? [], recoveryWeeks: meso.recoveryWeeks ?? [],
-    weekSets: explainWeek({ meso, week, profile: state.profile, lookup, activeWorkout: state.preferences.activeWorkout, mesocycles: state.mesocycles }),
+    weekSets: explainWeek({ meso, week, profile: state.profile, lookup, activeWorkout: state.preferences.activeWorkout, mesocycles: state.mesocycles, restCheckins: state.restCheckins }),
     proposals: proposalsFor({ meso, week, lookup, profile: state.profile }) };
 }
 
@@ -137,7 +145,7 @@ export function createAgentServer(repo: AgentRepository, identity: Identity, now
   }
 
   tool("get_profile", "Read training profile (profile.goals: the lifter's ranked goals, most important first; profile.goal is the engine goal), weight unit, volume landmarks (effectiveVolumeLandmarks is what the coach uses: experience defaults, the limit learned from training, lifter overrides, then the eating phase), whether automatic progression is on (autoProgression; false means fixed numbers), the lifter's standing notes (profile.notes: injuries, preferences, equipment, schedule; read them before recommending anything), the most recent workout notes (recentWorkoutNotes, newest first) and granted agent permissions.", {}, async () => {
-    const state = await reader.read({ ...ENGINE_READ, history: { withNotes: true, limit: 5 } }); return { profile: state.profile ? { ...state.profile, goals: goalsOf(state.profile) } : null, recentWorkoutNotes: trainingHistory(state).filter(w => w.feedback?.notes?.trim()).slice(0, 5).map(w => ({ workout: w.name, mesocycleId: w.mesocycleId, completedAt: new Date(w.completedAt).toISOString(), notes: w.feedback!.notes!.trim() })), effectiveVolumeLandmarks: state.profile ? effectiveLandmarks({ profile: state.profile, mesocycles: state.mesocycles, lookup: lookupFor(state) }) : null, defaultVolumeLandmarks: VOLUME_DEFAULTS[state.profile?.trainingAge ?? "intermediate"], permissions: identity.scopes, revision: state.revision, syncedDataOnly: true };
+    const state = await reader.read({ ...ENGINE_READ, history: { withNotes: true, limit: 5 } }); return { profile: state.profile ? { ...state.profile, goals: goalsOf(state.profile) } : null, recentWorkoutNotes: trainingHistory(state).filter(w => w.feedback?.notes?.trim()).slice(0, 5).map(w => ({ workout: w.name, mesocycleId: w.mesocycleId, completedAt: new Date(w.completedAt).toISOString(), notes: w.feedback!.notes!.trim() })), effectiveVolumeLandmarks: state.profile ? effectiveLandmarks({ profile: state.profile, mesocycles: state.mesocycles, lookup: lookupFor(state), restCheckins: state.restCheckins }) : null, defaultVolumeLandmarks: VOLUME_DEFAULTS[state.profile?.trainingAge ?? "intermediate"], permissions: identity.scopes, revision: state.revision, syncedDataOnly: true };
   });
   const listMesocycles = async (args: { offset: number; limit: number; activeOnly: boolean }) => {
     const state = await reader.read({ plans: true });
@@ -179,17 +187,18 @@ export function createAgentServer(repo: AgentRepository, identity: Identity, now
     const { from, to } = dateRange(args);
     return cached("get_analytics", args, async () => analytics(await reader.read({ ...ENGINE_READ, history: { mesocycleId: args.mesocycleId, from, to } }), { ...args, from, to }));
   });
-  tool("get_progress", "Read the lifter's progress from the same engine the app uses: streak (current and longest in days; training days and rest days keep it, a missed planned training day breaks it unless a pass covers it; this week's days as trained, rest, missed, passed or planned; streak passes; a calendar of past weeks), XP and level (total XP, level, progress into the level, XP to the next level, XP by source), badges (each badge's tier, progress toward the next tier and when the current tier was earned), personal records and trainer lessons due. Read-only; progress is computed from training history and cannot be written through this connection.", {}, async () => {
+  tool("get_progress", "Read the lifter's progress from the same engine the app uses: streak (current and longest in days; a day adds to it with a session or a rest day check-in; a past day with neither, or a missed planned training day, is missed: a held pass covers it, and with none the streak holds without growing; it resets only after a whole past calendar week with no session and no check-in; rest days before 7 December 2026 kept it without a check-in; this week's days as trained, checkedIn, rest, missed, passed or planned; streak passes; a calendar of past weeks), XP and level (total XP, level, progress into the level, XP to the next level, XP by source, rest day check-ins included), badges (each badge's tier, progress toward the next tier and when the current tier was earned), personal records and trainer lessons due. Read-only; progress is computed from training history and cannot be written through this connection.", {}, async () => {
     // The streak moves with the clock as well as the data, so a cached result lasts at most the hour.
     return cached("get_progress", Math.floor(now() / 3_600_000), async () => {
       // As the app computes it (storeProgress): plans, not history, plus finished lessons for lesson XP.
+      // Rest day check-in days too, so the daily streak and check-in XP match the app.
       const state = await reader.read({ ...ENGINE_READ, progressSeen: true });
       return { revision: state.revision, ...progressFor(state, now(), progressSeenFrom(state.progressSeen).learned) };
     });
   });
-  tool("get_recovery", "Read how the lifter is recovering: each finished session's soreness check-in (per muscle, 0 = healed a while ago, 1 = healed just in time, 2 = still sore) and week 1 stimulus checks (per exercise's main muscle, challenge and pump each 0 to 3), newest first and paged, plus the in-progress workout's check-in. wearable is the connected wearable (provider and status) or null when none is connected. Wearable readings (sleep, readiness) are never shared with AI apps; the app's coach uses them directly.", { ...pagination, mesocycleId: z.string().optional(), from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional() }, async args => {
+  tool("get_recovery", "Read how the lifter is recovering: each finished session's soreness check-in (per muscle, 0 = healed a while ago, 1 = healed just in time, 2 = still sore) and week 1 stimulus checks (per exercise's main muscle, challenge and pump each 0 to 3), newest first and paged, plus the in-progress workout's check-in. restCheckins are the lifter's Rest day check-ins (one per local day: soreness per recently trained muscle, 0 = fresh, 1 = okay, 2 = sore; sleep good/ok/poor, energy fresh/okay/run_down, null when not answered), newest day first, filtered by from/to and paged with the same offset and limit; log one with preview_change log_rest_checkin. wearable is the connected wearable (provider and status) or null when none is connected. Wearable readings (sleep, readiness) are never shared with AI apps; the app's coach uses them directly.", { ...pagination, mesocycleId: z.string().optional(), from: z.string().datetime({ offset: true }).optional(), to: z.string().datetime({ offset: true }).optional() }, async args => {
     const { from, to } = dateRange(args);
-    const state = await reader.read({ preferences: true, plans: plansFor(args.mesocycleId), wearable: true });
+    const state = await reader.read({ preferences: true, plans: plansFor(args.mesocycleId), wearable: true, restCheckins: true });
     const lookup = lookupFor(state);
     const stimulusOf = (exercises: WorkoutExercise[]) => exercises.filter(e => e.stimulus)
       .map(e => ({ exerciseId: e.exerciseId, muscle: lookup(e.exerciseId)?.primaryMuscle ?? null, challenge: e.stimulus!.challenge, pump: e.stimulus!.pump }));
@@ -202,6 +211,7 @@ export function createAgentServer(repo: AgentRepository, identity: Identity, now
     const active = state.preferences.activeWorkout;
     return { revision: state.revision, ...page(items, args.offset, args.limit),
       activeWorkout: active ? { workout: active.name, mesocycleId: active.mesocycleId ?? null, week: active.targetWeek ?? null, checkIn: active.checkIn ?? {}, stimulus: stimulusOf(active.exercises) } : null,
+      restCheckins: page(restCheckinsIn(state.restCheckins ?? [], args.from, args.to), args.offset, args.limit),
       wearable: state.wearable ? { provider: state.wearable.provider, status: state.wearable.status, readingsShared: false } : null };
   });
   tool("get_weekly_reviews", "Read the lifter's weekly reviews from Ember, newest first and paged: each review's id, the review text exactly as the app shows it (summary, split into headline and points) and its suggestions with what the lifter decided (applied, dismissed or null when still open). canDecide marks the suggestions the app's review card still offers: apply or dismiss one with preview_change decide_review_suggestion (reviewId, suggestionId = its index) when the lifter asks. Build on these rather than repeating them.", { ...pagination, mesocycleId: z.string().optional() }, async args => {
@@ -276,23 +286,25 @@ export function createAgentServer(repo: AgentRepository, identity: Identity, now
   });
   const canWrite = identity.scopes.some(s => s.endsWith(":write"));
   if (canWrite) {
-    tool("preview_change", "Validate and preview an exact change without changing training data. Covers plan creation/activation/week edits, the plan menu (skip_week, duplicate_plan, end_plan, rename_plan, delete_plan, with the app's rules), share links (create_share_link, revoke_share_link), applying or dismissing Ember's weekly review suggestions (decide_review_suggestion), profile/settings, favorites/custom library, starting/logging/editing/completing workouts and feedback, and notes on finished workouts. Returns a durable preview with diff, warnings and expiry. Apply separately after checking user intent.", { change: operationSchema }, async ({ change }) => {
+    tool("preview_change", "Validate and preview an exact change without changing training data. Covers plan creation/activation/week edits, the plan menu (skip_week, duplicate_plan, end_plan, rename_plan, delete_plan, with the app's rules), share links (create_share_link, revoke_share_link), applying or dismissing Ember's weekly review suggestions (decide_review_suggestion), profile/settings, favorites/custom library, starting/logging/editing/completing workouts and feedback, and notes on finished workouts, and Rest day check-ins the lifter reports (log_rest_checkin: soreness, sleep, energy, for the lifter's today only; send day as the lifter's local date YYYY-MM-DD, never the server's). Returns a durable preview with diff, warnings and expiry. Apply separately after checking user intent.", { change: operationSchema }, async ({ change }) => {
       requireScope(actionScopes[change.action]);
       // Only the rows this change touches (changeReads), never the full snapshot.
       const state = await reader.read(changeReads(change)); const prepared = prepareChange(state, change, now(), undefined, { shareOrigin });
       return publicPreview(await repo.preview(state.revision, prepared));
     }, "data:read", false);
-    tool("apply_change", "Apply a reviewed preview atomically. confirmed=true asserts this exact change is authorized by the user. Supply a unique idempotencyKey; use the SAME key on retries. Conflicts require a new preview. Returns an audit receipt.", { previewId: z.string().uuid(), idempotencyKey: z.string().min(8).max(128), confirmed: z.literal(true) }, async args => { reader.clear(); return repo.apply(args.previewId, args.idempotencyKey); }, "data:read", false);
+    tool("apply_change", "Apply a reviewed preview atomically. confirmed=true asserts this exact change is authorized by the user. Supply a unique idempotencyKey; use the SAME key on retries. Conflicts require a new preview. When the preview carries recoveringWell (a muscle would go over its Limit), ask the lifter \"Recovering well?\" and pass the answer: true keeps the change, false applies the trimmed version. Returns an audit receipt.", { previewId: z.string().uuid(), idempotencyKey: z.string().min(8).max(128), confirmed: z.literal(true), recoveringWell: z.boolean().optional() }, async args => { reader.clear(); return repo.apply(args.previewId, args.idempotencyKey, args.recoveringWell); }, "data:read", false);
     tool("preview_undo", "Preview undo of a reversible agent action. Only succeeds if no newer data was written. Completed workout history cannot be undone. Apply the returned preview separately.", { auditId: z.string().uuid() }, async args => publicPreview(await repo.undoPreview(args.auditId)), "data:read", false);
   }
   tool("list_changes", "Read the agent audit trail with exact changes and undo availability.", { limit: pagination.limit }, args => repo.audit(args.limit));
-  tool("export_data", "Export all synced user data by section, including raw plans and workout history. Page through collections; pass the first revision on subsequent pages to detect changes during export. No credentials are exported.", { section: z.enum(["profile", "preferences", "mesocycles", "history"]), ...pagination, revision: z.number().int().nonnegative().optional() }, async args => {
+  tool("export_data", "Export all synced user data by section, including raw plans, workout history and Rest day check-ins (restCheckins, oldest day first). Page through collections; pass the first revision on subsequent pages to detect changes during export. No credentials are exported.", { section: z.enum(["profile", "preferences", "mesocycles", "history", "restCheckins"]), ...pagination, revision: z.number().int().nonnegative().optional() }, async args => {
     // Each section reads only itself; history is paged in the database.
     const state = await reader.read(args.section === "profile" ? { profile: true } : args.section === "preferences" ? { preferences: true }
-      : args.section === "mesocycles" ? { plans: true } : { history: { raw: true, offset: args.offset, limit: args.limit } });
+      : args.section === "mesocycles" ? { plans: true } : args.section === "restCheckins" ? { restCheckins: true } : { history: { raw: true, offset: args.offset, limit: args.limit } });
     if (args.revision !== undefined && args.revision !== state.revision) throw new AgentError("revision_conflict", "Data changed during export. Restart the export.");
     const section = args.section === "history" ? { items: state.history, total: state.historyTotal, nextOffset: nextOffset(args.offset, args.limit, state.historyTotal) }
-      : args.section === "mesocycles" ? page<unknown>(state.mesocycles, args.offset, args.limit) : { data: state[args.section] };
+      : args.section === "mesocycles" ? page<unknown>(state.mesocycles, args.offset, args.limit)
+      : args.section === "restCheckins" ? page<unknown>([...state.restCheckins ?? []].sort((a, b) => a.day.localeCompare(b.day)), args.offset, args.limit)
+      : { data: state[args.section] };
     return { format: "myoquant-agent-export-v1", revision: state.revision, section: args.section, exportedAt: new Date().toISOString(), ...section };
   }, "data:export");
   server.registerResource("training-guide", "myoquant://guide", { title: "Myoquant training and agent guide", mimeType: "text/plain" }, async (uri: URL) => {

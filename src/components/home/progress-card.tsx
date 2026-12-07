@@ -34,7 +34,7 @@ export function ProgressCard({ progress }: { progress: Progress }) {
           </span>
         </div>
       </div>
-      <WeekRow dots={streak.weekDots} caption={false} className="relative mt-3.5 border-t border-border pt-3.5" />
+      <WeekRow dots={streak.weekDots} caption={false} fill className="relative mt-3.5 border-t border-border pt-3.5" />
     </Link>
   );
 }

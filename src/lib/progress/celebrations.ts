@@ -45,7 +45,10 @@ export function celebrationChain({ sessionId, delta, after, sets }: ChainInput, 
   return chain.filter(c => !seen.claimed.includes(c.id));
 }
 
-/** Progress for the app store's current data, lesson XP included when the state carries progressSeen. */
+/**
+ * Progress for the app store's current data, lesson XP included when the state carries progressSeen, and the daily
+ * streak's check-in days when it carries restCheckins.
+ */
 export function storeProgress(state: StoreState & { progressSeen?: Pick<ProgressSeen, "learned"> }, now: number): Progress {
   return progressFor(storeSnapshot(state), now, state.progressSeen?.learned);
 }

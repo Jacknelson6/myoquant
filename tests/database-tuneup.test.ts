@@ -128,7 +128,7 @@ test("signed-in users reach only the tables the app uses", async () => {
   const reachable = await db.query<{ t: string }>(`
     select c.relname t from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT') order by 1`);
-  assert.deepEqual(reachable.rows.map(r => r.t), ["mesocycles", "plan_shares", "profiles", "recovery_days", "user_preferences", "wearable_connections", "weekly_reviews", "workout_history"]);
+  assert.deepEqual(reachable.rows.map(r => r.t), ["mesocycles", "plan_shares", "profiles", "recovery_days", "rest_checkins", "user_preferences", "wearable_connections", "weekly_reviews", "workout_history"]);
 });
 
 // Seeds one row per user in every owned table, then checks what each caller can see and change.
@@ -139,6 +139,7 @@ async function seedOwnedRows() {
     await db.query("insert into public.plan_shares(slug,user_id,snapshot) values ($1,$2,'{}')", [`share${tag}12345678`, uid]);
     await db.query("insert into public.wearable_connections(user_id,provider) values ($1,'oura')", [uid]);
     await db.query("insert into public.recovery_days(user_id,provider,day,readiness_score) values ($1,'oura','2026-12-01',80)", [uid]);
+    await db.query("insert into public.rest_checkins(user_id,day,sleep) values ($1,'2026-12-01','good')", [uid]);
   }
 }
 
@@ -149,6 +150,7 @@ const owned = [
   { table: "workout_history", key: "user_id", writable: true },
   { table: "weekly_reviews", key: "user_id", writable: true },
   { table: "plan_shares", key: "user_id", writable: true },
+  { table: "rest_checkins", key: "user_id", writable: true },
   { table: "wearable_connections", key: "user_id", writable: false },
   { table: "recovery_days", key: "user_id", writable: false },
 ] as const;
@@ -165,7 +167,7 @@ test("on a fresh database each owned table is readable only by its owner", async
 
 test("on a fresh database each owned table is writable only by its owner", async () => {
   await seedOwnedRows();
-  const updatable: Record<string, string> = { profiles: "name = name", mesocycles: "name = name", user_preferences: "onboarding_complete = true", workout_history: "name = 'Pull'", weekly_reviews: "decisions = '{}'::jsonb", plan_shares: "revoked_at = now()" };
+  const updatable: Record<string, string> = { profiles: "name = name", mesocycles: "name = name", user_preferences: "onboarding_complete = true", workout_history: "name = 'Pull'", weekly_reviews: "decisions = '{}'::jsonb", plan_shares: "revoked_at = now()", rest_checkins: "sleep = 'poor'" };
   for (const { table, key, writable } of owned) {
     if (!writable) {
       await assert.rejects(asActor(db, owner(USER_A), tx => tx.query(`delete from public.${table}`)), /permission denied/, `${table} is read-only for the owner`);

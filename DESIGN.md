@@ -162,8 +162,9 @@ coins, rims, bezels, shields, domes, metal, chrome, glass, pedestals or frames.
   it is out. It is used on Home, `/streak`, the streak celebration and chips.
 - **Day streak.** The streak counts days ("12 day streak", big mono number).
   `WeekRow` shows this week the same way on the celebration and `/streak`:
-  M to S letters, a "This week" caption, trained days filled ember, planned
-  days outlined, rest days a short dash, a missed day a dim x, a day a pass
+  M to S letters, a "This week" caption, trained days filled ember, a
+  checked-in rest day an ember check on a soft ember disc, planned days
+  outlined, rest days a short dash, a missed day a dim x, a day a pass
   covered an ember ring, and today ringed.
 - **No user cosmetic options.** No accent themes, no outfits, no picker.
   Levels unlock nothing cosmetic.

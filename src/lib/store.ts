@@ -14,7 +14,8 @@ import { shouldCheckNote } from "./notes/basics";
 import { checkWorkoutNote } from "./notes/client";
 import { getCloudOwner } from "./cloud-version";
 import { queueWrites, setOutboxRowResolver } from "./outbox";
-import { activeWorkoutUpsert, historyUpsert, mesocycleDelete, mesocycleRow, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert } from "./cloud-rows";
+import { activeWorkoutUpsert, historyUpsert, mesocycleDelete, mesocycleRow, mesocycleUpsert, preferencesFields, preferencesUpsert, profileFields, profileUpsert, restCheckinUpsert } from "./cloud-rows";
+import { mergeRestCheckins, restCheckinOn, saveRestCheckin as withRestCheckin, type RestCheckinInput } from "./training/rest-checkin";
 import type { Backup } from "./backup";
 import { EMPTY_PROGRESS_SEEN, mergeProgressSeen, progressSeenFrom, type ProgressSeen, type SeenList } from "./progress/seen";
 import { requestPersistentStorage } from "./idb-storage";
@@ -24,9 +25,9 @@ import { autoProgressionOn } from "./training/types";
 import { goalsOf, migrateProfileGoals, promoteGoal, withGoals } from "./training/goals";
 import { cleanProfileNotes } from "./training/notes";
 import { clearLessonMemory } from "./progress/lesson-memory";
-import { localDay, readinessSnapshot } from "./training/recovery";
+import { localDay, todaysReadiness } from "./training/recovery";
 import type { RecoveryCache } from "./wearables/types";
-import type { TrainingGoal, VolumeLandmarks, MuscleGroup, WeightUnit, UserProfile, Exercise, StimulusCheck, ExerciseFeedback, WorkoutFeedback, WorkoutSet, WorkoutExercise, Workout, CompletedWorkoutRecord, Mesocycle, RecoveryCheckIn, NoteFlag } from "./training/types";
+import type { TrainingGoal, VolumeLandmarks, MuscleGroup, WeightUnit, UserProfile, Exercise, StimulusCheck, ExerciseFeedback, WorkoutFeedback, WorkoutSet, WorkoutExercise, Workout, CompletedWorkoutRecord, Mesocycle, RecoveryCheckIn, NoteFlag, RestCheckin } from "./training/types";
 
 // Every cloud write goes through the outbox (src/lib/outbox.ts): queued durably,
 // tried at once, and retried until the server accepts it. Row shapes live in
@@ -121,6 +122,11 @@ export interface AppState {
   /** Records ids as seen. Queues one preferences write, or none when every id was already seen. */
   markProgressSeen: (list: SeenList, ids: string[]) => void;
   setTrainerTips: (on: boolean) => void;
+
+  // Rest day check-ins (spec #81): one per local day, oldest first. Synced through the outbox (restCheckin.upsert).
+  restCheckins: RestCheckin[];
+  /** Saves (or edits) a day's Rest day check-in and queues it. Unchanged answers queue nothing. */
+  saveRestCheckin: (input: RestCheckinInput) => void;
 
   // UI state
   hydrated: boolean;
@@ -347,6 +353,8 @@ export const useAppStore = create<AppState>()(
         const before = get();
         // Seen state merges instead of replacing, so a restore never re-celebrates what was already claimed.
         const progressSeen = backup.progressSeen ? mergeProgressSeen(before.progressSeen, backup.progressSeen) : undefined;
+        // Check-ins merge by day (the newer copy wins), so a restore never loses a day saved since the backup.
+        const checkins = backup.restCheckins ? mergeRestCheckins(before.restCheckins, backup.restCheckins) : undefined;
         const staleIds = backup.mesocycles ? before.mesocycles.filter((m) => !backup.mesocycles!.some((b) => b.id === m.id)).map((m) => m.id) : [];
         // One state change, one ordered batch. Deletes are queued before the
         // upserts so a late delete can never wipe a restored row.
@@ -359,6 +367,7 @@ export const useAppStore = create<AppState>()(
           ...(backup.onboardingComplete !== undefined ? { onboardingComplete: backup.onboardingComplete } : {}),
           ...(backup.activeWorkout ? { activeWorkout: backup.activeWorkout } : {}),
           ...(progressSeen ? { progressSeen } : {}),
+          ...(checkins ? { restCheckins: checkins.merged } : {}),
         });
         const prefs = preferencesFields({
           favoriteExercises: backup.favoriteExercises, customSplits: backup.customSplits,
@@ -370,6 +379,7 @@ export const useAppStore = create<AppState>()(
           ...(backup.profile ? [profileUpsert(userId, profileFields(backup.profile))] : []),
           ...(Object.keys(prefs).length > 0 ? [preferencesUpsert(userId, prefs)] : []),
           ...(backup.activeWorkout ? [activeWorkoutUpsert(userId, backup.activeWorkout)] : []),
+          ...(checkins?.push ?? []).map((c) => restCheckinUpsert(userId, c)),
         ]);
       },
       getActiveMesocycle: () => get().mesocycles.find((m) => m.active),
@@ -385,9 +395,10 @@ export const useAppStore = create<AppState>()(
       clearPendingStart: () => set({ pendingStart: null }),
       startWorkout: (workout, checkIn, opts) => {
         const state = get();
-        // Today's wearable reading, if any. Missing, stale or unhealthy data means no snapshot and no adjustment.
-        const reading = state.recovery
-          ? readinessSnapshot(state.recovery.days, localDay(), state.recovery.connection?.status === "connected") : undefined;
+        // Today's Recovery level: Oura's reading when it has one, else today's Rest day check-in (sleep and energy).
+        // Missing, stale or unhealthy data with no check-in means no snapshot and no adjustment.
+        const reading = todaysReadiness({ days: state.recovery?.days, connected: state.recovery?.connection?.status === "connected",
+          checkins: state.restCheckins }, localDay());
         const readiness = reading && opts?.ignoreReadiness ? { ...reading, ignored: true } : reading;
         // The block that owns the workout (normally the active one) decides the week and builds the session.
         const meso = owningMesocycle(state.mesocycles.filter((m) => m.active || m.id === workout.mesocycleId), workout);
@@ -398,7 +409,7 @@ export const useAppStore = create<AppState>()(
         let fresh: Workout;
         if (meso) {
           const session = { workoutId: workout.id, week: workout.targetWeek ?? currentTrainingWeek(meso), checkIn, readiness,
-            profile: state.profile, lookup: getExerciseById, weightUnit, mesocycles: state.mesocycles };
+            profile: state.profile, lookup: getExerciseById, weightUnit, mesocycles: state.mesocycles, restCheckins: state.restCheckins };
           try {
             const prepared = prepareSession({ ...session, meso });
             if (prepared.meso !== meso) {
@@ -734,6 +745,17 @@ export const useAppStore = create<AppState>()(
         void queueWrites((userId) => [preferencesUpsert(userId, preferencesFields({ progressSeen }))]);
       },
 
+      // Rest day check-ins
+      restCheckins: [],
+      saveRestCheckin: (input) => {
+        const before = get().restCheckins;
+        const restCheckins = withRestCheckin(before, input, Date.now());
+        if (restCheckins === before) return;
+        const saved = restCheckinOn(restCheckins, input.day);
+        set({ restCheckins });
+        if (saved) void queueWrites((userId) => [restCheckinUpsert(userId, saved)]);
+      },
+
       // UI
       hydrated: false,
       onboardingComplete: false,
@@ -765,6 +787,7 @@ export const useAppStore = create<AppState>()(
           customExercises: [],
           onboardingComplete: false,
           progressSeen: EMPTY_PROGRESS_SEEN,
+          restCheckins: [],
           cloudEpoch: 0,
           ownerId: null,
           recovery: null,
@@ -796,6 +819,7 @@ export const useAppStore = create<AppState>()(
         customExercises: s.customExercises,
         onboardingComplete: s.onboardingComplete,
         progressSeen: s.progressSeen,
+        restCheckins: s.restCheckins,
         ownerId: s.ownerId,
         cloudEpoch: s.cloudEpoch,
         recovery: s.recovery,
@@ -818,3 +842,6 @@ setOutboxRowResolver((op) => {
   if (op.kind === "activeWorkout.upsert") return { user_id: op.userId, active_workout: liveWorkout(state.activeWorkout) };
   return undefined;
 });
+
+/** Store selector for one day's Rest day check-in (undefined until the lifter checks in that day). */
+export const selectRestCheckin = (day: string) => (s: Pick<AppState, "restCheckins">): RestCheckin | undefined => restCheckinOn(s.restCheckins, day);

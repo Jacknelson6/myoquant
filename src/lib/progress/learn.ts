@@ -352,9 +352,9 @@ export const LEARN_UNITS: readonly Unit[] = [
       {
         id: "xp-streak", title: "Streak and XP", pose: "cheering", concepts: [],
         screens: [
-          explain("streak", "Your streak", "Your streak counts days in a row on plan. Rest days count when the plan needs no session."),
+          explain("streak", "Your streak", "Your streak grows each day you train, or check in on a rest day. Only a whole week off resets it."),
           explain("xp", "XP", "XP comes from sessions, hard sets, new bests, perfect weeks and lessons like this one.", { kind: "xp" }),
-          choice("miss", "You miss a planned day. Your streak?", ["A pass can save it", "It always resets", "Nothing ever happens"], "You earn a pass every 7 streak days, up to 2. They kick in on their own."),
+          choice("miss", "You miss a planned day. Your streak?", ["It holds, without growing", "It resets to zero", "It grows anyway"], "A missed day never adds, but only a whole week off resets it. A pass, earned every 7 streak days, marks the day saved."),
           choice("most", "Which earns the most XP?", ["A finished plan", "A hard set", "A lesson"], "Finishing a whole plan is the big one. Hard sets add up too."),
         ],
       },

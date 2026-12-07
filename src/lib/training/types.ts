@@ -135,7 +135,28 @@ export interface TrainingProposal {
 }
 export type RecoveryCheckIn = Partial<Record<MuscleGroup, Soreness>>;
 
-/** A day's recovery level from a connected wearable. "none" means no usable reading: nothing changes. */
+/** Rest day check-in sleep answer (spec #81). */
+export type SleepRating = "good" | "ok" | "poor";
+/** Rest day check-in energy answer (spec #81). */
+export type EnergyRating = "fresh" | "okay" | "run_down";
+
+/**
+ * A Rest day check-in: one per lifter per local calendar day, editable that day. The lifter's own answers, not
+ * wearable data (ADR 0004 does not apply). Every answer is optional; a saved record still keeps the day.
+ * Cloud row: public.rest_checkins (user_id, day), outbox kind "restCheckin.upsert".
+ */
+export interface RestCheckin {
+  /** Local calendar day, YYYY-MM-DD. */
+  day: string;
+  /** Only muscles trained in the last three days (REST_CHECKIN_LOOKBACK_DAYS). */
+  soreness: RecoveryCheckIn;
+  sleep?: SleepRating;
+  energy?: EnergyRating;
+  /** Epoch ms of the last save; the newer copy of a day wins a merge. */
+  updatedAt: number;
+}
+
+/** A day's recovery level from a connected wearable or the Rest day check-in. "none" means no usable reading: nothing changes. */
 export type RecoveryLevel = "good" | "normal" | "low" | "very_low" | "none";
 
 /**
@@ -145,12 +166,16 @@ export type RecoveryLevel = "good" | "normal" | "low" | "very_low" | "none";
 export interface ReadinessSnapshot {
   /** Local calendar day of the reading (YYYY-MM-DD). */
   day: string;
-  source: "oura";
+  /** "checkin": the lifter's own sleep and energy answers, used when Oura has no reading for the day. */
+  source: "oura" | "checkin";
   level: RecoveryLevel;
   score?: number;
   sleepMinutes?: number;
   hrvMs?: number;
   restingHr?: number;
+  /** The check-in answers behind a "checkin" level. */
+  sleep?: SleepRating;
+  energy?: EnergyRating;
   /** Low or very low days in the last 3 and last 7 calendar days (slice 2 uses these). */
   lowDays3: number;
   lowDays7: number;
@@ -290,4 +315,6 @@ export interface Mesocycle {
   dismissedProposals?: string[];
   /** Sessions skipped with "Skip this week": closed slots that were never trained. */
   skippedWorkouts?: SkippedWorkout[];
+  /** "Recovering well?" answered Yes to going over the Limit: muscle and week (src/lib/training/over-limit.ts). */
+  goodRecoveryWeeks?: { muscle: MuscleGroup; week: number }[];
 }

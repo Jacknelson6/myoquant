@@ -3,7 +3,7 @@ import type { ReviewInput, WeeklyReview } from "../../../src/lib/review/types.ts
 /** Must match the literal in claim_weekly_review (migration 20261116310000). */
 export const MAX_REVIEWS_PER_DAY = 5;
 export const MAX_BODY_CHARS = 60_000;
-const MAX_MUSCLES = 20, MAX_EXERCISES = 60, MAX_WORKOUTS = 7;
+const MAX_MUSCLES = 20, MAX_EXERCISES = 60, MAX_WORKOUTS = 7, MAX_REST_CHECKINS = 14;
 
 export interface StoredReview { id: string; summary: string; proposals: unknown }
 export interface HandlerDeps {
@@ -50,7 +50,8 @@ export async function handleRequest(req: Request, deps: HandlerDeps): Promise<Re
       || !Number.isInteger(input.week) || input.week < 1 || input.week > 12
       || !Array.isArray(input.muscles) || input.muscles.length > MAX_MUSCLES
       || !Array.isArray(input.exercises) || input.exercises.length > MAX_EXERCISES
-      || !Array.isArray(input.nextWeekWorkouts) || input.nextWeekWorkouts.length > MAX_WORKOUTS)
+      || !Array.isArray(input.nextWeekWorkouts) || input.nextWeekWorkouts.length > MAX_WORKOUTS
+      || (input.restCheckins !== undefined && (!Array.isArray(input.restCheckins) || input.restCheckins.length > MAX_REST_CHECKINS)))
       return fail("invalid_input", 400);
 
     const existing = await deps.findReview(input.mesocycleId, input.week);

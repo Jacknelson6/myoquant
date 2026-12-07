@@ -24,7 +24,9 @@ function finish(state: Snapshot, week: number, slot: number, t: number): void {
   state.mesocycles[0].completedWorkouts!.at(-1)!.completedAt = t;
 }
 
-const badge = (state: Snapshot, id: BadgeId, now = NOW) => progressFor(state, now).badges.find(b => b.id === id)!;
+const badge = (state: Snapshot, id: BadgeId, now = NOW, options = {}) => progressFor(state, now, [], options).badges.find(b => b.id === id)!;
+/** The streak rule before DAILY_STREAK_FROM (NOW is after it): rest days keep the streak without a check-in. */
+const BEFORE_DAILY = { dailyStreakFrom: Infinity };
 
 test("before any Session every badge is locked with nothing toward it", () => {
   const badges = progressFor(fixtureSnapshot(), NOW).badges;
@@ -86,15 +88,15 @@ test("perfect weeks: tier 1 at the first, tier 2 at 4", () => {
 test("streak length counts the longest day streak, so a broken streak keeps its badge", () => {
   const state = longBlock();
   fullWeek(state, 1, 6);
-  assert.equal(badge(state, "streak", at(5, 0)).tier, 0, "6 days is not a streak badge yet");
+  assert.equal(badge(state, "streak", at(5, 0), BEFORE_DAILY).tier, 0, "6 days is not a streak badge yet");
   fullWeek(state, 2, 5);
-  assert.equal(badge(state, "streak").tier, 1, "7 days");
+  assert.equal(badge(state, "streak", NOW, BEFORE_DAILY).tier, 1, "7 days");
   for (let w = 3; w <= 6; w++) fullWeek(state, w, 7 - w);
-  assert.equal(badge(state, "streak").tier, 2, "30 days");
-  const kept = badge(state, "streak").value;
+  assert.equal(badge(state, "streak", NOW, BEFORE_DAILY).tier, 2, "30 days");
+  const kept = badge(state, "streak", NOW, BEFORE_DAILY).value;
   assert.ok(kept >= 30);
   // Weeks of nothing after it: the streak breaks once the passes run out, the badge stays.
-  assert.equal(badge(state, "streak", at(-4, 0)).tier, 2);
+  assert.equal(badge(state, "streak", at(-4, 0), BEFORE_DAILY).tier, 2);
 });
 
 test("personal bests: tier 1 at the first beaten best, tier 2 at 10", () => {

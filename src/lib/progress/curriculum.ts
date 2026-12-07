@@ -186,7 +186,7 @@ function landmarksCited(snapshot: Snapshot): Set<ConceptId> {
   const cited = new Set<ConceptId>();
   const profile = snapshot.profile;
   if (!profile) return cited;
-  const lifter = baseLandmarks({ profile, mesocycles: snapshot.mesocycles });
+  const lifter = baseLandmarks({ profile, mesocycles: snapshot.mesocycles, restCheckins: snapshot.restCheckins });
   for (const meso of snapshot.mesocycles) {
     for (const week of meso.decidedWeeks ?? []) {
       if (isDeloadWeek(week, meso.durationWeeks)) continue;

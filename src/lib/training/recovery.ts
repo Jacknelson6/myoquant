@@ -1,6 +1,6 @@
 // Turns stored wearable recovery days into a recovery level for today (spec #52). Pure and provider-agnostic:
 // it reads only the normalized fields below. Recovery data can only ever make training easier, never harder.
-import { autoProgressionOn, type ReadinessSnapshot, type RecoveryLevel, type UserProfile } from "./types.ts";
+import { autoProgressionOn, type ReadinessSnapshot, type RecoveryLevel, type RestCheckin, type UserProfile } from "./types.ts";
 
 /** One normalized day from a wearable, as stored in `recovery_days`. */
 export interface RecoveryDay {
@@ -49,6 +49,32 @@ export function dayBefore(day: string, days: number): string {
   return new Date(t).toISOString().slice(0, 10);
 }
 
+/** Whole calendar days from one YYYY-MM-DD to a later one (negative when `to` is earlier). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** True for a real YYYY-MM-DD calendar day ("2027-02-30" is not). */
+export function isDay(day: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) && dayBefore(day, 0) === day;
+}
+
+/** Local midnight (epoch ms) of a YYYY-MM-DD day, or undefined when it is not a real day. */
+export function midnightOfDay(day: string): number | undefined {
+  if (!isDay(day)) return undefined;
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d).getTime();
+}
+
+/**
+ * The days that can be some lifter's today at `now`, whatever time zone the code runs in: the UTC day, plus one day
+ * either side. The AI connector runs on a server that may be in UTC, so it checks a lifter's local day against this.
+ */
+export function possibleToday(now: number): { earliest: string; latest: string } {
+  const utc = new Date(now).toISOString().slice(0, 10);
+  return { earliest: dayBefore(utc, 1), latest: dayBefore(utc, -1) };
+}
+
 /** The lifter's local calendar day for a timestamp. */
 export function localDay(now: number | Date = Date.now()): string {
   const d = new Date(now);
@@ -73,6 +99,38 @@ export function readinessSnapshot(days: RecoveryDay[], today: string, healthy = 
     score: num(todays.readinessScore), sleepMinutes: num(todays.sleepMinutes), hrvMs: num(todays.hrvMs), restingHr: num(todays.restingHr),
     lowDays3: lowIn(3), lowDays7: lowIn(7),
   };
+}
+
+/**
+ * The manual Recovery level from a Rest day check-in (spec #81): poor sleep and run down is very low, either is low,
+ * good sleep and fresh is good, any other answer is normal. No sleep and no energy answer is "none".
+ */
+export function checkinLevel(c: Pick<RestCheckin, "sleep" | "energy"> | undefined): RecoveryLevel {
+  if (!c || (!c.sleep && !c.energy)) return "none";
+  const poor = c.sleep === "poor", runDown = c.energy === "run_down";
+  if (poor && runDown) return "very_low";
+  if (poor || runDown) return "low";
+  return c.sleep === "good" && c.energy === "fresh" ? "good" : "normal";
+}
+
+/** Today's manual snapshot from the lifter's own check-ins, or undefined when today has no sleep or energy answer. */
+function checkinSnapshot(checkins: RestCheckin[], today: string): ReadinessSnapshot | undefined {
+  const byDay = new Map(checkins.map(c => [c.day, c]));
+  const todays = byDay.get(today);
+  const level = checkinLevel(todays);
+  if (!todays || level === "none") return undefined;
+  const lowIn = (n: number) => Array.from({ length: n }, (_, i) => byDay.get(dayBefore(today, i))).filter(c => isLow(checkinLevel(c))).length;
+  return { day: today, source: "checkin", level, ...(todays.sleep ? { sleep: todays.sleep } : {}), ...(todays.energy ? { energy: todays.energy } : {}),
+    lowDays3: lowIn(3), lowDays7: lowIn(7) };
+}
+
+/**
+ * Today's Recovery level for the go-easier rule: Oura wins when it has a reading for today (and the connection is
+ * healthy); otherwise today's Rest day check-in fills in. Undefined when neither has one.
+ */
+export function todaysReadiness(input: { days?: RecoveryDay[]; connected?: boolean; checkins?: RestCheckin[] }, today: string): ReadinessSnapshot | undefined {
+  return (input.days ? readinessSnapshot(input.days, today, input.connected === true) : undefined)
+    ?? checkinSnapshot(input.checkins ?? [], today);
 }
 
 /**

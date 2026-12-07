@@ -2,7 +2,7 @@
 // engine (src/lib/training/engine). Pure functions: no store, no clock, no network. Callers own side effects.
 import {
   autoProgressionOn, type CompletedWorkoutRecord, type Exercise, type Mesocycle, type MuscleGroup, type MuscleWeekDecision,
-  type ReadinessSnapshot, type RecoveryCheckIn, type UserProfile, type VolumeLandmarks, type WeightUnit, type Workout,
+  type ReadinessSnapshot, type RecoveryCheckIn, type RestCheckin, type UserProfile, type VolumeLandmarks, type WeightUnit, type Workout,
 } from "./types.ts";
 import { currentTrainingWeek, workoutsForWeek } from "./weeks.ts";
 import { buildSession } from "./engine/session.ts";
@@ -33,16 +33,19 @@ export function weekDecisionDue(meso: Mesocycle, week: number, profile: UserProf
  * block sees them: experience, the Limit learned from earlier weeks and blocks, and any override. `mesocycles` is every
  * block (the store's list or the snapshot's); this block's copy in it is replaced by `meso`.
  */
-export function decisionLandmarks(meso: Mesocycle, week: number, profile: UserProfile, lookup: Lookup, mesocycles?: Mesocycle[]): Record<MuscleGroup, VolumeLandmarks> {
+export function decisionLandmarks(meso: Mesocycle, week: number, profile: UserProfile, lookup: Lookup, mesocycles?: Mesocycle[], restCheckins?: readonly RestCheckin[]): Record<MuscleGroup, VolumeLandmarks> {
   const all = [...(mesocycles ?? []).filter(m => m.id !== meso.id), meso];
-  return baseLandmarks({ profile, mesocycles: all, lookup, until: { mesocycleId: meso.id, week } });
+  return baseLandmarks({ profile, mesocycles: all, lookup, until: { mesocycleId: meso.id, week }, restCheckins });
 }
 
 /** Decides the week's sets once (SoHT Tables 2.2 and 2.3). Returns the same object when nothing was due. */
-export function decideWeek(input: { meso: Mesocycle; week: number; profile: UserProfile | null | undefined; checkIn?: RecoveryCheckIn; lookup: Lookup; mesocycles?: Mesocycle[] }): Mesocycle {
+export function decideWeek(input: {
+  meso: Mesocycle; week: number; profile: UserProfile | null | undefined; checkIn?: RecoveryCheckIn; lookup: Lookup; mesocycles?: Mesocycle[];
+  restCheckins?: readonly RestCheckin[];
+}): Mesocycle {
   const { meso, week, profile, lookup } = input;
   if (!profile || !weekDecisionDue(meso, week, profile)) return meso;
-  const decisions = decideNextWeek({ meso, week, lookup, dietPhase: profile.dietPhase, landmarks: decisionLandmarks(meso, week, profile, lookup, input.mesocycles),
+  const decisions = decideNextWeek({ meso, week, lookup, dietPhase: profile.dietPhase, landmarks: decisionLandmarks(meso, week, profile, lookup, input.mesocycles, input.restCheckins),
     checkIn: answeredCheckIn(meso, input.checkIn) });
   return { ...meso, adaptiveSets: applyWeekDecisions(meso, decisions).adaptiveSets, decidedWeeks: [...(meso.decidedWeeks ?? []), week] };
 }
@@ -59,6 +62,8 @@ export interface PrepareSessionInput {
   weightUnit: WeightUnit;
   /** Every block, so the decision sees the learned Limit. */
   mesocycles?: Mesocycle[];
+  /** Rest day check-ins, which the learned Limit also learns from. */
+  restCheckins?: readonly RestCheckin[];
 }
 
 /**
@@ -154,7 +159,10 @@ function weekCheckIn(meso: Mesocycle, week: number, active?: Workout | null): Re
  * the block as it stood then (records before the week, the week's own check-in); if the replay no longer matches
  * what was saved (for example the diet phase changed since), the saved sets stand with a plain reason.
  */
-export function explainWeek(input: { meso: Mesocycle; week: number; profile: UserProfile | null | undefined; lookup: Lookup; activeWorkout?: Workout | null; mesocycles?: Mesocycle[] }): WeekSets {
+export function explainWeek(input: {
+  meso: Mesocycle; week: number; profile: UserProfile | null | undefined; lookup: Lookup; activeWorkout?: Workout | null; mesocycles?: Mesocycle[];
+  restCheckins?: readonly RestCheckin[];
+}): WeekSets {
   const { meso, week, profile, lookup } = input;
   const muscles = (Object.keys(meso.volumeProgression) as MuscleGroup[]).filter(m => plannedSetsFor(meso, m, week) > 0 || (meso.volumeProgression[m]?.[week - 1] ?? 0) > 0);
   const decided = !!meso.decidedWeeks?.includes(week);
@@ -185,7 +193,7 @@ export function explainWeek(input: { meso: Mesocycle; week: number; profile: Use
       const copy = [...(row ?? [])]; copy[week - 1] = meso.volumeProgression[m as MuscleGroup]?.[week - 1] ?? 0; return [m, copy];
     })),
   };
-  const replay = decideNextWeek({ meso: asThen, week, lookup, dietPhase: profile.dietPhase, landmarks: decisionLandmarks(meso, week, profile, lookup, input.mesocycles),
+  const replay = decideNextWeek({ meso: asThen, week, lookup, dietPhase: profile.dietPhase, landmarks: decisionLandmarks(meso, week, profile, lookup, input.mesocycles, input.restCheckins),
     checkIn: answeredCheckIn(meso, weekCheckIn(meso, week, input.activeWorkout)) });
   return { week, decided, muscles: muscles.map(muscle => {
     const sets = plannedSetsFor(meso, muscle, week);

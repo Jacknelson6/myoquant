@@ -18,6 +18,7 @@ import { ProposalCards } from "@/components/proposal-card";
 import { MyoInsightCard } from "@/components/myo/myo-insight";
 import { Myo } from "@/components/myo/myo";
 import { ProgressCard } from "@/components/home/progress-card";
+import { RestDayCard } from "@/components/home/rest-day-card";
 import { useProgress } from "@/components/use-progress";
 import { Button, Card, EmptyState, PageSkeleton, SectionTitle } from "@/components/ui";
 import { ExercisePreview } from "@/components/exercise-preview";
@@ -269,6 +270,13 @@ function DashboardContent() {
                 )}
               </Card>
             </StaggerItem>
+
+            {/* Rest day check-in beside the next workout, only on a day the lifter can skip */}
+            {state.status !== "blockComplete" && (
+              <StaggerItem>
+                <RestDayCard />
+              </StaggerItem>
+            )}
 
             {/* Suggestions that wait for a yes: nothing changes until the lifter accepts */}
             {state.status !== "blockComplete" && <ProposalCards />}

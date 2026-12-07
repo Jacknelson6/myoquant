@@ -26,7 +26,8 @@ export type OutboxKind =
   | "preferences.upsert"
   | "activeWorkout.upsert"
   | "weeklyReview.decisions"
-  | "planShare.upsert";
+  | "planShare.upsert"
+  | "restCheckin.upsert";
 
 const TARGETS: Record<OutboxKind, { table: string; onConflict: string }> = {
   "mesocycle.upsert": { table: "mesocycles", onConflict: "id" },
@@ -39,6 +40,8 @@ const TARGETS: Record<OutboxKind, { table: string; onConflict: string }> = {
   "weeklyReview.decisions": { table: "weekly_reviews", onConflict: "id" },
   // A frozen, read-only copy of a plan behind a public /p?s=<slug> link (migration 20261208000000_plan_shares).
   "planShare.upsert": { table: "plan_shares", onConflict: "slug" },
+  // One Rest day check-in per lifter per day (migration 20261218000000_rest_checkins); key is the day.
+  "restCheckin.upsert": { table: "rest_checkins", onConflict: "user_id,day" },
 };
 
 export interface OutboxOp {

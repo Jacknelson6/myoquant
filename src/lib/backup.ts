@@ -5,6 +5,8 @@ import type { Mesocycle, UserProfile, Workout, Exercise } from "./training/types
 import type { SplitTemplate } from "./splits";
 import { progressSeenFrom, type ProgressSeen } from "./progress/seen";
 import { goalsOf } from "./training/goals";
+import { cleanRestCheckin } from "./training/rest-checkin";
+import type { RestCheckin } from "./training/types";
 
 /**
  * Backup import. A backup file is untrusted input: it is parsed and validated
@@ -73,6 +75,7 @@ const backupSchema = z.object({
   onboardingComplete: z.boolean().optional(),
   activeWorkout: workout.nullable().optional(),
   progressSeen: progressSeen.optional(),
+  restCheckins: z.array(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).passthrough()).optional(),
 }).passthrough();
 
 /** The parts of a backup the app restores. Missing keys are left as they are. */
@@ -85,12 +88,13 @@ export interface Backup {
   onboardingComplete?: boolean;
   activeWorkout?: Workout;
   progressSeen?: ProgressSeen;
+  restCheckins?: RestCheckin[];
 }
 
 /** The store fields a backup file holds. */
 interface BackupSource {
   profile: UserProfile | null; mesocycles: Mesocycle[]; customExercises: Exercise[]; customSplits: SplitTemplate[];
-  favoriteExercises: string[]; onboardingComplete: boolean; progressSeen: ProgressSeen;
+  favoriteExercises: string[]; onboardingComplete: boolean; progressSeen: ProgressSeen; restCheckins: RestCheckin[];
 }
 
 /** The backup file's content, read back by `importBackup`. */
@@ -98,7 +102,7 @@ export function backupData(s: BackupSource) {
   return {
     profile: s.profile, mesocycles: s.mesocycles, customExercises: s.customExercises, customSplits: s.customSplits,
     favoriteExercises: s.favoriteExercises, onboardingComplete: s.onboardingComplete, progressSeen: s.progressSeen,
-    exportedAt: new Date().toISOString(), version: "0.2.0",
+    restCheckins: s.restCheckins, exportedAt: new Date().toISOString(), version: "0.2.0",
   };
 }
 
@@ -119,6 +123,7 @@ function describe(issue: z.ZodIssue): string {
     : head === "favoriteExercises" ? "your favorite exercises"
     : head === "activeWorkout" ? "the workout in progress"
     : head === "progressSeen" ? "your celebrations and lessons"
+    : head === "restCheckins" ? list("rest day check-in", "your rest day check-ins")
     : "the file";
   const field = rest.length > 0 ? String(rest[rest.length - 1]) : typeof index === "string" ? index : "";
   if (!field && issue.code === "invalid_type" && issue.expected === "array") return `${where} should be a list`;
@@ -160,6 +165,7 @@ export function importBackup(json: string, options: { dryRun?: boolean } = {}): 
     ...(data.onboardingComplete !== undefined ? { onboardingComplete: data.onboardingComplete } : {}),
     ...(data.activeWorkout ? { activeWorkout: data.activeWorkout as unknown as Workout } : {}),
     ...(data.progressSeen ? { progressSeen: progressSeenFrom(data.progressSeen) } : {}),
+    ...(data.restCheckins ? { restCheckins: data.restCheckins.map(cleanRestCheckin).filter((c): c is RestCheckin => c !== null) } : {}),
   };
   if (Object.keys(backup).length === 0) return { ok: false, error: "This backup has nothing to restore." };
   if (!options.dryRun) useAppStore.getState().restoreBackup(backup);

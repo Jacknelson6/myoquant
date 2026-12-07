@@ -95,7 +95,7 @@ test("the new helpers are internal: no API role can execute them", async () => {
       assert.equal((await db.query<{ ok: boolean }>("select has_function_privilege($1, $2, 'EXECUTE') ok", [role, `public.${fn}`])).rows[0].ok, false, `${role} must not execute ${fn}`);
     }
   }
-  for (const fn of ["agent_read(text,jsonb)", "agent_read_state(text)", "agent_apply(text,uuid,text)"]) {
+  for (const fn of ["agent_read(text,jsonb)", "agent_read_state(text)", "agent_apply(text,uuid,text,boolean)"]) {
     for (const role of ["anon", "authenticated"]) {
       assert.equal((await db.query<{ ok: boolean }>("select has_function_privilege($1, $2, 'EXECUTE') ok", [role, `public.${fn}`])).rows[0].ok, false, `${role} must not execute ${fn}`);
     }

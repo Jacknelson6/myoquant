@@ -74,6 +74,8 @@ export function applyPatch(state: Snapshot, patch: Patch): Snapshot {
   for (const slug of patch.revokeShares ?? []) { const s = next.shares?.find(x => x.slug === slug); if (s) s.revokedAt = NOW; }
   for (const slug of patch.restoreShares ?? []) { const s = next.shares?.find(x => x.slug === slug); if (s) s.revokedAt = null; }
   for (const { id, decisions } of patch.reviewDecisions ?? []) { const r = next.weeklyReviews?.find(x => x.id === id); if (r) r.decisions = structuredClone(decisions); }
+  for (const c of patch.restCheckins ?? []) next.restCheckins = [...(next.restCheckins ?? []).filter(x => x.day !== c.day), structuredClone(c)];
+  if (patch.deleteRestCheckinDays) next.restCheckins = (next.restCheckins ?? []).filter(x => !patch.deleteRestCheckinDays!.includes(x.day));
   return next;
 }
 

@@ -18,6 +18,7 @@ interface AppSnapshot {
   profile: Record<string, unknown> | null;
   mesocycles: Array<Record<string, unknown>>;
   preferences: Record<string, unknown> | null;
+  rest_checkins: Array<Record<string, unknown>>;
 }
 
 test("app snapshot is stable, security invoker, argument-free and authenticated-only", async () => {
@@ -41,7 +42,7 @@ test("app snapshots isolate authenticated owners and expose no credential hashes
   const agentStateBefore = (await db.query("select * from public.agent_state order by user_id")).rows;
   for (const [userId, mesoId, name] of [[USER_A, "meso-a", "Alex"], [USER_B, "meso-b", "Blair"]]) {
     const state = await rpc<AppSnapshot>(db, owner(userId), "app_read_state");
-    assert.deepEqual(Object.keys(state).sort(), ["epoch", "mesocycles", "preferences", "profile", "user_id", "version"]);
+    assert.deepEqual(Object.keys(state).sort(), ["epoch", "mesocycles", "preferences", "profile", "rest_checkins", "user_id", "version"]);
     assert.equal(state.version, 1); assert.equal(state.user_id, userId); assert.equal(state.epoch, 0);
     assert.equal(state.profile!.id, userId); assert.equal(state.profile!.name, name);
     assert.equal(state.preferences!.user_id, userId);
@@ -74,7 +75,7 @@ test("app snapshot represents an authenticated account without training data usi
   const userId = "33333333-3333-4333-8333-333333333333";
   await db.query("insert into auth.users(id) values ($1)", [userId]);
   assert.deepEqual(await rpc<AppSnapshot>(db, owner(userId), "app_read_state"), {
-    version: 1, user_id: userId, epoch: 0, profile: null, mesocycles: [], preferences: null,
+    version: 1, user_id: userId, epoch: 0, profile: null, mesocycles: [], preferences: null, rest_checkins: [],
   });
 });
 
@@ -451,7 +452,7 @@ test("authenticated users cannot execute agent_authenticate or agent_read_state 
     await assert.rejects(rpc(db, actor, "agent_authenticate", [key.hash]), /permission denied/);
     await assert.rejects(rpc(db, actor, "agent_read_state", [key.hash]), /permission denied/);
   }
-  for (const fn of ["agent_authenticate(text,boolean)", "agent_read_state(text)", "agent_apply(text,uuid,text)"]) {
+  for (const fn of ["agent_authenticate(text,boolean)", "agent_read_state(text)", "agent_apply(text,uuid,text,boolean)"]) {
     for (const role of ["anon", "authenticated"]) assert.equal((await db.query<{ ok: boolean }>("select has_function_privilege($1, $2, 'EXECUTE') as ok", [role, `public.${fn}`])).rows[0].ok, false, `${role} must not execute ${fn}`);
   }
 });

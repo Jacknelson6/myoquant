@@ -1,5 +1,5 @@
 import type { OutboxInput } from "./outbox";
-import type { Mesocycle, UserProfile, Workout } from "./training/types";
+import type { Mesocycle, RestCheckin, UserProfile, Workout } from "./training/types";
 import type { ProgressSeen } from "./progress/seen";
 
 /**
@@ -12,7 +12,7 @@ import type { ProgressSeen } from "./progress/seen";
 /** RP engine state that lives in one jsonb column; undefined fields are left out. */
 export const trainingStateOf = (m: Mesocycle) => Object.fromEntries(Object.entries({
   adaptiveSets: m.adaptiveSets, decidedWeeks: m.decidedWeeks, recoveryWeeks: m.recoveryWeeks, dismissedProposals: m.dismissedProposals,
-  skippedWorkouts: m.skippedWorkouts,
+  skippedWorkouts: m.skippedWorkouts, goodRecoveryWeeks: m.goodRecoveryWeeks,
 }).filter(([, v]) => v !== undefined));
 
 export const mesocycleRow = (userId: string, m: Mesocycle) => ({
@@ -115,3 +115,11 @@ export const planShareUpsert = (userId: string, share: { slug: string; mesocycle
 /** The lifter's apply/dismiss choices for one weekly review. Latest map wins: queued saves for the same review collapse. */
 export const weeklyReviewDecisions = (reviewId: string, decisions: Record<string, "applied" | "dismissed">): OutboxInput =>
   ({ kind: "weeklyReview.decisions", key: reviewId, payload: { decisions } });
+
+/** The rest_checkins row for a day. Every column is sent (null clears an answer), so a later edit replaces the day. */
+export const restCheckinRow = (userId: string, c: RestCheckin) =>
+  ({ user_id: userId, day: c.day, soreness: c.soreness, sleep: c.sleep ?? null, energy: c.energy ?? null, updated_at: c.updatedAt });
+
+/** One Rest day check-in. Saves of the same day collapse to the latest; the replay is an upsert on (user_id, day). */
+export const restCheckinUpsert = (userId: string, c: RestCheckin): OutboxInput =>
+  ({ kind: "restCheckin.upsert", key: c.day, payload: restCheckinRow(userId, c) });

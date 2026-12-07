@@ -1,9 +1,10 @@
-import type { Exercise, Mesocycle, UserProfile, Workout, WorkoutFeedback } from "../training/types.ts";
+import type { Exercise, Mesocycle, RestCheckin, UserProfile, Workout, WorkoutFeedback } from "../training/types.ts";
 import type { SplitTemplate } from "../splits.ts";
 import type { Scope } from "./schema.ts";
 import type { PlanSnapshot } from "../plan-export.ts";
 import type { ReadRequest, ReadResult } from "./reads.ts";
 import type { ReviewProposal } from "../review/types.ts";
+import type { MuscleOver } from "../training/over-limit.ts";
 
 export interface Preferences {
   favoriteExercises: string[];
@@ -40,6 +41,8 @@ export interface Snapshot {
   progressSeen?: Record<string, unknown>;
   weeklyReviews?: StoredWeeklyReview[];
   wearable?: WearableLink | null;
+  /** The lifter's own Rest day check-ins (rest_checkins), newest day first. Both reads carry them; not wearable data. */
+  restCheckins?: RestCheckin[];
 }
 export interface Patch {
   profile?: UserProfile | null;
@@ -57,6 +60,15 @@ export interface Patch {
   restoreShares?: string[];
   /** Each review's whole decisions map, replaced (weekly_reviews.decisions, like the app's weeklyReview.decisions). */
   reviewDecisions?: { id: string; decisions: Record<string, "applied" | "dismissed"> }[];
+  /**
+   * Rest day check-ins saved whole (rest_checkins upsert by day, like the app's restCheckin.upsert). In SQL,
+   * agent_apply does not call agent_apply_rest_checkins itself: agent_apply_review_decisions does, with the whole patch
+   * (migration 20261218200000_agent_rest_checkins.sql), so agent_apply stays untouched. A later migration that redefines
+   * agent_apply_review_decisions must keep that call.
+   */
+  restCheckins?: RestCheckin[];
+  /** Days whose check-in is removed (the undo of a check-in the connector created). */
+  deleteRestCheckinDays?: string[];
 }
 export interface PreparedChange {
   action: string;
@@ -67,6 +79,12 @@ export interface PreparedChange {
   warnings: string[];
   diff: { path: string; before: unknown; after: unknown }[];
   undoable: boolean;
+  /**
+   * Set when the change puts a muscle over its Limit and no answer was given (src/lib/training/over-limit.ts): patch
+   * is the change as proposed with good-recovery marks (Yes), trimmed is the change cut back to the Limit (No).
+   * agent_apply refuses such a preview without an answer (recovering_well_required).
+   */
+  recoveringWell?: { question: string; over: MuscleOver[]; note: string; trimmed: Pick<PreparedChange, "patch" | "inverse" | "summary" | "warnings" | "diff"> };
 }
 export interface Identity {
   userId: string; credentialId: string; scopes: Scope[];
@@ -80,7 +98,8 @@ export interface AgentRepository {
   /** Only the parts a tool needs (agent_read). Without it, reads come from the full snapshot. */
   read?(request: ReadRequest): Promise<ReadResult>;
   preview(revision: number, change: PreparedChange): Promise<Preview>;
-  apply(previewId: string, idempotencyKey: string): Promise<unknown>;
+  /** recoveringWell: the lifter's answer to an over-limit preview's "Recovering well?" (agent_apply). */
+  apply(previewId: string, idempotencyKey: string, recoveringWell?: boolean): Promise<unknown>;
   audit(limit: number): Promise<unknown>;
   undoPreview(auditId: string): Promise<Preview>;
 }

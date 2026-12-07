@@ -12,7 +12,8 @@ import { buildReviewInput } from "../src/lib/review/input.ts";
 import { READINESS_HOLD_REASON } from "../src/lib/training/engine/progression.ts";
 import { NEUTRAL_HOLD_REASON, scrubRecoveryData } from "../src/lib/wearables/privacy.ts";
 import { getExerciseById } from "../src/lib/exercises.ts";
-import type { ReadinessSnapshot } from "../src/lib/training/types.ts";
+import type { ReadinessSnapshot, RestCheckin } from "../src/lib/training/types.ts";
+import { localDay } from "../src/lib/training/recovery.ts";
 import { completeSlot, fixtureSnapshot, NOW } from "./fixtures.ts";
 
 const READING: ReadinessSnapshot = { day: "2026-12-06", source: "oura", level: "low", score: 58, sleepMinutes: 310, hrvMs: 41, restingHr: 52, lowDays3: 1, lowDays7: 2 };
@@ -38,6 +39,15 @@ test("scrubRecoveryData removes snapshots and the readiness Coach line, deeply, 
   const out = scrubRecoveryData(input);
   assert.deepEqual(out, { a: { keep: 1, list: [{ targetReason: NEUTRAL_HOLD_REASON }, "x"] }, note: "Recovery is low today in my notes" });
   assert.ok("readiness" in input.a, "the input is not mutated");
+});
+
+test("a readiness snapshot built from the lifter's own check-in answers reaches the AI; an Oura one never does (ADR 0004)", () => {
+  const mine: ReadinessSnapshot = { day: "2026-12-06", source: "checkin", level: "low", sleep: "poor", energy: "okay", lowDays3: 1, lowDays7: 1 };
+  const out = scrubRecoveryData({ workout: { readiness: mine }, other: { readiness: READING } });
+  assert.deepEqual(out, { workout: { readiness: mine }, other: {} });
+  // A check-in snapshot never carries wearable numbers through, even if some were attached to it.
+  const smuggled = scrubRecoveryData({ readiness: { ...mine, score: 58, sleepMinutes: 310, hrvMs: 41, restingHr: 52 } });
+  assert.deepEqual(smuggled, { readiness: mine });
 });
 
 test("no AI connector tool returns recovery data", async () => {
@@ -76,6 +86,18 @@ test("the AI weekly review input carries no recovery data", () => {
   const state = stateWithRecovery();
   const input = JSON.stringify(buildReviewInput(state.mesocycles[0], 1, getExerciseById, state.profile!.volumeLandmarks));
   for (const m of MARKERS) assert.doesNotMatch(input, m);
+});
+
+test("the review input keeps the lifter's own rest day check-ins while Oura readings stay out", () => {
+  const state = stateWithRecovery();
+  const day = localDay(NOW - 1000);
+  const checkin = { day, soreness: { Chest: 2 as const }, sleep: "poor" as const, energy: "run_down" as const, updatedAt: 1,
+    readiness: READING } as RestCheckin; // a reading smuggled onto a check-in is still dropped
+  const built = buildReviewInput(state.mesocycles[0], 1, getExerciseById, state.profile!.volumeLandmarks, null, undefined, [checkin]);
+  assert.equal(built.restCheckins?.length, 1);
+  assert.deepEqual({ ...built.restCheckins![0], weekday: undefined }, { day, weekday: undefined, sleep: "poor", energy: "run_down", soreness: { Chest: 2 } });
+  const text = JSON.stringify(built);
+  for (const m of MARKERS) assert.doesNotMatch(text, m);
 });
 
 test("a Session the AI connector starts is built without recovery data", () => {

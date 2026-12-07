@@ -32,7 +32,8 @@ export function supabaseRepository(url: string, serviceKey: string, tokenHash: s
     snapshot: () => rpc<Snapshot>("agent_read_state"),
     read: (request: ReadRequest) => rpc<ReadResult>("agent_read", { p_read: request }),
     preview: (revision: number, change: PreparedChange) => rpc<Preview>("agent_prepare", { p_revision: revision, p_change: change }),
-    apply: (previewId: string, idempotencyKey: string) => rpc("agent_apply", { p_preview_id: previewId, p_idempotency_key: idempotencyKey }),
+    apply: (previewId: string, idempotencyKey: string, recoveringWell?: boolean) => rpc("agent_apply", { p_preview_id: previewId, p_idempotency_key: idempotencyKey,
+      ...(recoveringWell === undefined ? {} : { p_recovering_well: recoveringWell }) }),
     audit: (limit: number) => rpc("agent_read_audit", { p_limit: limit }),
     undoPreview: (auditId: string) => rpc<Preview>("agent_undo_preview", { p_audit_id: auditId }),
   };

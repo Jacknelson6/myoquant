@@ -11,9 +11,12 @@ import { goalsOf, promoteGoal, withGoals } from "../training/goals.ts";
 import { deleteBlocker, duplicatePlan, endBlocker, skipThisWeek, type PlanRefusal } from "../training/plan-menu.ts";
 import { newShareSlug, planSnapshot } from "../plan-export.ts";
 import { decideSuggestion } from "../review/decide.ts";
+import { checkOverLimit, RECOVERING_WELL, weekVolume, withGoodRecovery, type MuscleOver } from "../training/over-limit.ts";
 import { actionScopes, actionUndoable, canonicalOperation, operationSchema, type Operation } from "./schema.ts";
 import type { ReadRequest } from "./reads.ts";
+import { logRestCheckin } from "./rest-checkin.ts";
 import { AgentError, type Patch, type PreparedChange, type Snapshot } from "./types.ts";
+import { REFUSALS } from "./errors.ts";
 
 function requireThat(condition: unknown, message: string): asserts condition {
   if (!condition) throw new AgentError("invalid_change", message);
@@ -35,7 +38,7 @@ export function diffValues(before: unknown, after: unknown, path = ""): Prepared
   return [{ path, before: before ?? null, after: after ?? null }];
 }
 /** Everything the engines need about the lifter (profile, library, in-progress workout, every plan), without history. */
-const ENGINE_READ = { profile: true, preferences: true, plans: true } as const;
+const ENGINE_READ = { profile: true, preferences: true, plans: true, restCheckins: true } as const;
 /**
  * The rows prepareChange needs for one change (#66: validating a change reads only the rows it touches). A preview
  * from this read equals the preview from the full snapshot (tests/preview-reads.test.ts holds them together); an action
@@ -57,6 +60,8 @@ export function changeReads(operation: Operation): ReadRequest {
     case "update_settings": return op.settings.weightUnit ? { profile: true, preferences: true, plans: true, history: { raw: true, limit: 1 } } : { profile: true };
     case "remove_custom_exercise": return { preferences: true, plans: true, history: { raw: true } };
     case "edit_active_workout": return { preferences: true, plans: true };
+    // The muscles trained in the last three days (plans, custom exercises) and the day's earlier check-in.
+    case "log_rest_checkin": return { preferences: true, plans: true, restCheckins: true };
     case "set_workout_note": return { plans: plan(op.mesocycleId), history: { mesocycleId: op.mesocycleId, from: op.completedAt, to: op.completedAt, raw: true } };
     case "set_favorite": case "save_custom_exercise": case "save_custom_split": case "remove_custom_split":
     case "log_set": case "set_workout_feedback": case "set_exercise_feedback": case "cancel_workout": return { preferences: true };
@@ -64,9 +69,46 @@ export function changeReads(operation: Operation): ReadRequest {
 }
 /** The public page for a share link, as the app's Share plan builds it (`${origin}/p?s=${slug}`). */
 export const shareUrl = (slug: string, origin = "https://myoquant.com") => `${origin}/p?s=${slug}`;
-/** allowAboveMrv: the lifter tapped Apply in the app, so a Limit (MRV) overshoot is a warning, not a block. Agents stay strict.
- *  shareOrigin: the app origin that serves /p for share links. */
-export function prepareChange(state: Snapshot, input: unknown, now = Date.now(), newId = () => crypto.randomUUID(), opts: { allowAboveMrv?: boolean; shareOrigin?: string } = {}): PreparedChange {
+type ChangeOptions = { recoveringWell?: boolean; shareOrigin?: string };
+/**
+ * Validates a change and builds its patch. A change that puts a muscle over its Limit is never refused (#82): without
+ * an answer the result carries `recoveringWell`, the question with the trimmed alternative, and its patch is the
+ * change as proposed with good-recovery marks (the Yes). recoveringWell true gives the Yes, false the trimmed change.
+ * shareOrigin: the app origin that serves /p for share links.
+ */
+export function prepareChange(state: Snapshot, input: unknown, now = Date.now(), newId = () => crypto.randomUUID(), opts: ChangeOptions = {}): PreparedChange {
+  const { overLimit, ...proposed } = prepareOnce(state, input, now, newId, opts);
+  if (!overLimit || opts.recoveringWell !== undefined) return proposed;
+  let trimmed: NonNullable<PreparedChange["recoveringWell"]>["trimmed"];
+  try {
+    const { patch, inverse, summary, warnings, diff } = prepareOnce(state, input, now, newId, { ...opts, recoveringWell: false });
+    trimmed = { patch, inverse, summary, warnings, diff };
+  } catch (e) {
+    // Trimming can land exactly on the plan as it is: No then changes nothing.
+    if (!(e instanceof AgentError && e.code === "invalid_change")) throw e;
+    trimmed = { patch: {}, inverse: {}, summary: overLimit.note, warnings: [overLimit.note], diff: [] };
+  }
+  const muscles = overLimit.over.map(o => o.muscle).join(", ");
+  return { ...proposed, warnings: [...proposed.warnings, `${muscles} would go over the Limit, so ask the lifter "${RECOVERING_WELL}" and pass the answer as recoveringWell to apply_change: true keeps this change, false trims it to the Limit.`],
+    recoveringWell: { question: RECOVERING_WELL, over: overLimit.over, note: overLimit.note, trimmed } };
+}
+
+/**
+ * The change an apply_change makes from a stored preview and the lifter's "Recovering well?" answer, as agent_apply
+ * does in the database (20261218100000_recovering_well.sql): an over-limit preview needs an answer
+ * (recovering_well_required); true applies it as previewed, false applies the trimmed change. Other previews ignore it.
+ */
+export function answeredChange<T extends PreparedChange>(change: T, recoveringWell?: boolean): T {
+  const question = change.recoveringWell;
+  if (!question) return change;
+  if (recoveringWell === undefined) throw new AgentError("recovering_well_required", REFUSALS.recovering_well_required);
+  const rest = { ...change };
+  delete rest.recoveringWell;
+  return recoveringWell ? rest : { ...rest, ...question.trimmed };
+}
+
+function prepareOnce(state: Snapshot, input: unknown, now: number, newId: () => string, opts: ChangeOptions): PreparedChange & { overLimit?: { over: MuscleOver[]; note: string } } {
+  let overLimit: { over: MuscleOver[]; note: string } | undefined;
   const requested = operationSchema.parse(input);
   const op = canonicalOperation(requested);
   const next = structuredClone(state);
@@ -93,6 +135,7 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
   const refuse: (r: PlanRefusal) => never = r => { throw new AgentError(r.code, r.reason); };
   const noActive = () => requireThat(!state.preferences.activeWorkout, "Finish or cancel the in-progress workout before changing a routine.");
   let summary: string = op.action.replaceAll("_", " ");
+  let checkin: ReturnType<typeof logRestCheckin> | undefined;
   const rowChange: Pick<Patch, "shares" | "revokeShares" | "reviewDecisions"> = {}, rowInverse: Pick<Patch, "revokeShares" | "restoreShares" | "reviewDecisions"> = {};
 
   switch (op.action) {
@@ -100,7 +143,7 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
       requireThat(state.profile, "Set up your training profile before creating a routine.");
       requireThat(new Set(op.workouts.map(w => w.dayOfWeek)).size === op.workouts.length, "Use a different training day for each workout.");
       // Same effective landmarks as the app: experience, learned Limit, overrides, eating phase.
-      const landmarks = effectiveLandmarks({ profile: state.profile, mesocycles: state.mesocycles, lookup: findExercise });
+      const landmarks = effectiveLandmarks({ profile: state.profile, mesocycles: state.mesocycles, lookup: findExercise, restCheckins: state.restCheckins });
       const priorities = Object.fromEntries(ALL_MUSCLE_GROUPS.map(m => [m, op.musclePriorities?.[m] ?? "normal"])) as NonNullable<Mesocycle["musclePriorities"]>;
       const meso = newMesocycle({ id: `meso-${newId()}`, name: op.name, split: op.split, durationWeeks: op.durationWeeks, active: false, createdAt: now, musclePriorities: priorities,
         workouts: op.workouts.map(w => ({ ...w, id: `workout-${newId()}`, completed: false, exercises: targets(w.exercises) })),
@@ -137,20 +180,22 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
         }
         return { id: old.id, name: replacement.name, dayOfWeek: old.dayOfWeek, completed: false, exercises };
       });
-      const volume = Object.fromEntries(ALL_MUSCLE_GROUPS.map(m => [m, 0])) as Record<typeof ALL_MUSCLE_GROUPS[number], number>;
-      for (const w of updated) for (const e of w.exercises) {
-        const ex = findExercise(e.exerciseId)!;
-        volume[ex.primaryMuscle] += e.targetSets;
-        for (const m of ex.secondaryMuscles) volume[m] += e.targetSets * 0.5;
+      const limits = effectiveLandmarks({ profile: state.profile ?? { trainingAge: "intermediate", dietPhase: "maintenance" }, mesocycles: state.mesocycles, lookup: findExercise, restCheckins: state.restCheckins });
+      // The one over-limit rule (over-limit.ts): ask "Recovering well?", never refuse. Completed slots are never trimmed.
+      const check = checkOverLimit(updated, limits, findExercise, { before, fixed: id => (meso.completedWorkouts ?? []).some(c => c.week === op.week && c.workoutId === id) });
+      let week = updated;
+      if (check && opts.recoveringWell === false) { week = check.trimmed; warnings.push(check.note); }
+      else if (check) {
+        meso.goodRecoveryWeeks = withGoodRecovery(meso, check.over.map(o => o.muscle), op.week);
+        overLimit = { over: check.over, note: check.note };
       }
-      const limits = effectiveLandmarks({ profile: state.profile ?? { trainingAge: "intermediate", dietPhase: "maintenance" }, mesocycles: state.mesocycles, lookup: findExercise });
+      const volume = weekVolume(week, findExercise);
       for (const muscle of ALL_MUSCLE_GROUPS) {
         const limit = limits[muscle];
-        if (volume[muscle] > limit.mrv && opts.allowAboveMrv) warnings.push(`${muscle} is above its Limit: ${volume[muscle]} weighted sets (Limit ${limit.mrv}).`);
-        else if (volume[muscle] > limit.mrv) throw new AgentError("over_limit", `${muscle} would get ${volume[muscle]} weighted sets this week, over its Limit of ${limit.mrv}, so reduce its sets or change its landmarks first.`);
-        if (volume[muscle] > limit.mav && volume[muscle] <= limit.mrv) warnings.push(`${muscle} is above its Sweet spot: ${volume[muscle]} weighted sets.`);
+        if (volume[muscle] > limit.mrv) warnings.push(`${muscle} is above its Limit: ${volume[muscle]} weighted sets (Limit ${limit.mrv}).`);
+        else if (volume[muscle] > limit.mav) warnings.push(`${muscle} is above its Sweet spot: ${volume[muscle]} weighted sets.`);
       }
-      meso.weekWorkouts = { ...meso.weekWorkouts, [String(op.week)]: updated };
+      meso.weekWorkouts = { ...meso.weekWorkouts, [String(op.week)]: week };
       summary = `Update week ${op.week} of ${meso.name}. Other weeks, volume landmarks, block duration, and completed history stay intact.`;
       warnings.push(autoProgressionOn(state.profile)
         ? "Weekly workout targets become that week's baseline. The app still adapts each session from them using the lifter's check-in. The volume progression chart remains the block's reference ramp."
@@ -222,9 +267,9 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
       if (!review) throw new AgentError("review_not_found", "No weekly review with that ID in your account. Read get_weekly_reviews first.");
       const meso = state.mesocycles.find(m => m.id === review.mesocycleId);
       const decided = decideSuggestion(meso, review, op.suggestionId, op.decision, { workoutInProgress: !!state.preferences.activeWorkout, lookup: findExercise });
-      // The lifter chose Ember's suggestion, so a Limit (MRV) overshoot is a warning, as when they tap Apply in the app.
-      const edited = decided.edit ? prepareChange(state, decided.edit, now, newId, { allowAboveMrv: true }) : undefined;
-      if (edited) warnings.push(...edited.warnings);
+      // Over a Limit, the same "Recovering well?" as any week edit; the answer decides the edit.
+      const edited = decided.edit ? prepareOnce(state, decided.edit, now, newId, { recoveringWell: opts.recoveringWell }) : undefined;
+      if (edited) { warnings.push(...edited.warnings); overLimit = edited.overLimit; }
       const updated = decided.deloaded ?? edited?.patch.mesocycles?.find(m => m.id === review.mesocycleId);
       if (updated) next.mesocycles = next.mesocycles.map(m => m.id === updated.id ? updated : m);
       rowChange.reviewDecisions = [{ id: review.id, decisions: decided.decisions }];
@@ -286,7 +331,7 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
       requireThat(!(meso.completedWorkouts ?? []).some(c => c.week === op.week && c.workoutId === op.workoutId), "This workout slot is already complete.");
       // Same lifecycle as the app: the week's sets are decided once (on its first start), then the session is built.
       const prepared = prepareSession({ meso, workoutId: op.workoutId, week: op.week, checkIn: op.checkIn, profile: state.profile,
-        lookup: (eid: string) => findExercise(eid), weightUnit: state.profile?.weightUnit ?? "kg", mesocycles: state.mesocycles });
+        lookup: (eid: string) => findExercise(eid), weightUnit: state.profile?.weightUnit ?? "kg", mesocycles: state.mesocycles, restCheckins: state.restCheckins });
       if (prepared.meso !== meso) next.mesocycles = next.mesocycles.map(m => m.id === meso.id ? prepared.meso : m);
       next.preferences.activeWorkout = { ...prepared.workout, startedAt: now }; break;
     }
@@ -353,6 +398,7 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
       next.history.push(done.history);
       next.preferences.activeWorkout = null; summary = `Complete ${workout.name}, week ${week}. Saved history is immutable.`; break;
     }
+    case "log_rest_checkin": checkin = logRestCheckin(state, op, now, findExercise); summary = checkin.summary || summary; break;
     case "cancel_workout": active(); next.preferences.activeWorkout = null; warnings.push("This discards the in-progress session. It does not remove completed history."); break;
   }
 
@@ -375,6 +421,7 @@ export function prepareChange(state: Snapshot, input: unknown, now = Date.now(),
     (inverse.historyFeedback ??= []).push({ id: row.id, feedback: old.feedback ?? null });
   }
   Object.assign(patch, rowChange); Object.assign(inverse, rowInverse);
+  if (checkin) { Object.assign(patch, checkin.patch); Object.assign(inverse, checkin.inverse); }
   requireThat(Object.keys(patch).length, "The requested change is already applied or makes no change.");
-  return { action: op.action, scope: actionScopes[op.action], patch, inverse, summary, warnings, diff: diffValues(inverse, patch), undoable: actionUndoable[op.action] };
+  return { action: op.action, scope: actionScopes[op.action], patch, inverse, summary, warnings, diff: diffValues(inverse, patch), undoable: actionUndoable[op.action], ...(overLimit ? { overLimit } : {}) };
 }

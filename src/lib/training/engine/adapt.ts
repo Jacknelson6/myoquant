@@ -1,12 +1,15 @@
 // Learned Limit: each muscle's Limit (and, by half as much, its Sweet spot) adapts to how the lifter actually
-// recovers, read from finished Sessions. Pure: no store, no clock. Derived from history every time, so it syncs,
+// recovers, read from finished Sessions, Rest day check-ins and "Recovering well?" answers. Pure: no store, no clock. Derived from history every time, so it syncs,
 // backs up and is wiped with the history itself, and the app and the AI connector always agree.
 import {
-  ALL_MUSCLE_GROUPS, type CompletedWorkoutRecord, type Exercise, type Mesocycle, type MuscleGroup, type Soreness,
-  type VolumeLandmarks,
+  ALL_MUSCLE_GROUPS, type CompletedWorkoutRecord, type Exercise, type Mesocycle, type MuscleGroup, type RestCheckin,
+  type Soreness, type VolumeLandmarks,
 } from "../types.ts";
 import { getRIRForWeek, isDeloadWeek } from "../../rir.ts";
 import { isBlockComplete } from "../weeks.ts";
+import { recoveredWell } from "../over-limit.ts";
+import { isLoggedSet } from "../metrics.ts";
+import { daysBetween, localDay } from "../recovery.ts";
 import { disruptionFor, musclePerformance, stimulusCheckFor, stimulusScore, type MusclePerformance } from "./volume.ts";
 
 type Lookup = (exerciseId: string) => Exercise | undefined;
@@ -30,6 +33,10 @@ export const ADAPT = {
   reverseExtra: 1,
   /** A week one stimulus score (0-9) at or above this says the muscle got more than enough. */
   tooMuchStimulus: 7,
+  /** Rest day check-in: Sore this many calendar days or more after the muscle's last Session is lingering soreness. */
+  lingeringDays: 2,
+  /** Rest day check-in: Fresh within this many calendar days of the muscle's last Session is quick recovery. */
+  quickDays: 2,
 } as const;
 
 export type WeekSignal = "down" | "up" | "neutral";
@@ -55,15 +62,19 @@ export function shiftLandmarks(base: VolumeLandmarks, shift: number): VolumeLand
 
 /**
  * One trained week of one muscle.
- * Down: still sore at the next session, falling performance, a week one check saying far too much, or an accepted
- * lighter day. Up: healed early and on or beating targets while training at or above the Sweet spot.
+ * Down: still sore at the next session, Sore on a rest day two or more days after it (`lingering`), falling
+ * performance, a week one check saying far too much, or an accepted lighter day.
+ * Up: healed early (at the next session, or Fresh on a rest day within two days: `quick`) and on or beating targets
+ * while training at or above the Sweet spot; or the lifter answered "Recovering well?" with Yes for that week.
  */
 export function weekSignal(input: {
   actualSets: number; limits: VolumeLandmarks; soreness?: Soreness; performance?: MusclePerformance; stimulus?: number; recovery?: boolean;
+  lingering?: boolean; quick?: boolean; recoveredWell?: boolean;
 }): WeekSignal {
   const { soreness, performance } = input;
-  if (soreness === 2 || performance === 3 || (input.stimulus ?? 0) >= ADAPT.tooMuchStimulus || input.recovery) return "down";
-  if (soreness === 0 && (performance === 0 || performance === 1) && input.actualSets >= input.limits.mav) return "up";
+  if (soreness === 2 || input.lingering || performance === 3 || (input.stimulus ?? 0) >= ADAPT.tooMuchStimulus || input.recovery) return "down";
+  if (input.recoveredWell) return "up";
+  if ((soreness === 0 || input.quick) && (performance === 0 || performance === 1) && input.actualSets >= input.limits.mav) return "up";
   return "neutral";
 }
 
@@ -74,6 +85,40 @@ function actualSets(records: CompletedWorkoutRecord[], muscle: MuscleGroup, look
     if (lookup(e.exerciseId)?.primaryMuscle === muscle) n += e.sets.filter(s => s.completed).length;
   }
   return n;
+}
+
+
+type RestMark = "lingering" | "quick";
+
+/**
+ * What the Rest day check-ins say about each trained week, keyed `mesocycleId:week:muscle`. A rating belongs to the
+ * muscle's last Session before that day. Lingering wins over quick for the same week. Check-ins on or after
+ * `cutoffDay` are ignored (a decision could not have known them).
+ */
+function restMarks(blocks: Mesocycle[], checkins: readonly RestCheckin[], lookup: Lookup, cutoff?: { mesocycleId: string; week: number }): Map<string, RestMark> {
+  const marks = new Map<string, RestMark>();
+  if (!checkins.length) return marks;
+  const sessions = blocks.flatMap(meso => (meso.completedWorkouts ?? [])
+    .filter(r => !(cutoff && meso.id === cutoff.mesocycleId && r.week >= cutoff.week))
+    .map(r => ({ meso: meso.id, week: r.week, at: r.completedAt, day: localDay(r.completedAt),
+      muscles: new Set(r.exercises.filter(e => e.sets.some(isLoggedSet)).map(e => lookup(e.exerciseId)?.primaryMuscle).filter(Boolean)) })))
+    .sort((a, b) => b.at - a.at);
+  const cutoffAt = cutoff ? blocks.find(m => m.id === cutoff.mesocycleId)?.completedWorkouts?.filter(r => r.week >= cutoff.week)
+    .reduce((t, r) => Math.min(t, r.completedAt), Infinity) : undefined;
+  const cutoffDay = cutoffAt !== undefined && cutoffAt !== Infinity ? localDay(cutoffAt) : undefined;
+  for (const c of checkins) {
+    if (cutoffDay && c.day >= cutoffDay) continue;
+    for (const [muscle, soreness] of Object.entries(c.soreness) as [MuscleGroup, Soreness][]) {
+      const last = sessions.find(s => s.day < c.day && s.muscles.has(muscle));
+      if (!last) continue;
+      const days = daysBetween(last.day, c.day);
+      const mark: RestMark | undefined = soreness === 2 && days >= ADAPT.lingeringDays ? "lingering"
+        : soreness === 0 && days <= ADAPT.quickDays ? "quick" : undefined;
+      const key = `${last.meso}:${last.week}:${muscle}`;
+      if (mark && marks.get(key) !== "lingering") marks.set(key, mark);
+    }
+  }
+  return marks;
 }
 
 interface MuscleState {
@@ -92,11 +137,14 @@ const freshBlock = (s: MuscleState) => {
 export function learnLimits(input: {
   mesocycles: Mesocycle[]; lookup: Lookup; defaults: Record<MuscleGroup, VolumeLandmarks>;
   until?: { mesocycleId: string; week: number };
+  /** Rest day check-ins: their soreness ratings count for the week of the muscle's last Session. */
+  restCheckins?: readonly RestCheckin[];
 }): Record<MuscleGroup, LearnedLimit> {
   const { lookup, defaults, until } = input;
   const ordered = [...input.mesocycles].sort((a, b) => a.createdAt - b.createdAt);
   const stopAt = until ? ordered.findIndex(m => m.id === until.mesocycleId) : -1;
   const blocks = stopAt >= 0 ? ordered.slice(0, stopAt + 1) : ordered;
+  const rest = restMarks(blocks, input.restCheckins ?? [], lookup, until);
 
   const state = Object.fromEntries(ALL_MUSCLE_GROUPS.map(m => {
     const s: MuscleState = { shift: 0, lastDir: 0, changes: [], down: 0, up: 0, run: { dir: "neutral", len: 0 }, midMoved: false, minDownSets: Infinity, maxUpSets: 0 };
@@ -135,7 +183,9 @@ export function learnLimits(input: {
         const stimulus = check ? stimulusScore(check, soreness === undefined ? 0 : disruptionFor(soreness)) : undefined;
         const recovery = !!meso.recoveryWeeks?.some(r => r.muscle === muscle && r.week === w);
         const limits = shiftLandmarks(defaults[muscle], s.shift);
-        const signal = weekSignal({ actualSets: sets, limits, soreness, performance, stimulus, recovery });
+        const mark = rest.get(`${meso.id}:${w}:${muscle}`);
+        const signal = weekSignal({ actualSets: sets, limits, soreness, performance, stimulus, recovery,
+          lingering: mark === "lingering", quick: mark === "quick", recoveredWell: recoveredWell(meso, muscle, w) });
 
         if (signal === "down") { s.down++; s.minDownSets = Math.min(s.minDownSets, sets); }
         if (signal === "up") { s.up++; s.maxUpSets = Math.max(s.maxUpSets, sets); }

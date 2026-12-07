@@ -32,6 +32,8 @@ export interface ReadRequest {
   reviews?: { mesocycleId?: string; id?: string; offset?: number; limit?: number };
   /** The wearable link (provider and status, never readings), or null when none is connected. */
   wearable?: boolean;
+  /** The lifter's Rest day check-ins, newest day first. */
+  restCheckins?: boolean;
 }
 /**
  * The requested parts only. historyTotal and reviewsTotal count the matching rows before offset and limit.
@@ -80,6 +82,7 @@ export function readFromSnapshot(state: Snapshot, request: ReadRequest): ReadRes
     result.reviewsTotal = rows.length;
   }
   if (request.wearable) result.wearable = state.wearable ?? null;
+  if (request.restCheckins) result.restCheckins = state.restCheckins ?? [];
   return result;
 }
 
@@ -89,5 +92,6 @@ export function asSnapshot(read: ReadResult): Snapshot {
     mesocycles: read.mesocycles ?? [], history: read.history ?? [], shares: read.shares ?? [],
     ...(read.progressSeen !== undefined ? { progressSeen: read.progressSeen } : {}),
     ...(read.weeklyReviews !== undefined ? { weeklyReviews: read.weeklyReviews } : {}),
-    ...(read.wearable !== undefined ? { wearable: read.wearable } : {}) };
+    ...(read.wearable !== undefined ? { wearable: read.wearable } : {}),
+    ...(read.restCheckins !== undefined ? { restCheckins: read.restCheckins } : {}) };
 }

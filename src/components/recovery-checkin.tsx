@@ -10,7 +10,7 @@ import { Button } from "@/components/ui";
 import { layoutSpring } from "@/lib/motion";
 import type { MuscleGroup, RecoveryCheckIn, Soreness, Workout } from "@/lib/training/types";
 import { useTrainerLesson } from "@/components/trainer/use-trainer-lesson";
-import { LEVEL_WORDS, localDay, readinessHoldsLoad, readinessSnapshot } from "@/lib/training/recovery";
+import { LEVEL_WORDS, localDay, readinessHoldsLoad, todaysReadiness } from "@/lib/training/recovery";
 import { syncRecovery } from "@/lib/wearables/client";
 import { TONE_DOT } from "@/components/ui";
 import { LEVEL_TONE } from "@/components/settings/recovery-section";
@@ -19,29 +19,28 @@ import { LEVEL_TONE } from "@/components/settings/recovery-section";
 const SYNC_WAIT_MS = 2000;
 
 
-/** Today's recovery above the soreness questions (spec #52). Soreness answers stay the lifter's own. */
+/**
+ * Today's recovery above the soreness questions (spec #52). Oura's reading when it has one, else the level from
+ * today's Rest day check-in (spec #81). Soreness answers stay the lifter's own.
+ */
 function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: boolean) => void }) {
   const recovery = useAppStore((s) => s.recovery);
+  const checkins = useAppStore((s) => s.restCheckins);
   const profile = useAppStore((s) => s.profile);
   const connection = recovery?.connection;
-  if (!connection) return null;
-  if (connection.status !== "connected") {
-    return (
-      <p className="mb-4 rounded-[16px] bg-white/[0.05] px-3 py-2.5 text-sm text-text-muted">
-        {connection.status === "not_sharing" ? "Oura isn't sharing data" : "Reconnect Oura in Settings"}
-      </p>
-    );
-  }
-  const reading = readinessSnapshot(recovery.days, localDay(), true);
+  const reading = todaysReadiness({ days: recovery?.days, connected: connection?.status === "connected", checkins }, localDay());
   if (!reading) {
+    if (!connection) return null;
     return (
       <p className="mb-4 rounded-[16px] bg-white/[0.05] px-3 py-2.5 text-sm text-text-muted">
-        No Oura data yet today
+        {connection.status === "connected" ? "No Oura data yet today"
+          : connection.status === "not_sharing" ? "Oura isn't sharing data" : "Reconnect Oura in Settings"}
       </p>
     );
   }
   const holds = readinessHoldsLoad(reading, profile);
-  const parts = [reading.score !== undefined ? `Readiness ${reading.score}` : "Recovery", LEVEL_WORDS[reading.level].toLowerCase()];
+  const lead = reading.source === "checkin" ? "Rest day check-in" : reading.score !== undefined ? `Readiness ${reading.score}` : "Recovery";
+  const parts = [lead, LEVEL_WORDS[reading.level].toLowerCase()];
   return (
     <div className="mb-4 rounded-[16px] bg-white/[0.05] px-3 py-2.5">
       <p className="flex items-center gap-2 text-sm">

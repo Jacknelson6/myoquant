@@ -2,18 +2,21 @@
 // then any manual override (wins), then the eating phase. One function, read by the app and the AI connector.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ADAPT, learnLimits } from "../src/lib/training/engine/adapt.ts";
+import { ADAPT, learnLimits, shiftLandmarks } from "../src/lib/training/engine/adapt.ts";
 import { PHASE_EFFECTS, landmarksFor } from "../src/lib/training/engine/phase.ts";
 import { baseLandmarks, effectiveLandmarks, lifterOverrides, limitChangeLine, limitChanges, limitLineFor } from "../src/lib/training/landmarks.ts";
 import { decideWeek, explainWeek } from "../src/lib/training/lifecycle.ts";
+import { buildReviewInput } from "../src/lib/review/input.ts";
 import { prepareChange } from "../src/lib/agents/domain.ts";
 import { calculateAllVolumeProgressions } from "../src/lib/volume-calc.ts";
 import type {
-  CompletedWorkoutRecord, Exercise, Mesocycle, MuscleGroup, Soreness, UserProfile, VolumeLandmarks,
+  CompletedWorkoutRecord, Exercise, Mesocycle, MuscleGroup, RestCheckin, Soreness, UserProfile, VolumeLandmarks,
 } from "../src/lib/training/types.ts";
 import { VOLUME_DEFAULTS } from "../src/lib/volume-defaults.ts";
 import { getExerciseById } from "../src/lib/exercises.ts";
 import { applyPatch, fixtureSnapshot, NOW } from "./fixtures.ts";
+import { progressFor } from "../src/lib/progress/engine.ts";
+import { musclesForRestCheckin } from "../src/lib/training/rest-checkin.ts";
 
 const lookup = (id: string) => (id.startsWith("bench") ? ({ id, primaryMuscle: "Chest", secondaryMuscles: [] } as unknown as Exercise) : undefined);
 const JARGON = /\b(RIR|MEV|MAV|MRV|MV)\b|\u2014/;
@@ -319,4 +322,185 @@ test("the coach shows a limit change once: in the week it applies, or when its b
   assert.equal(limitLineFor(changes, { mesocycleId: "a", week: 5, blockComplete: false }), null, "gone the week after");
   assert.equal(limitLineFor(changes, { mesocycleId: "a", week: 6, blockComplete: true }), "Back recovers fast, so your limit went up 2 sets.");
   assert.equal(limitLineFor(changes, { mesocycleId: "b", week: 1, blockComplete: false }), null, "not in another block");
+});
+
+// ---- Rest day check-ins and "Recovering well?" teach the limit (#85) ------------------------------------
+
+const DAY = 86_400_000;
+/** Monday 6 pm local, so whole days later land on the expected local dates. */
+const START = new Date(2026, 0, 5, 18).getTime();
+const dayKey = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+/** One Chest session a week, a week apart, from START. The block ends with its deload. */
+function weekly(id: string, weeks: WeekLog[], createdAt = START - DAY): Mesocycle {
+  const meso = block(id, weeks, { createdAt });
+  meso.completedWorkouts!.forEach((r, i) => { r.completedAt = createdAt + DAY + i * 7 * DAY; });
+  return meso;
+}
+/** A rest day check-in rating Chest `days` calendar days after each of the given weeks' sessions. */
+const restAfter = (meso: Mesocycle, weeks: number[], days: number, soreness: Soreness): RestCheckin[] => weeks.map(w => {
+  const at = meso.completedWorkouts!.find(r => r.week === w)!.completedAt;
+  return { day: dayKey(at + days * DAY), soreness: { Chest: soreness }, updatedAt: at + days * DAY };
+});
+const shiftLandmarksFor = (shift: number) => shiftLandmarks(VOLUME_DEFAULTS.intermediate.Chest, shift);
+const learnedChest = (mesocycles: Mesocycle[], restCheckins?: RestCheckin[]) =>
+  learnLimits({ mesocycles, lookup, defaults: VOLUME_DEFAULTS.intermediate, restCheckins }).Chest;
+
+/** On target, healed just in time at each next session: neither direction on its own. */
+const steady = (id: string, sets = 12) => weekly(id, [
+  { sets, reps: 10, target: 10 }, { sets, reps: 11, target: 11, soreness: 1 }, { sets, reps: 12, target: 12, soreness: 1 },
+  { sets, reps: 13, target: 13, soreness: 1 }, { sets, reps: 14, target: 14, soreness: 1 }, { sets: 6, reps: 10, target: 10, soreness: 1 },
+]);
+
+test("Sore two or more days after training pulls that muscle's limit down", () => {
+  const meso = steady("s");
+  assert.equal(learnedChest([meso]).shift, 0, "steady on its own");
+  assert.ok(learnedChest([meso], restAfter(meso, [1, 2, 3, 4], 2, 2)).shift < 0, "lingering soreness lowers it");
+  assert.ok(learnedChest([meso], restAfter(meso, [1, 2, 3], 3, 2)).shift < 0, "three days later counts too");
+});
+
+test("Sore the day after training is normal and does not move the limit", () => {
+  const meso = steady("s");
+  assert.equal(learnedChest([meso], restAfter(meso, [1, 2, 3, 4], 1, 2)).shift, 0);
+});
+
+/** Hard weeks at 18 sets, beating targets, but the pre-workout check-in was skipped every time. */
+const skipped = (id: string) => weekly(id, [
+  { sets: 18, reps: 12, target: 10 }, { sets: 18, reps: 13, target: 11 }, { sets: 18, reps: 14, target: 12 },
+  { sets: 18, reps: 15, target: 13 }, { sets: 18, reps: 16, target: 14 }, { sets: 6, reps: 10, target: 10 },
+]);
+
+test("Fresh within two days counts toward up, with the performance and Sweet spot conditions", () => {
+  const meso = skipped("f");
+  assert.equal(learnedChest([meso]).shift, 0, "no soreness evidence, no move");
+  assert.ok(learnedChest([meso], restAfter(meso, [1, 2, 3, 4], 2, 0)).shift > 0, "quick recovery raises it");
+  assert.equal(learnedChest([meso], restAfter(meso, [1, 2, 3, 4], 3, 0)).shift, 0, "Fresh three days later is not quick");
+  const light = weekly("l", [10, 10, 10, 10, 10, 6].map((sets, i) => ({ sets, reps: 12 + i, target: 10 + i })));
+  assert.equal(learnedChest([light], restAfter(light, [1, 2, 3, 4], 1, 0)).shift, 0, "below the Sweet spot is no evidence for more");
+});
+
+test("a Yes to Recovering well? counts as an up signal for that muscle and week", () => {
+  const meso = steady("y", 18);
+  assert.equal(learnedChest([meso]).shift, 0);
+  meso.goodRecoveryWeeks = [1, 2, 3].map(week => ({ muscle: "Chest" as const, week }));
+  assert.ok(learnedChest([meso]).shift > 0);
+  meso.goodRecoveryWeeks = [1, 2, 3].map(week => ({ muscle: "Back" as const, week }));
+  assert.equal(learnedChest([meso]).shift, 0, "another muscle's Yes does not count");
+});
+
+test("a Yes does not outweigh lingering soreness in the same week", () => {
+  const meso = steady("y", 18);
+  meso.goodRecoveryWeeks = [1, 2, 3, 4].map(week => ({ muscle: "Chest" as const, week }));
+  assert.ok(learnedChest([meso], restAfter(meso, [1, 2, 3, 4], 2, 2)).shift < 0);
+});
+
+test("check-ins and Yes marks keep every cap: step size, total shift and the gap above Grow", () => {
+  const ups = Array.from({ length: 8 }, (_, i) => { const m = skipped(`u${i}`); m.createdAt = START + i * 100 * DAY;
+    m.completedWorkouts!.forEach((r, w) => { r.completedAt = m.createdAt + DAY + w * 7 * DAY; }); m.goodRecoveryWeeks = [1, 2, 3, 4].map(week => ({ muscle: "Chest" as const, week })); return m; });
+  const up = learnedChest(ups, ups.flatMap(m => restAfter(m, [1, 2, 3, 4], 1, 0)));
+  for (const c of up.changes) assert.ok(Math.abs(c.delta) >= 1 && Math.abs(c.delta) <= ADAPT.maxStep);
+  assert.equal(up.shift, ADAPT.maxUp);
+  const downs = ups.map(m => { const s = structuredClone(m); s.goodRecoveryWeeks = []; return s; });
+  const down = learnedChest(downs, downs.flatMap(m => restAfter(m, [1, 2, 3, 4], 2, 2)));
+  for (const c of down.changes) assert.ok(Math.abs(c.delta) <= ADAPT.maxStep);
+  const l = shiftLandmarksFor(down.shift);
+  assert.ok(down.shift >= -ADAPT.maxDown && l.mrv >= l.mev + ADAPT.minHeadroom);
+});
+
+test("a decision for a week does not learn from check-ins made after that week began", () => {
+  const meso = steady("s");
+  meso.active = true;
+  meso.completedWorkouts = meso.completedWorkouts!.slice(0, 5);
+  const at = (rest: RestCheckin[]) => learnLimits({ mesocycles: [meso], lookup, defaults: VOLUME_DEFAULTS.intermediate, until: { mesocycleId: "s", week: 4 }, restCheckins: rest }).Chest.shift;
+  assert.ok(at(restAfter(meso, [1, 2, 3], 2, 2)) < 0, "three lingering weeks in a row move it mid-block");
+  // Week 3's rating given only after week 4's Session: a decision for week 4 could not have known it.
+  const late = [...restAfter(meso, [1, 2], 2, 2), ...restAfter(meso, [4], 1, 2)];
+  assert.equal(at(late), 0, "week 3 rated late is not known yet");
+});
+
+test("the landmarks and the Home limit line learn from rest day check-ins", () => {
+  const meso = steady("s");
+  const rest = restAfter(meso, [1, 2, 3, 4], 2, 2);
+  assert.equal(effectiveLandmarks({ profile: profile(), mesocycles: [meso], lookup }).Chest.mrv, 20);
+  assert.ok(effectiveLandmarks({ profile: profile(), mesocycles: [meso], lookup, restCheckins: rest }).Chest.mrv < 20);
+  const changes = limitChanges({ profile: profile(), mesocycles: [meso], lookup, restCheckins: rest });
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].week, 4, "three lingering weeks in a row: down from week 4");
+  assert.match(limitLineFor(changes, { mesocycleId: "s", week: 4, blockComplete: false })!, /^Chest needed more time to recover, so your limit came down [12] sets?\.$/);
+});
+
+test("the weekly set decision and its replay use the limit the check-ins taught", () => {
+  const history = steady("old");
+  const rest = restAfter(history, [1, 2, 3, 4], 2, 2);
+  const learned = chestBase(profile(), [history]).mrv;
+  const lowered = baseLandmarks({ profile: profile(), mesocycles: [history], lookup, restCheckins: rest }).Chest.mrv;
+  assert.ok(lowered < learned);
+  const { meso, p } = midBlock();
+  meso.createdAt = START + 100 * DAY;
+  meso.adaptiveSets = { Chest: [12, 22, 22, 22, 22, 6] };
+  const decided = decideWeek({ meso, week: 3, profile: p, checkIn: { Chest: 0 }, lookup, mesocycles: [history, meso], restCheckins: rest });
+  assert.equal(decided.adaptiveSets!.Chest![2], lowered);
+  const explained = explainWeek({ meso: decided, week: 3, profile: p, lookup, mesocycles: [history, decided], restCheckins: rest });
+  assert.ok(explained.muscles.find(m => m.muscle === "Chest")!.action, "replay matches the saved decision");
+});
+
+test("the AI connector plans against the limits the check-ins taught, like the app", () => {
+  const state = fixtureSnapshot();
+  const blocks = [0, 1, 2].map(i => { const m = steady(`old${i}`); m.createdAt = START + i * 100 * DAY;
+    m.completedWorkouts!.forEach((r, w) => { r.completedAt = m.createdAt + DAY + w * 7 * DAY; for (const e of r.exercises) e.exerciseId = "bb-flat-bench"; }); return m; });
+  state.mesocycles.push(...blocks);
+  state.restCheckins = blocks.flatMap(m => restAfter(m, [1, 2, 3, 4], 2, 2));
+  const effective = effectiveLandmarks({ profile: state.profile!, mesocycles: state.mesocycles, restCheckins: state.restCheckins });
+  const without = effectiveLandmarks({ profile: state.profile!, mesocycles: state.mesocycles });
+  const priorities0 = Object.fromEntries(Object.keys(effective).map(m => [m, "normal"])) as Record<MuscleGroup, "normal">;
+  assert.notDeepEqual(calculateAllVolumeProgressions(effective, 5, priorities0).Chest, calculateAllVolumeProgressions(without, 5, priorities0).Chest, "the check-ins change the plan");
+  const created = applyPatch(state, prepareChange(state, { action: "create_routine", name: "Next block", split: "Custom", durationWeeks: 5,
+    workouts: [{ name: "Push", dayOfWeek: 1, exercises: [{ exerciseId: "bb-flat-bench", targetSets: 4, targetReps: 10 }] }] }, NOW).patch);
+  const meso = created.mesocycles.find(m => m.name === "Next block")!;
+  const priorities = Object.fromEntries(Object.keys(effective).map(m => [m, "normal"])) as Record<MuscleGroup, "normal">;
+  assert.deepEqual(meso.volumeProgression, calculateAllVolumeProgressions(effective, 5, priorities));
+});
+
+test("the weekly review explains the week with the limit the check-ins taught", () => {
+  const history = steady("old");
+  const rest = restAfter(history, [1, 2, 3, 4], 2, 2);
+  const { meso, p } = midBlock();
+  meso.createdAt = START + 100 * DAY;
+  meso.adaptiveSets = { Chest: [12, 22, 22, 22, 22, 6] };
+  const decided = decideWeek({ meso, week: 3, profile: p, checkIn: { Chest: 0 }, lookup, mesocycles: [history, meso], restCheckins: rest });
+  const engine = explainWeek({ meso: decided, week: 3, profile: p, lookup, mesocycles: [history, decided], restCheckins: rest })
+    .muscles.find(m => m.muscle === "Chest")!.reason;
+  const review = buildReviewInput(decided, 3, lookup, null, p, [history, decided], rest).muscles.find(m => m.muscle === "Chest")!;
+  assert.equal(review.decision?.reason, engine, "the review and the app give the same reason");
+});
+
+test("the Limit lesson cites the same check-in-taught Limit the app plans with", () => {
+  // The lesson's catalog knows the barbell bench as a Chest lift; the rest of the block is the steady one above.
+  const meso = steady("s");
+  for (const r of meso.completedWorkouts!) for (const e of r.exercises) e.exerciseId = "bb-flat-bench";
+  meso.workouts[0].exercises[0].exerciseId = "bb-flat-bench";
+  const restCheckins = restAfter(meso, [1, 2, 3, 4], 2, 2);
+  const learnt = effectiveLandmarks({ profile: profile(), mesocycles: [meso], restCheckins }).Chest;
+  assert.ok(learnt.mrv < effectiveLandmarks({ profile: profile(), mesocycles: [meso] }).Chest.mrv, "lingering soreness lowered the Limit");
+  meso.decidedWeeks = [3];
+  meso.adaptiveSets = { Chest: [8, 10, learnt.mrv] } as Mesocycle["adaptiveSets"];
+  const state = { ...fixtureSnapshot(), profile: profile(), mesocycles: [meso] };
+  const limitDue = (checkins?: RestCheckin[]) => progressFor({ ...state, restCheckins: checkins }, NOW, [], { dailyStreakFrom: Infinity }).lessonsDue.includes("limit");
+  assert.equal(limitDue(restCheckins), true, "with the check-ins, the decision landed on the Limit");
+  assert.equal(limitDue(), false, "without them, the same sets are under the Limit");
+});
+
+test("a Session whose sets were all skipped is not training, for the learned Limit and for the check-in alike", () => {
+  // One rule for "this muscle was trained": a logged set (completed with reps), as the Rest day check-in asks.
+  const meso = steady("s");
+  const lingering = restAfter(meso, [1, 2, 3, 4], 2, 2);
+  const skipped = (at: number, week: number): CompletedWorkoutRecord => ({ workoutId: "w-a", week, completedAt: at,
+    exercises: [{ exerciseId: "bench", targetSets: 3, targetReps: 10, sets: [0, 1, 2].map(() => ({ weight: 0, reps: 0, completed: true })) }] });
+  const withSkips = structuredClone(meso);
+  for (const r of meso.completedWorkouts!.filter(r => r.week <= 4)) withSkips.completedWorkouts!.push(skipped(r.completedAt + DAY, r.week));
+  withSkips.completedWorkouts!.sort((a, b) => a.completedAt - b.completedAt);
+  assert.equal(learnedChest([withSkips], lingering).shift, learnedChest([meso], lingering).shift, "Sore two days after the real Session still lingers");
+  const dayAfterSkip = meso.completedWorkouts![0].completedAt + DAY + 3_600_000;
+  assert.deepEqual(musclesForRestCheckin([{ ...withSkips, completedWorkouts: [skipped(meso.completedWorkouts![0].completedAt + DAY, 1)] }], dayAfterSkip, lookup), [],
+    "the check-in does not ask about a muscle whose only Session was skipped");
 });

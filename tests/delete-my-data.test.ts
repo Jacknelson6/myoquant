@@ -97,6 +97,7 @@ async function seedEverything(userId: string, mesoId: string, slug: string) {
   await db.query("insert into public.wearable_tokens(connection_id,user_id,access_token_enc,refresh_token_enc,expires_at) values ($1,$2,'a','r',now() + interval '1 day')", [conn, userId]);
   await db.query("insert into public.wearable_oauth_states(state,user_id,provider,code_verifier,expires_at) values ($1,$2,'oura','v',now() + interval '10 minutes')", [`state-${slug}`, userId]);
   await db.query("insert into public.recovery_days(user_id,provider,day,readiness_score) values ($1,'oura',current_date,80)", [userId]);
+  await db.query("insert into public.rest_checkins(user_id,day,sleep) values ($1,current_date,'good')", [userId]);
   const key = await createKey(db, userId);
   await applyPreview(db, key.hash, await previewOperation(db, key.hash, { action: "update_settings", settings: { name: `Renamed ${slug}` } }));
 }
@@ -109,6 +110,7 @@ test("after delete_my_data no public table holds the user's rows, apart from the
 
   const result = await del(owner(USER_A, String((await db.query<{ e: string }>("select epoch e from public.agent_state where user_id = $1", [USER_A])).rows[0].e)));
   assert.equal(result.planShares, 1);
+  assert.equal(result.restCheckins, 1);
 
   for (const [t, c] of tables) {
     if (t === "weekly_review_attempts") assert.equal(await count(t, USER_A, c), 1, "only the attempt from the last 24 hours remains");

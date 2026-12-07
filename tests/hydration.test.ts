@@ -19,6 +19,9 @@ let snapshotOwner: string;
 let requests: string[];
 let responseSteps: Array<() => Response | Promise<Response>>;
 let getUserCalls = 0;
+/** rest_checkins rows the cloud snapshot carries, and check-in rows this device wrote back. */
+let remoteCheckins: unknown[] | undefined;
+let checkinWrites: unknown[];
 
 function rawMesocycle(m: Mesocycle) {
   return { id: m.id, user_id: OWNER, name: m.name, split: m.split, active: m.active,
@@ -36,7 +39,8 @@ function snapshot() {
     mesocycles: remote.mesocycles.map(rawMesocycle),
     preferences: { user_id: OWNER, favorite_exercises: prefs.favoriteExercises,
       custom_exercises: prefs.customExercises, custom_splits: prefs.customSplits,
-      onboarding_complete: prefs.onboardingComplete, active_workout: prefs.activeWorkout } };
+      onboarding_complete: prefs.onboardingComplete, active_workout: prefs.activeWorkout },
+    ...(remoteCheckins ? { rest_checkins: remoteCheckins } : {}) };
 }
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
 function brokenBody() {
@@ -64,6 +68,7 @@ before(async () => {
     assert.equal(url.origin, ORIGIN, "No real network calls are allowed");
     // Re-pushing kept local work (active workout, unsynced history) is a write, not a snapshot read.
     if (request.method !== "POST" || url.pathname !== "/rest/v1/rpc/app_read_state") {
+      if (url.pathname === "/rest/v1/rest_checkins") { checkinWrites.push(JSON.parse(await request.text())); return new Response(null, { status: 204 }); }
       assert.ok(["/rest/v1/user_preferences", "/rest/v1/mesocycles"].includes(url.pathname), "Only kept local work may be written back");
       return new Response(null, { status: 204 });
     }
@@ -83,7 +88,7 @@ before(async () => {
   cloud = await import("../src/lib/cloud-version.ts");
 });
 beforeEach(() => {
-  requests = []; responseSteps = []; getUserCalls = 0; epoch = 8; snapshotOwner = OWNER;
+  requests = []; responseSteps = []; getUserCalls = 0; epoch = 8; snapshotOwner = OWNER; remoteCheckins = undefined; checkinWrites = [];
   remote = fixtureSnapshot();
   remote.profile!.name = "Cloud profile"; remote.profile!.weightUnit = "lbs"; remote.profile!.autoProgression = false; remote.profile!.recoveryAdjusts = false;
   remote.preferences.customExercises = [fixtureCustomExercise()];
@@ -214,4 +219,32 @@ test("normal hydration protects unsynced history when the agent epoch advances",
   useAppStore.setState({ mesocycles: local.mesocycles, activeWorkout: null }); const before = localData();
   await assert.rejects(hydrateFromCloud(OWNER), /local backup and refresh/);
   assert.deepEqual(localData(), before); assert.equal(cloud.getCloudEpoch(), 1);
+});
+
+test("rest day check-ins from another device arrive on refresh; a day only this device has is written back", async () => {
+  const outbox = await import("../src/lib/outbox.ts");
+  await outbox.resetOutboxForTests();
+  mock.method(supabase.auth, "getSession", async () => ({ data: { session: { user: { id: OWNER } } }, error: null }));
+  epoch = 1; // another device's app writes never move the epoch
+  remoteCheckins = [
+    { day: "2027-01-11", soreness: {}, sleep: "poor", energy: null, updated_at: 50 },
+    { day: "2027-01-12", soreness: { Chest: 2 }, sleep: null, energy: "okay", updated_at: 70 },
+  ];
+  useAppStore.setState({ restCheckins: [
+    { day: "2027-01-11", soreness: {}, sleep: "good", updatedAt: 40 },
+    { day: "2027-01-13", soreness: {}, energy: "fresh", updatedAt: 80 },
+  ] });
+  await hydrateFromCloud(OWNER);
+  await outbox.settleOutbox();
+  assert.deepEqual(useAppStore.getState().restCheckins, [
+    { day: "2027-01-11", soreness: {}, sleep: "poor", updatedAt: 50 },
+    { day: "2027-01-12", soreness: { Chest: 2 }, energy: "okay", updatedAt: 70 },
+    { day: "2027-01-13", soreness: {}, energy: "fresh", updatedAt: 80 },
+  ]);
+  assert.deepEqual(checkinWrites.map(w => (w as { day: string }).day), ["2027-01-13"]);
+  // An explicit refresh takes the cloud's days as they are.
+  useAppStore.setState({ restCheckins: [{ day: "2027-01-20", soreness: {}, updatedAt: 1 }] });
+  await hydrateFromCloud(OWNER, { acceptRemote: true });
+  assert.deepEqual(useAppStore.getState().restCheckins.map(c => c.day), ["2027-01-11", "2027-01-12"]);
+  await outbox.resetOutboxForTests();
 });

@@ -60,6 +60,7 @@ const PARITY: Record<string, Match> = {
   toggleFavoriteExercise: { actions: ["set_favorite"] },
   // Store: progress, onboarding and device state
   markProgressSeen: { excluded: "Celebrations claimed, lessons read and tags opened happen as the lifter sees them in the app; the connector reads them with get_progress and get_learning." },
+  saveRestCheckin: { actions: ["log_rest_checkin"], tools: ["get_recovery"] },
   setTrainerTips: { excluded: "Whether Ember shows tips in the app is a display choice on the lifter's screen; the connector shows no tips." },
   setOnboardingComplete: { excluded: "Onboarding is the app's first-run flow; the connector reads its status with get_preferences." },
   setRecovery: { excluded: ADR4 },
@@ -73,6 +74,7 @@ const PARITY: Record<string, Match> = {
   historyUpsert: { actions: ["finish_workout", "set_workout_note"] },
   activeWorkoutUpsert: { actions: ["start_workout", "log_set", "edit_active_workout", "set_workout_feedback", "set_exercise_feedback", "cancel_workout"] },
   planShareUpsert: { actions: ["create_share_link"] },
+  restCheckinUpsert: { actions: ["log_rest_checkin"], tools: ["get_recovery"] },
   weeklyReviewDecisions: { actions: ["decide_review_suggestion"], tools: ["get_weekly_reviews"] },
   // Database calls
   agent_list_keys: { excluded: "Connected apps are listed and managed by the lifter in Settings; an AI cannot see or change its own access." },

@@ -371,3 +371,30 @@ test("writes made together are queued with one save and go out in one flush", as
     "the two profile fields fold into one row");
   assert.deepEqual(await outbox.readOutbox(), []);
 });
+
+test("a rest day check-in is saved offline, edits collapse into one op per day, and the replay upserts on (user_id, day)", async () => {
+  useAppStore.setState({ restCheckins: [] });
+  respond = offline;
+  useAppStore.getState().saveRestCheckin({ day: "2027-01-12", soreness: { Chest: 2 }, sleep: "poor" });
+  await outbox.settleOutbox();
+  useAppStore.getState().saveRestCheckin({ day: "2027-01-12", soreness: { Chest: 1 }, sleep: "poor", energy: "okay" });
+  await outbox.settleOutbox();
+  const queued = (await outbox.readOutbox()).filter(op => op.kind === "restCheckin.upsert");
+  assert.equal(queued.length, 1, "one op for the day");
+  assert.deepEqual(useAppStore.getState().restCheckins.map(c => [c.day, c.soreness, c.energy]), [["2027-01-12", { Chest: 1 }, "okay"]]);
+  sent = []; respond = ok;
+  await outbox.flushOutbox({ force: true });
+  const writes = writesTo("/rest/v1/rest_checkins");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].method, "POST");
+  assert.match(decodeURIComponent(writes[0].search), /on_conflict=user_id,day/);
+  const { updated_at, ...row } = writes[0].body as Record<string, unknown>;
+  assert.equal(typeof updated_at, "number");
+  assert.deepEqual(row, { user_id: OWNER, day: "2027-01-12", soreness: { Chest: 1 }, sleep: "poor", energy: "okay" });
+  assert.deepEqual(await outbox.readOutbox(), []);
+  // Saving the same answers again changes nothing and sends nothing.
+  sent = [];
+  useAppStore.getState().saveRestCheckin({ day: "2027-01-12", soreness: { Chest: 1 }, sleep: "poor", energy: "okay" });
+  await outbox.settleOutbox();
+  assert.equal(sent.length, 0);
+});

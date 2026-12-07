@@ -1,6 +1,7 @@
 import type { Mesocycle } from "../training/types.ts";
-import { AgentError, type Snapshot } from "../agents/types.ts";
+import { AgentError, type PreparedChange, type Snapshot } from "../agents/types.ts";
 import { prepareChange } from "../agents/domain.ts";
+import { TRIM_NOTE_START } from "../training/over-limit.ts";
 import type { Decision, DecidableReview, DecisionChoice } from "./decide.ts";
 import { storeSnapshot, type StoreState } from "./snapshot.ts";
 import type { ReviewProposal } from "./types.ts";
@@ -52,15 +53,21 @@ export type CardReview = DecidableReview & { id: string };
 /**
  * The card's Apply or Dismiss: the connector's decide_review_suggestion run on the store's state (ADR 0002), so the app
  * and an AI make the same plan change and record the same decisions. fields is the plan update an Apply makes.
+ * An Apply that would put a muscle over its Limit returns only `question` until the lifter answers "Recovering well?"
+ * (recoveringWell): Yes applies it with good-recovery marks, No applies it trimmed to the Limit with `note`.
  * Throws an Error with a user-facing message.
  */
-export function decideOnCard(state: StoreState, review: CardReview, index: number, choice: DecisionChoice, now = Date.now()):
-  { fields?: Pick<Mesocycle, "durationWeeks" | "weekWorkouts">; decisions: Record<string, Decision> } {
+export function decideOnCard(state: StoreState, review: CardReview, index: number, choice: DecisionChoice, now = Date.now(), recoveringWell?: boolean):
+  { fields?: Pick<Mesocycle, "durationWeeks" | "weekWorkouts" | "goodRecoveryWeeks">; decisions: Record<string, Decision>; question?: NonNullable<PreparedChange["recoveringWell"]>; note?: string } {
   const snapshot: Snapshot = { ...storeSnapshot(state), weeklyReviews: [{ ...review, summary: "", createdAt: 0 }] };
   try {
-    const { patch } = prepareChange(snapshot, { action: "decide_review_suggestion", reviewId: review.id, suggestionId: index, decision: choice }, now);
+    const prepared = prepareChange(snapshot, { action: "decide_review_suggestion", reviewId: review.id, suggestionId: index, decision: choice }, now, undefined, { recoveringWell });
+    if (prepared.recoveringWell) return { decisions: review.decisions as Record<string, Decision>, question: prepared.recoveringWell };
+    const { patch } = prepared;
     const meso = patch.mesocycles?.find(m => m.id === review.mesocycleId);
-    return { ...(meso ? { fields: { durationWeeks: meso.durationWeeks, weekWorkouts: meso.weekWorkouts } } : {}), decisions: patch.reviewDecisions![0].decisions };
+    const note = recoveringWell === false ? prepared.warnings.find(w => w.startsWith(TRIM_NOTE_START)) : undefined;
+    return { ...(meso ? { fields: { durationWeeks: meso.durationWeeks, weekWorkouts: meso.weekWorkouts, ...(meso.goodRecoveryWeeks ? { goodRecoveryWeeks: meso.goodRecoveryWeeks } : {}) } } : {}),
+      decisions: patch.reviewDecisions![0].decisions, ...(note ? { note } : {}) };
   } catch (e) {
     throw new Error(e instanceof AgentError ? e.message : "That change couldn't be applied.");
   }
