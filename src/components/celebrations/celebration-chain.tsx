@@ -15,7 +15,8 @@ import { BadgeArt, LevelShield, tierName } from "@/components/badges/badge-art";
 import { haptic, LevelBar, StreakFlame, XpOrb } from "@/components/rewards/reward-art";
 import { WeekRow } from "@/components/streak/week-row";
 import { useProgress } from "@/components/use-progress";
-import { bandGlow, levelBarFill, REWARD_ACCENT, tierGlow, tint } from "@/lib/progress/art";
+import { bandGlow, REWARD_ACCENT, tierGlow, tint } from "@/lib/progress/art";
+import { levelBarFill } from "@/lib/progress/engine";
 import { badgeDef } from "@/lib/progress/badges";
 import { holdLessons } from "@/lib/progress/lesson-queue";
 

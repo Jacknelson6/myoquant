@@ -1,6 +1,6 @@
 // Which reward art to show: badge tier art, level crest bands (files keep the shield- names) and the XP icon. Pure so the
 // mapping is tested; the images live in public/ (badges, levels, xp).
-import { levelFor, type Level } from "./engine.ts";
+import type { Level } from "./engine.ts";
 import type { BadgeId } from "./badges.ts";
 
 /** Asset keys for the badge tiers, in BADGE_TIERS order. */
@@ -36,21 +36,6 @@ export const levelShieldSrc = (level: number): string => `/levels/shield-${level
 export function levelFraction(xp: Pick<Level, "intoLevel" | "toNextLevel">): number {
   const size = xp.intoLevel + xp.toNextLevel;
   return size > 0 ? Math.min(1, Math.max(0, xp.intoLevel / size)) : 0;
-}
-
-/**
- * The level bar before and after gaining `gained` XP on top of `before` total, for the claim animation. When a
- * level is crossed the bar starts empty in the new level, so it always fills forward.
- */
-export function levelBarFill(beforeTotal: number, gained: number): {
-  level: number; from: number; to: number; /** XP into the level before and after, and the level's size, for the exact readout. */ fromXp: number; toXp: number; size: number;
-} {
-  const before = levelFor(beforeTotal), after = levelFor(beforeTotal + Math.max(0, gained));
-  const same = after.level === before.level;
-  const to = levelFraction(after);
-  const from = same ? levelFraction(before) : 0;
-  const fromXp = same ? before.intoLevel : 0;
-  return { level: after.level, from, to: Math.max(from, to), fromXp, toXp: Math.max(fromXp, after.intoLevel), size: after.intoLevel + after.toNextLevel };
 }
 
 export const XP_ART = "/xp/xp.webp";

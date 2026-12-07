@@ -21,11 +21,11 @@ export function MainContent({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // Active workout takes full screen: no sidebar offset or card wrapper
+  // Active workout: full screen on phones; on desktop it keeps the side nav and the same centred column as every page.
   if (isActiveWorkoutPage) {
     return (
-      <main className="min-h-screen">
-        {children}
+      <main className="min-h-screen desktop:ml-60">
+        <div className="desktop:mx-auto desktop:max-w-[640px]">{children}</div>
       </main>
     );
   }

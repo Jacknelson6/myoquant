@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowDown, Check, Sparkles } from "lucide-react";
+import { ArrowDown, Check, Lightbulb } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { WorkoutSet } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -141,7 +141,7 @@ export function SetRow(p: SetRowProps) {
         ref={rowRef}
         className={cn(
           "grid grid-cols-[32px_minmax(0,1fr)_minmax(0,1fr)_44px] items-center gap-2 rounded-[16px] p-0.5",
-          skippedSet ? "" : set.completed ? "bg-success/[0.08]" : p.current && "bg-white/[0.04] ring-1 ring-inset ring-white/25"
+          skippedSet ? "" : set.completed ? "bg-success/[0.08]" : p.current && "bg-ember/[0.06] ring-1 ring-inset ring-ember/55"
         )}
       >
         <div className="flex flex-col items-center">
@@ -149,12 +149,12 @@ export function SetRow(p: SetRowProps) {
             className={cn(
               "flex h-8 w-8 items-center justify-center rounded-full text-sm tabular-nums",
               skippedSet
-                ? "bg-white/[0.06] text-text-muted"
+                ? "font-mono text-text-muted"
                 : set.completed
                 ? "bg-success/20 text-success"
                 : p.current
-                  ? "text-foreground ring-1 ring-inset ring-white/40"
-                  : "bg-white/[0.06] text-text-muted"
+                  ? "font-mono text-ember ring-1 ring-inset ring-ember/70"
+                  : "font-mono text-text-muted"
             )}
           >
             {skippedSet ? p.index + 1 : set.completed ? <Check size={16} strokeWidth={3} aria-label={`Set ${p.index + 1} done`} /> : p.index + 1}
@@ -202,7 +202,7 @@ export function SetRow(p: SetRowProps) {
       </div>
       {p.hint && !set.completed && (
         <p className="mt-1 flex items-start gap-1.5 px-3 text-xs text-foreground/80">
-          <Sparkles size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <Lightbulb size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
           {p.hint}
         </p>
       )}

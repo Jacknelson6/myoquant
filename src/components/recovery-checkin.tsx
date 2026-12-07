@@ -34,7 +34,7 @@ function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: bool
   if (!reading) {
     if (!connection) return null;
     return (
-      <p className="mb-4 rounded-[16px] bg-white/[0.05] px-3 py-2.5 text-sm text-text-muted">
+      <p className="card-flat mb-4 px-3.5 py-3 text-sm text-text-muted">
         {connection.status === "connected" ? "No Oura data yet today"
           : connection.status === "not_sharing" ? "Oura isn't sharing data" : "Reconnect Oura in Settings"}
       </p>
@@ -44,7 +44,7 @@ function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: bool
   const lead = reading.source === "checkin" ? "Rest day check-in" : reading.score !== undefined ? `Readiness ${reading.score}` : "Recovery";
   const parts = [lead, LEVEL_WORDS[reading.level].toLowerCase()];
   return (
-    <div className="mb-4 rounded-[16px] bg-white/[0.05] px-3 py-2.5">
+    <div className="card-flat mb-4 px-3.5 py-3">
       <p className="flex items-center gap-2 text-sm">
         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", TONE_DOT[LEVEL_TONE[reading.level]])} aria-hidden="true" />
         <span>{parts.join(", ")}</span>
@@ -68,26 +68,11 @@ function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: bool
   );
 }
 
-// Our own monochrome icon per choice: a battery that drains from Fresh to Sore.
-const OPTIONS: { value: Soreness; label: string; tint: string }[] = [
-  { value: 0, label: "Fresh", tint: "text-success" },
-  { value: 1, label: "Okay", tint: "text-warning" },
-  { value: 2, label: "Sore", tint: "text-danger" },
+const OPTIONS: { value: Soreness; label: string }[] = [
+  { value: 0, label: "Fresh" },
+  { value: 1, label: "Okay" },
+  { value: 2, label: "Sore" },
 ];
-
-/** Battery glyph: 3 bars when fresh, 2 when okay, 1 when sore. */
-function SorenessIcon({ level }: { level: Soreness }) {
-  const bars = 3 - level;
-  return (
-    <svg width="22" height="12" viewBox="0 0 22 12" fill="none" aria-hidden="true">
-      <rect x="0.75" y="0.75" width="18" height="10.5" rx="3" stroke="currentColor" strokeWidth="1.5" />
-      <rect x="19.75" y="4" width="1.75" height="4" rx="0.875" fill="currentColor" />
-      {[0, 1, 2].map((i) => (
-        <rect key={i} x={3 + i * 5} y="3.25" width="3.75" height="5.5" rx="1.25" fill="currentColor" opacity={i < bars ? 1 : 0.18} />
-      ))}
-    </svg>
-  );
-}
 
 /** iOS sheet curve (UIKit-like): fast start, long gentle settle. */
 const SHEET_EASE = [0.32, 0.72, 0, 1] as const;
@@ -171,10 +156,8 @@ export function RecoveryCheckInSheet() {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-text-muted/40" aria-hidden="true" />
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="mb-4 text-lg font-semibold">Any soreness?</p>
-          </div>
+        <div className="mb-4 flex items-start justify-between gap-2">
+          <h2 className="text-xl font-normal leading-tight tracking-[-0.02em]">Any soreness?</h2>
           <button
             type="button"
             onClick={dismiss}
@@ -186,13 +169,13 @@ export function RecoveryCheckInSheet() {
         </div>
         <RecoveryRow ignore={ignoreReadiness} onIgnore={setIgnoreReadiness} />
         
-        <div className="space-y-3">
+        <div className="space-y-3.5">
           {muscles.map((m) => {
             const selected = checkIn[m] ?? soreDefaults[m] ?? 0;
             return (
               <div key={m}>
-                <p className="mb-1.5 text-sm text-foreground/85">{m}</p>
-                <div role="radiogroup" aria-label={`${m} soreness`} className="grid grid-cols-3 gap-1 rounded-[16px] bg-white/[0.05] p-1">
+                <p className="mb-1.5 text-sm text-text-muted">{m}</p>
+                <div role="radiogroup" aria-label={`${m} soreness`} className="grid grid-cols-3 gap-1 rounded-full bg-white/[0.05] p-1">
                   {OPTIONS.map((o) => {
                     const on = selected === o.value;
                     return (
@@ -203,22 +186,19 @@ export function RecoveryCheckInSheet() {
                         aria-checked={on}
                         onClick={() => setCheckIn((c) => ({ ...c, [m]: o.value }))}
                         className={cn(
-                          "relative min-h-[52px] rounded-[16px] px-1.5 py-1.5 text-sm font-medium leading-tight outline-none transition-[color,transform] duration-150 ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-accent-text",
-                          on ? "text-foreground" : "text-text-muted"
+                          "relative min-h-[44px] rounded-full px-1.5 text-sm font-medium outline-none transition-[color,transform] duration-150 ease-out pointer-coarse:active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-accent-text",
+                          on ? "text-foreground" : "text-text-muted pointer-fine:hover:text-foreground"
                         )}
                       >
                         {on && (
                           <motion.span
                             layoutId={`checkin-thumb-${m}`}
-                            className="absolute inset-0 rounded-[16px] bg-white/[0.12] shadow-sm"
+                            className="absolute inset-0 rounded-full bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
                             transition={reduceMotion ? { duration: 0 } : layoutSpring}
                             aria-hidden="true"
                           />
                         )}
-                        <span className="relative flex flex-col items-center gap-1.5 text-center [text-wrap:balance]">
-                          <span className={cn(o.tint, !on && "opacity-55")}><SorenessIcon level={o.value} /></span>
-                          {o.label}
-                        </span>
+                        <span className="relative">{o.label}</span>
                       </button>
                     );
                   })}
@@ -231,7 +211,7 @@ export function RecoveryCheckInSheet() {
           <Button variant="secondary" onClick={() => start(false)} className="flex-1">
             Skip
           </Button>
-          <Button onClick={() => start(true)} className="flex-[2]">
+          <Button variant="priority" onClick={() => start(true)} className="flex-[2]">
             Start workout
           </Button>
         </div>

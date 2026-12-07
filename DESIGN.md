@@ -111,7 +111,12 @@ never a theme.
 - Mobile: full-width, fixed bottom nav (`has-bottom-nav` reserves space + safe-area).
 - Desktop: left side nav + centered content column (`max-w-[640px]`).
 - Safe-area insets honored top and bottom (`safe-area-top`, env() padding).
-- Active workout = full screen, no chrome competing with logging.
+- Active workout: phones are full screen apart from the tab bar; desktop keeps the side nav and the same 640px column.
+  Header is the page pattern (muted "Week 2 · Day 1" eyebrow, title-size workout name) over a 2px ember progress line
+  with a mono "3 / 8 sets". Each exercise is a `.card`: mono muscle eyebrow, regular-weight name (tap opens the how-to),
+  muted target line, at most three icons (coach note, history, more), mono SET / unit / REPS column labels. The set to
+  do next carries an ember hairline ring; logged sets keep the success tick. Rest timer: glass panel, 2px ember
+  progress, mono clock, -15s / +15s keys on 16px corners.
 
 ## Motion
 

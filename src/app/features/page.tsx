@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { BarChart3, Sparkles, Layers, MessageSquare, TrendingUp } from 'lucide-react';
+import { BarChart3, LayoutGrid, Layers, MessageSquare, TrendingUp } from 'lucide-react';
 import { MarketingNav, MarketingFooter } from '@/components/marketing-chrome';
 
 const FEATURES = [
@@ -12,7 +12,7 @@ const FEATURES = [
     body: 'Every muscle is tracked between the least work that still builds it and the most you can recover from. Weekly sets climb toward that ceiling, then you deload before fatigue catches up.',
   },
   {
-    icon: Sparkles,
+    icon: LayoutGrid,
     title: 'Auto-generated training split',
     body: 'Set muscle priorities and available days; Myoquant distributes volume across the week, balancing frequency, recovery, and exercise selection. Compounds first, synergists grouped, isolations last.',
   },
@@ -77,7 +77,7 @@ export default function FeaturesPage() {
         <div className="mt-12 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
           <Link
             href="/auth"
-            className="inline-flex min-h-[44px] h-12 items-center justify-center rounded-[16px] btn-ember px-8 text-sm font-semibold active:scale-[0.97]"
+            className="inline-flex min-h-[44px] h-12 items-center justify-center rounded-[16px] btn-priority px-8 text-sm font-semibold"
           >
             Create free account
           </Link>

@@ -13,6 +13,7 @@ import { isDay, midnightOfDay, possibleToday } from "../training/recovery.ts";
 import { blockFinished, lessonsDueFor, weekFinished, type ConceptId } from "./curriculum.ts";
 import { finishedLessons } from "./learn.ts";
 import { ALL_MUSCLE_GROUPS } from "../training/types.ts";
+import { levelFraction } from "./art.ts";
 import { BADGES, badgesFor, COMEBACK_DAYS, type BadgeId, type BadgeProgress } from "./badges.ts";
 
 /** Every XP number and the level curve. Change progress tuning here and nowhere else. */
@@ -595,6 +596,21 @@ export function levelFor(total: number): Level {
   let level = 1, floor = 0;
   while (total >= floor + levelSize(level)) { floor += levelSize(level); level++; }
   return { total, level, intoLevel: total - floor, toNextLevel: floor + levelSize(level) - total };
+}
+
+/**
+ * The level bar before and after gaining `gained` XP on top of `before` total, for the claim animation. When a
+ * level is crossed the bar starts empty in the new level, so it always fills forward.
+ */
+export function levelBarFill(beforeTotal: number, gained: number): {
+  level: number; from: number; to: number; /** XP into the level before and after, and the level's size, for the exact readout. */ fromXp: number; toXp: number; size: number;
+} {
+  const before = levelFor(beforeTotal), after = levelFor(beforeTotal + Math.max(0, gained));
+  const same = after.level === before.level;
+  const to = levelFraction(after);
+  const from = same ? levelFraction(before) : 0;
+  const fromXp = same ? before.intoLevel : 0;
+  return { level: after.level, from, to: Math.max(from, to), fromXp, toXp: Math.max(fromXp, after.intoLevel), size: after.intoLevel + after.toNextLevel };
 }
 
 function addDays(t: number, days: number): number {

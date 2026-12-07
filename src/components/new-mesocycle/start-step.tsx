@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ChevronDown, ChevronRight, LayoutGrid, PencilRuler, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronRight, Flame, LayoutGrid, PencilRuler } from "lucide-react";
 import { SPLIT_TEMPLATES, type SplitTemplate } from "@/lib/split-templates";
 import { expandCollapse } from "@/lib/motion";
 import { StepLayout } from "./step-layout";
@@ -116,7 +116,7 @@ export function StartStep({ h, initialTemplatesOpen, templatesOnly, onAuto, onMa
   const auto = (
     <Choice
       key="auto"
-      icon={<Sparkles size={20} className="text-foreground/85" />}
+      icon={<Flame size={20} className="text-foreground/85" />}
       title="Ember builds it"
       badge="Recommended"
       onClick={onAuto}

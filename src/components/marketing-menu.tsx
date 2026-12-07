@@ -10,9 +10,7 @@ const PAGES = [
   { href: "/#how", label: "How it works" },
   { href: "/features", label: "Features" },
   { href: "/pricing", label: "Pricing" },
-  { href: "/privacy", label: "Privacy" },
-  { href: "/terms", label: "Terms" },
-  { href: "/auth", label: "Sign in" },
+  { href: "/auth?view=signin", label: "Sign in" },
 ];
 
 const ROW = "flex min-h-[52px] items-center justify-between text-md font-medium";

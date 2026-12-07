@@ -81,7 +81,7 @@ export function TodayCard({ meso }: { meso: Mesocycle }) {
         </p>
         <h2 className={titleClass} title={next.workout.name}>{next.workout.name}</h2>
         <ExercisePreview lines={lines} max={8} />
-        <Button block size="lg" className="mt-5" onClick={() => start(next.workout, next.week)}>
+        <Button variant="priority" block size="lg" className="mt-5" onClick={() => start(next.workout, next.week)}>
           <Play size={15} fill="currentColor" strokeWidth={0} aria-hidden="true" /> Start workout
         </Button>
       </Card>

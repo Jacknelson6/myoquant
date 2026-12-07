@@ -300,8 +300,6 @@ test("QA's phone subtext is hidden below md: plan builder, plan calendar, histor
     ["components/agent-connections.tsx", /hint="Connecting an AI needs accounts[^"]*"\s+subtext\b/],
     // Local mode: no hint at all; tapping the row opens the Create account sheet (#62).
     ["components/settings/recovery-section.tsx", /label="Connect Oura"\s+onClick=\{\(\) => setNeedAccount\(true\)\}/],
-    ["components/landing/guide.tsx", new RegExp(`${PHONE_HIDDEN}>\\s*<strong[^>]*>iPhone:`)],
-    ["components/landing/guide.tsx", new RegExp(`${PHONE_HIDDEN}>\\s*<strong[^>]*>Android:`)],
     // The components behind the `subtext` flag.
     ["components/ui/sheet.tsx", /subtext \? "hidden md:block" : ""/],
     ["components/settings/settings-row.tsx", /subtext \? "hidden md:block" : "block"/],

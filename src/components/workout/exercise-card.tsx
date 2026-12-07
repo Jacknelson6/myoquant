@@ -1,16 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { MoreVertical, History, Sparkles } from "lucide-react";
+import { MoreVertical, History, MessageCircle } from "lucide-react";
 import type { WorkoutSet } from "@/lib/store";
 import { getExerciseById } from "@/lib/exercises";
 import { formatWeight, repRangeFor } from "@/lib/training/engine/progression";
-import { IconButton, StatusDot } from "@/components/ui";
+import { IconButton } from "@/components/ui";
 import { SetRow } from "./set-row";
 import { CoachSheet, FirstExposureNote, PainNotice, RepsLeftQuestion, StimulusQuestion } from "./coaching";
 import { skipped, targetChip } from "./flow";
 import type { WorkoutSession } from "./use-workout-session";
-import { ExerciseDetailSheet, ExerciseInfoButton } from "@/components/exercises/exercise-detail";
+import { ExerciseDetailSheet } from "@/components/exercises/exercise-detail";
 
 // --- Mini summary for completed exercises ---
 function ExerciseMiniSummary({ sets, unit }: { sets: WorkoutSet[]; unit: string }) {
@@ -56,32 +56,35 @@ export function WorkoutExerciseCard({ session, exerciseIdx, trainer }: {
   const coachText = !isReview && !exercise.painHold ? exercise.targetReason : undefined;
 
   return (
-    <div
+    <section
       ref={(el) => {
         if (el) exerciseRefs.current.set(exerciseIdx, el);
       }}
-      className="scroll-mt-20 px-4 pb-4 pt-4"
+      aria-label={exData.name}
+      className="card scroll-mt-32 p-4"
     >
-      {session.muscleLabels.has(exerciseIdx) && <p className="status-label pb-1 text-text-muted">{exData.primaryMuscle}</p>}
-
-      {/* Exercise name, one target chip, actions */}
+      {/* Muscle eyebrow, name (opens how-to), target line, actions */}
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1 pt-1">
-          <h3 className="text-md font-semibold leading-snug">{exData.name}</h3>
-          <div className="mt-1">
-            <StatusDot tone="accent" className="normal-case tracking-normal text-xs tabular-nums">
-              {chip}
-            </StatusDot>
-          </div>
+        <div className="min-w-0 flex-1">
+          <p className="font-mono text-2xs uppercase tracking-[0.06em] text-text-muted">{exData.primaryMuscle}</p>
+          <button
+            type="button"
+            onClick={() => setInfoOpen(true)}
+            aria-haspopup="dialog"
+            aria-label={`How to do ${exData.name}`}
+            className="mt-0.5 block max-w-full rounded-[4px] text-left text-lg font-normal leading-snug tracking-[-0.01em] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent-text pointer-fine:hover:text-white"
+          >
+            {exData.name}
+          </button>
+          <p className="mt-0.5 text-sm tabular-nums text-text-muted">{chip}</p>
           <ExerciseMiniSummary sets={exercise.sets} unit={weightUnit} />
         </div>
-        <div className="-mr-2 flex items-center">
+        <div className="-mr-2 -mt-1 flex items-center">
           {coachText && (
             <IconButton label={`Coach note for ${exData.name}`} tone="subtle" aria-haspopup="dialog" onClick={() => setCoachOpen(true)}>
-              <Sparkles size={18} className="text-accent-text" aria-hidden="true" />
+              <MessageCircle size={18} className="text-ember" aria-hidden="true" />
             </IconButton>
           )}
-          <ExerciseInfoButton name={exData.name} onOpen={() => setInfoOpen(true)} />
           <IconButton
             label={`${exData.name} history`}
             tone="subtle"
@@ -102,8 +105,14 @@ export function WorkoutExerciseCard({ session, exerciseIdx, trainer }: {
         <FirstExposureNote trainer={trainer} min={repRange.min} max={repRange.max} targetRIR={exercise.targetRIR ?? weekRIR ?? 3} />
       )}
 
-      {/* Set rows */}
-      <div className="mt-3 space-y-1.5">
+      {/* Set rows under quiet column labels */}
+      <div className="mt-3 grid grid-cols-[32px_minmax(0,1fr)_minmax(0,1fr)_44px] gap-2 px-0.5 font-mono text-2xs uppercase tracking-[0.06em] text-text-muted" aria-hidden="true">
+        <span className="text-center">Set</span>
+        <span className="text-center">{weightUnit}</span>
+        <span className="text-center">Reps</span>
+        <span />
+      </div>
+      <div className="mt-1.5 space-y-1.5">
         {exercise.sets.map((set, setIdx) => {
           const wKey = typedKey(exercise.exerciseId, setIdx, "w");
           const rKey = typedKey(exercise.exerciseId, setIdx, "r");
@@ -174,6 +183,6 @@ export function WorkoutExerciseCard({ session, exerciseIdx, trainer }: {
 
       <ExerciseDetailSheet exercise={infoOpen ? exData : null} onClose={() => setInfoOpen(false)} />
       {coachText && <CoachSheet open={coachOpen} exerciseName={exData.name} text={coachText} onClose={() => setCoachOpen(false)} />}
-    </div>
+    </section>
   );
 }

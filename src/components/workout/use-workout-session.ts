@@ -22,7 +22,7 @@ import { progressDelta } from "@/lib/progress/engine";
 import { isLoggedSet } from "@/lib/training/metrics";
 import { showCelebrations } from "@/components/celebrations/queue";
 import { defaultRestSeconds, type RestState } from "./rest-timer";
-import { afterSetLogged, answerStimulus, type StimulusDraft, muscleLabelCards, nextSetLabel, sessionJoint, skipped, stimulusHosts, type SetField, type SetPatch } from "./flow";
+import { afterSetLogged, answerStimulus, type StimulusDraft, nextSetLabel, sessionJoint, skipped, stimulusHosts, type SetField, type SetPatch } from "./flow";
 import { acceptsTap, parseRepsInput, parseWeightInput, undoLogPatches, unlogPatches, weightCommitPatches } from "./set-input";
 import { applyExerciseOverride, constrainRepRange, retargetForRange, type ExerciseOverride } from "./exercise-settings";
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
@@ -96,7 +96,7 @@ export function useWorkoutSession() {
   // Keyed by exerciseId (indexes shift on delete/reorder) and reset whenever a
   // different session starts (day switch / redo replace activeWorkout in place).
   const shownExerciseFeedbackRef = useRef<Set<string>>(new Set());
-  const exerciseRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const exerciseRefs = useRef<Map<number, HTMLElement>>(new Map());
 
   const exercises = useMemo(() => activeWorkout?.exercises ?? [], [activeWorkout?.exercises]);
   const totalExercises = exercises.length;
@@ -540,7 +540,6 @@ export function useWorkoutSession() {
     allCompletedSets, allTotalSets, allLoggedSets, remainingSets,
     // derived
     // The week 1 stimulus check only feeds the weekly set decision, so it is skipped with progression off.
-    muscleLabels: muscleLabelCards(exercises, getExerciseById),
     stimulusHostMap: autoProgression ? stimulusHosts(exercises, getExerciseById) : new Map(),
     firstIncompleteExIdx: exercises.findIndex((ex) => ex.sets.some((s) => !s.completed)),
     derivedJoint: sessionJoint(exercises),

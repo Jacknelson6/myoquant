@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, ExternalLink, Sparkles } from "lucide-react";
+import { Check, Copy, ExternalLink, Plug } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/toast";
@@ -197,7 +197,7 @@ export function AgentConnections() {
       ) : <>
         <div className="p-3">
           <Button block size="lg" onClick={() => setGuideOpen(true)}>
-            <Sparkles size={18} aria-hidden="true" /> Connect Claude or ChatGPT
+            <Plug size={18} aria-hidden="true" /> Connect Claude or ChatGPT
           </Button>
         </div>
         {error && (

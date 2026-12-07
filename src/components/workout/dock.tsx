@@ -16,7 +16,7 @@ export function WorkoutDock({ session }: { session: WorkoutSession }) {
   const showFinishBar = (session.remainingSets === 0 || isReview) && overlay?.kind !== "exerciseFeedback";
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4rem+max(env(safe-area-inset-bottom),12px))] z-[var(--z-nav)] px-4 pb-2 pt-6 desktop:bottom-0 desktop:pb-[max(env(safe-area-inset-bottom),16px)]">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4rem+max(env(safe-area-inset-bottom),12px))] z-[var(--z-nav)] px-4 pb-2 pt-6 desktop:left-60 desktop:bottom-0 desktop:pb-[max(env(safe-area-inset-bottom),16px)]">
       <div className="pointer-events-auto mx-auto w-full max-w-md">
         <AnimatePresence mode="wait">
           {restActive && rest && !showFinishBar ? (
@@ -57,7 +57,7 @@ export function WorkoutDock({ session }: { session: WorkoutSession }) {
                   Workout completed
                 </p>
               ) : (
-                <Button size="lg" block onClick={session.handleEndWorkout}>
+                <Button variant="priority" size="lg" block onClick={session.handleEndWorkout}>
                   <Check size={20} aria-hidden="true" />
                   Finish workout
                 </Button>

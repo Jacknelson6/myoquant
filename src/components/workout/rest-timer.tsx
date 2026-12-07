@@ -106,9 +106,9 @@ export function RestTimer({
       transition={{ duration: 0.24, ease: [0.32, 0.72, 0, 1] }}
       className="glass-sheet overflow-hidden"
     >
-      <div className="h-1 w-full bg-white/[0.06]" aria-hidden="true">
+      <div className="h-[2px] w-full bg-white/[0.06]" aria-hidden="true">
         <div
-          className={cn("h-full bg-accent-text", !reduce && "transition-[width] duration-300 ease-linear")}
+          className={cn("h-full bg-ember", !reduce && "transition-[width] duration-300 ease-linear")}
           style={{ width: `${fraction * 100}%` }}
         />
       </div>
@@ -117,7 +117,7 @@ export function RestTimer({
         <button
           type="button"
           onClick={() => adjust(-15)}
-          className="h-11 min-w-[52px] rounded-[16px] bg-white/[0.06] px-3 text-sm font-semibold tabular-nums text-foreground active:scale-95"
+          className="h-11 min-w-[56px] rounded-[16px] bg-white/[0.06] px-3 font-mono text-sm tabular-nums text-foreground transition-colors pointer-coarse:active:scale-95 pointer-fine:hover:bg-white/[0.1]"
           aria-label="Remove 15 seconds"
         >
           -15s
@@ -130,7 +130,7 @@ export function RestTimer({
           className="flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-[16px]"
         >
           <span
-            className={cn("num-display text-4xl", done ? "text-accent-text" : "text-foreground")}
+            className={cn("num-display font-mono text-4xl", done ? "text-ember" : "text-foreground")}
             aria-live={done ? "assertive" : "off"}
           >
             {done ? "Go" : formatClock(remainingMs / 1000)}
@@ -139,7 +139,7 @@ export function RestTimer({
         <button
           type="button"
           onClick={() => adjust(15)}
-          className="h-11 min-w-[52px] rounded-[16px] bg-white/[0.06] px-3 text-sm font-semibold tabular-nums text-foreground active:scale-95"
+          className="h-11 min-w-[56px] rounded-[16px] bg-white/[0.06] px-3 font-mono text-sm tabular-nums text-foreground transition-colors pointer-coarse:active:scale-95 pointer-fine:hover:bg-white/[0.1]"
           aria-label="Add 15 seconds"
         >
           +15s
@@ -147,7 +147,10 @@ export function RestTimer({
         <button
           type="button"
           onClick={onSkip}
-          className="h-11 rounded-[16px] px-3 text-sm font-semibold text-accent-text active:scale-95"
+          className={cn(
+            "h-11 rounded-[16px] px-3 text-sm transition-colors pointer-coarse:active:scale-95",
+            done ? "font-semibold text-ember" : "text-text-muted pointer-fine:hover:text-foreground"
+          )}
         >
           {done ? "Done" : "Skip"}
         </button>
@@ -182,7 +185,7 @@ export function RestTimer({
           {next?.label}
         </span>
         {next?.chip && (
-          <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 tabular-nums text-foreground/85">{next.chip}</span>
+          <span className="shrink-0 font-mono tabular-nums text-foreground/85">{next.chip}</span>
         )}
       </p>
     </motion.div>

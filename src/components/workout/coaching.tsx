@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { firstExposurePrompt } from "@/lib/training/engine/progression";
 import { CHALLENGE_OPTIONS, PUMP_CHECK_OPTIONS, REPS_LEFT_OPTIONS } from "./flow";
 
-/** The coach's note for one exercise, opened from the sparkle button on its card. */
+/** The coach's note for one exercise, opened from the message button on its card. */
 export function CoachSheet({ open, exerciseName, text, onClose }: { open: boolean; exerciseName: string; text: string; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose} title="Coach" description={exerciseName}>
@@ -74,7 +74,7 @@ function Chips<T extends number>({
             aria-checked={on}
             onClick={() => onPick(o.value)}
             className={cn(
-              "h-11 rounded-full text-sm font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
+              "h-11 rounded-full text-sm font-semibold transition-[background-color,color,transform] duration-150 pointer-coarse:active:scale-[0.97]",
               on
                 ? SELECTED_CHIP
                 : "bg-white/[0.06] text-text-muted pointer-fine:hover:text-foreground",

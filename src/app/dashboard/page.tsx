@@ -264,11 +264,11 @@ function DashboardContent() {
                       </ul>
                     )}
                     {workoutInProgress ? (
-                      <Button block size="lg" className="mt-5" onClick={() => router.push("/workout")}>
+                      <Button variant="priority" block size="lg" className="mt-5" onClick={() => router.push("/workout")}>
                         Resume workout
                       </Button>
                     ) : (
-                      <Button block size="lg" className="mt-5" onClick={() => router.push("/workout?start=1")}>
+                      <Button variant="priority" block size="lg" className="mt-5" onClick={() => router.push("/workout?start=1")}>
                         Start workout
                       </Button>
                     )}

@@ -3,30 +3,30 @@
 /**
  * myoquant.com homepage.
  *
- * Structure follows t3.codes (minimal header, huge centred headline with floating
- * tiles, product shots straight under it, a bring-your-own section,
- * feature splits, a fork section, a closing CTA). Look is the app's own: monochrome,
- * frosted glass over charcoal, light-weight type. Every screenshot is a real app screen.
+ * Structure follows SideShift's landing (one clear promise and action, proof strip, a row of real product, a numbered
+ * how-it-works where each step shows the product doing it, then a closing CTA).
+ * The look is the app's own: charcoal surfaces, Geist, and ember as the one accent. Every image is a real app screenshot
+ * (scripts/capture-screens.mjs); nothing is drawn or mocked.
  */
 
-import { MarketingFooter } from '@/components/marketing-chrome';
+import { MarketingFooter, MarketingNav } from '@/components/marketing-chrome';
 import { BringYourAi } from './ai-section';
-import { Features } from './features';
+import { MeetEmber } from './ember';
 import { Close, MakeItYours } from './fork';
-import { Guide } from './guide';
-import { Hero, Nav } from './hero';
+import { Hero } from './hero';
 import { LandingStyles } from './primitives';
+import { Steps } from './steps';
 
-export function LandingPage() {
+export function LandingPage({ exerciseCount }: { exerciseCount: number }) {
   return (
-    <div className="overflow-x-hidden text-foreground selection:bg-white/20">
+    <div className="overflow-x-hidden text-foreground selection:bg-ember/30">
       <LandingStyles />
-      <Nav />
+      <MarketingNav />
       <main>
         <Hero />
+        <Steps exerciseCount={exerciseCount} />
+        <MeetEmber />
         <BringYourAi />
-        <Features />
-        <Guide />
         <MakeItYours />
         <Close />
       </main>

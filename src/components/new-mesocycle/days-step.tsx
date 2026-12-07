@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { ArrowDown, ArrowUp, ChevronRight, Minus, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Minus, Plus, RefreshCw, ListPlus, Trash2 } from "lucide-react";
 import { getExerciseById } from "@/lib/exercises";
 import { MAX_SETS, MAX_TRAINING_DAYS, MIN_SETS } from "@/lib/training/draft";
 import { Button, IconButton, Sheet } from "@/components/ui";
@@ -103,7 +103,7 @@ export function DaysStep({ h, onNext }: { h: MesocycleDraftState; onNext: () => 
     >
       {canFill && (
         <Button variant="secondary" block className="mb-4" onClick={h.fillEmptyDays}>
-          <Sparkles size={16} aria-hidden="true" />
+          <ListPlus size={16} aria-hidden="true" />
           {empty === draft.days.length ? "Fill my days with exercises" : `Fill ${plural(empty, "empty day")}`}
         </Button>
       )}

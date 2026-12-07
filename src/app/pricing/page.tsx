@@ -51,7 +51,7 @@ export default function PricingPage() {
           </ul>
           <Link
             href="/auth"
-            className="flex min-h-[48px] w-full items-center justify-center rounded-[16px] btn-ember px-4 text-base font-medium active:scale-[0.98]"
+            className="flex min-h-[48px] w-full items-center justify-center rounded-[16px] btn-priority px-4 text-base font-semibold"
           >
             Start training free
           </Link>

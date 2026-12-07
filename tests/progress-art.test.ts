@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  BAND_GLOW, badgeArtSrc, bandGlow, LEVEL_BANDS, levelBand, levelBarFill, levelFraction, levelShieldSrc, REWARD_ACCENT,
+  BAND_GLOW, badgeArtSrc, bandGlow, LEVEL_BANDS, levelBand, levelFraction, levelShieldSrc, REWARD_ACCENT,
   TIER_GLOW, tierGlow, tierKey, TIER_KEYS, tint,
 } from "../src/lib/progress/art.ts";
 import { BADGE_TIERS, BADGES } from "../src/lib/progress/badges.ts";
-import { levelSize } from "../src/lib/progress/engine.ts";
+import { levelBarFill, levelSize } from "../src/lib/progress/engine.ts";
 
 test("every badge tier maps to its own art file, in tier order", () => {
   assert.equal(TIER_KEYS.length, BADGE_TIERS.length);

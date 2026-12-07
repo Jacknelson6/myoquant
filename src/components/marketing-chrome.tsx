@@ -9,17 +9,18 @@ import Link from 'next/link';
 import { Star } from 'lucide-react';
 import { MyoquantMark } from '@/components/brand';
 import { MarketingMenu } from '@/components/marketing-menu';
+import { REPO_URL, StartFree } from '@/components/landing/primitives';
 
-const REPO_URL = 'https://github.com/Jacknelson6/myoquant';
 // No display class here: callers set it, so `hidden md:inline-flex` is not overridden by a base inline-flex.
 const LINK =
   'min-h-[44px] min-w-[44px] items-center justify-center whitespace-nowrap rounded-full px-3.5 text-sm text-foreground/70 transition hover:text-foreground';
 
+/** The one nav for every marketing page, landing included, so nothing moves when you change pages. */
 export function MarketingNav() {
   return (
     <nav
       aria-label="Main"
-      className="glass fixed inset-x-3 top-3 z-[var(--z-nav)] mx-auto flex max-w-3xl items-center justify-between rounded-full px-2 py-1.5"
+      className="glass fixed inset-x-3 top-3 z-[var(--z-nav)] mx-auto flex max-w-4xl items-center justify-between rounded-[24px] py-1.5 pl-2 pr-1.5"
     >
       <Link href="/" className="inline-flex min-h-[44px] items-center gap-2 px-3 text-md tracking-tight" aria-label="Myoquant home">
         <MyoquantMark size={18} />
@@ -28,17 +29,13 @@ export function MarketingNav() {
       <div className="flex items-center gap-0.5">
         <Link href="/#how" className={`${LINK} hidden md:inline-flex`}>How it works</Link>
         <Link href="/pricing" className={`${LINK} hidden md:inline-flex`}>Pricing</Link>
-        <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className={`${LINK} hidden gap-1.5 px-3 md:inline-flex`} aria-label="Myoquant on GitHub">
-          <Star size={15} aria-hidden="true" />
-          <span className="hidden sm:inline">GitHub</span>
+        <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className={`${LINK} hidden md:inline-flex`} aria-label="Myoquant on GitHub">
+          <Star size={15} aria-hidden="true" className="mr-1.5" />
+          GitHub
         </a>
+        <Link href="/auth?view=signin" className={`${LINK} hidden md:inline-flex`}>Sign in</Link>
         <MarketingMenu />
-        <Link
-          href="/auth"
-          className="ml-1 inline-flex min-h-[44px] min-w-[44px] items-center justify-center whitespace-nowrap rounded-[16px] btn-ember px-4 text-sm font-medium active:scale-[0.97]"
-        >
-          Start free
-        </Link>
+        <StartFree size="sm" className="ml-1" />
       </div>
     </nav>
   );

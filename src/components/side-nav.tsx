@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, Calendar, Dumbbell, BarChart3, User } from "lucide-react";
-import { useAppStore } from "@/lib/store";
 import { MyoquantMark } from "@/components/brand";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +29,6 @@ function itemClass(isActive: boolean) {
 
 export function SideNav() {
   const pathname = usePathname();
-  const activeWorkout = useAppStore((s) => s.activeWorkout);
 
   const showOnRoutes = ["/dashboard", "/mesocycle", "/workout", "/progress", "/settings"];
   const isAppRoute = showOnRoutes.some((r) => pathname?.startsWith(r));
@@ -42,8 +40,7 @@ export function SideNav() {
 
   return (
     <aside className={cn(
-      "hidden desktop:flex fixed left-0 top-0 bottom-0 w-60 flex-col border-r border-white/[0.06] bg-[#111214] z-[var(--z-nav)]",
-      activeWorkout && pathname?.startsWith("/workout") && "opacity-0 pointer-events-none"
+      "hidden desktop:flex fixed left-0 top-0 bottom-0 w-60 flex-col border-r border-white/[0.06] bg-[#111214] z-[var(--z-nav)]"
     )}>
       {/* Logo */}
       <div className="px-5 pt-6 pb-8">

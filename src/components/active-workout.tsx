@@ -28,72 +28,73 @@ export function ActiveWorkout() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      {/* Sticky header */}
-      <div className="sticky top-0 z-10 border-b border-border bg-background/90 backdrop-blur-xl">
-        <div className="flex items-center justify-between gap-2 px-4 pb-2.5 pt-[max(env(safe-area-inset-top),12px)]">
+      {/* Sticky header: the same eyebrow and page title as every other screen, and an ember progress line. */}
+      <div className="sticky top-0 z-10 bg-background/85 backdrop-blur-xl">
+        <div className="flex items-start justify-between gap-2 px-4 pb-3 pt-[max(env(safe-area-inset-top),16px)] desktop:px-0 desktop:pt-8">
           <div className="min-w-0 flex-1">
-            <div className="flex items-start gap-2">
-              <h1 className="line-clamp-2 text-lg font-semibold leading-tight">{activeWorkout.name}</h1>
-              {isReview && <StatusDot tone="good">Completed</StatusDot>}
-            </div>
             <p
-              className="truncate text-xs text-text-muted"
+              className="flex items-center gap-2 truncate text-sm text-text-muted"
               title={`Week ${currentWeek} · Day ${dayNumber}${mesoName ? ` · ${mesoName}` : ""}`}
             >
               {sessionHeader(currentWeek, dayNumber)}
               {isReview && activeWorkout.completedAt
                 ? ` · logged ${new Date(activeWorkout.completedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`
                 : ""}
+              {isReview && <StatusDot tone="good">Completed</StatusDot>}
             </p>
+            <h1 className="mt-0.5 line-clamp-2 text-title font-normal leading-tight tracking-[-0.02em]">{activeWorkout.name}</h1>
           </div>
-          <IconButton
-            label="Plan calendar"
-            tone="subtle"
-            onClick={() => setOverlay({ kind: "calendar" })}
-            aria-expanded={overlay?.kind === "calendar"}
-            aria-haspopup="dialog"
-          >
-            <CalendarDays size={20} aria-hidden="true" />
-          </IconButton>
-          <IconButton
-            label={isReview ? "Close workout review" : remainingSets === 0 ? "Finish workout" : "End or discard workout"}
-            tone="subtle"
-            className="-mr-2"
-            onClick={() => {
-              if (isReview) session.cancelWorkout();
-              else if (remainingSets === 0) session.handleEndWorkout();
-              else setOverlay({ kind: "finishEarly" });
-            }}
-            aria-haspopup={!isReview && remainingSets > 0 ? "dialog" : undefined}
-          >
-            <X size={20} aria-hidden="true" />
-          </IconButton>
+          <div className="-mr-2 flex items-center">
+            <IconButton
+              label="Plan calendar"
+              tone="subtle"
+              onClick={() => setOverlay({ kind: "calendar" })}
+              aria-expanded={overlay?.kind === "calendar"}
+              aria-haspopup="dialog"
+            >
+              <CalendarDays size={20} aria-hidden="true" />
+            </IconButton>
+            <IconButton
+              label={isReview ? "Close workout review" : remainingSets === 0 ? "Finish workout" : "End or discard workout"}
+              tone="subtle"
+              onClick={() => {
+                if (isReview) session.cancelWorkout();
+                else if (remainingSets === 0) session.handleEndWorkout();
+                else setOverlay({ kind: "finishEarly" });
+              }}
+              aria-haspopup={!isReview && remainingSets > 0 ? "dialog" : undefined}
+            >
+              <X size={20} aria-hidden="true" />
+            </IconButton>
+          </div>
         </div>
 
         {/* Session progress */}
-        <div className="h-[2px] overflow-hidden bg-white/[0.04]">
-          <motion.div
-            className="h-full w-full bg-accent-text"
-            initial={false}
-            animate={barFill(allTotalSets > 0 ? allCompletedSets / allTotalSets : 0)}
-            transition={spring.smooth}
-          />
+        <div className="flex items-center gap-3 px-4 pb-3 desktop:px-0">
+          <div className="h-[2px] flex-1 overflow-hidden rounded-full bg-white/[0.08]">
+            <motion.div
+              className="h-full w-full origin-left bg-ember"
+              initial={false}
+              animate={barFill(allTotalSets > 0 ? allCompletedSets / allTotalSets : 0)}
+              transition={spring.smooth}
+            />
+          </div>
+          <span className="font-mono text-2xs tabular-nums text-text-muted">
+            {allCompletedSets} / {allTotalSets} sets
+          </span>
         </div>
       </div>
 
-      {/* Exercise list. Bottom padding clears the floating rest timer / finish bar. */}
-      <div className="flex-1 overflow-y-auto pb-[calc(10rem+env(safe-area-inset-bottom,0px))]">
-        {/* The trainer's Lesson sits in the flow above the lifts, so it never covers a set row or the rest timer. */}
-        <div className="divide-y divide-border">
-          {session.exercises.map((exercise, exerciseIdx) => (
-            <WorkoutExerciseCard
-              key={`${exercise.exerciseId}-${exerciseIdx}`}
-              session={session}
-              exerciseIdx={exerciseIdx}
-              trainer={exerciseIdx === trainerCardIndex(false, session.firstIncompleteExIdx)}
-            />
-          ))}
-        </div>
+      {/* Exercise cards. Bottom padding clears the floating rest timer / finish bar. */}
+      <div className="flex-1 space-y-3 px-4 pt-1 pb-[calc(12rem+env(safe-area-inset-bottom,0px))] desktop:px-0">
+        {session.exercises.map((exercise, exerciseIdx) => (
+          <WorkoutExerciseCard
+            key={`${exercise.exerciseId}-${exerciseIdx}`}
+            session={session}
+            exerciseIdx={exerciseIdx}
+            trainer={exerciseIdx === trainerCardIndex(false, session.firstIncompleteExIdx)}
+          />
+        ))}
       </div>
 
       <WorkoutOverlays session={session} />

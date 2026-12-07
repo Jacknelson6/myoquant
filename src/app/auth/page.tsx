@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, AlertCircle, CheckCircle, Mail, Lock, User } from "lucide-react";
+import { ArrowLeft, AlertCircle, CheckCircle, Eye, EyeOff, Mail, Lock } from "lucide-react";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { safeRedirectPath } from "@/lib/safe-redirect";
 import { MyoquantMark } from "@/components/brand";
@@ -20,6 +21,26 @@ const viewVariants = {
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Common misspellings of the big mail domains, so "jo@gmial.com" gets a one-tap fix before the account exists. */
+const DOMAIN_FIXES: Record<string, string> = {
+  "gmial.com": "gmail.com", "gmai.com": "gmail.com", "gmal.com": "gmail.com", "gmail.co": "gmail.com", "gmail.con": "gmail.com",
+  "gnail.com": "gmail.com", "gamil.com": "gmail.com", "hotmial.com": "hotmail.com", "hotmail.co": "hotmail.com",
+  "yahooo.com": "yahoo.com", "yaho.com": "yahoo.com", "outlok.com": "outlook.com", "iclod.com": "icloud.com", "icloud.co": "icloud.com",
+};
+function emailFix(email: string): string | null {
+  const at = email.trim().lastIndexOf("@");
+  if (at < 1) return null;
+  const fix = DOMAIN_FIXES[email.trim().slice(at + 1).toLowerCase()];
+  return fix ? `${email.trim().slice(0, at)}@${fix}` : null;
+}
+
+/** ?view=signup or ?view=signin opens that form straight away (the landing page links to both). */
+function viewFromUrl(): "signup" | "signin" | null {
+  if (typeof window === "undefined") return null;
+  const v = new URLSearchParams(window.location.search).get("view");
+  return v === "signup" || v === "signin" ? v : null;
+}
 
 /* Post-login target from ?redirect=, validated as same-origin. */
 function safeRedirect(): string {
@@ -42,9 +63,9 @@ export default function AuthPage() {
   const [view, setView] = useState<AuthView>(() =>
     typeof window !== "undefined" && /error_code=|error=access_denied/.test(window.location.hash)
       ? (new URLSearchParams(window.location.search).has("reset") ? "forgot" : "signin")
-      : "welcome"
+      : viewFromUrl() ?? "welcome"
   );
-  const [name, setName] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -155,8 +176,8 @@ export default function AuthPage() {
   const resetError = () => setError(null);
 
   const handleSignUp = async () => {
-    if (!name.trim() || !email.trim() || !password.trim()) {
-      setError("Please fill in all fields");
+    if (!email.trim() || !password.trim()) {
+      setError(!email.trim() ? "Enter your email address" : "Choose a password");
       return;
     }
     if (!EMAIL_RE.test(email.trim())) {
@@ -169,7 +190,8 @@ export default function AuthPage() {
     }
     setSubmitting(true);
     setError(null);
-    const result = await signUp(email.trim(), password, name.trim(), nextForEmail());
+    // Name is asked once, in profile setup, so sign-up is just email and password.
+    const result = await signUp(email.trim(), password, "", nextForEmail());
     setSubmitting(false);
     if (result.error) {
       setError(result.error);
@@ -285,7 +307,7 @@ export default function AuthPage() {
                 <h1 className="text-title font-normal tracking-[-0.02em]">
                   <span className="font-normal text-foreground">myoquant</span>
                 </h1>
-                <p className="mt-1.5 text-sm text-accent-text">Train smarter</p>
+                <p className="mt-1.5 text-sm text-text-muted">The muscle-building app that plans every set.</p>
               </motion.div>
 
               <motion.div
@@ -294,11 +316,8 @@ export default function AuthPage() {
                 transition={{ delay: 0.3, type: "spring", stiffness: 200, damping: 25 }}
                 className="mt-12 flex w-full flex-col gap-3"
               >
-                <Button size="lg" block onClick={() => { resetError(); setView("signup"); }}>
-                  Create account
-                </Button>
-                <Button size="lg" block variant="secondary" onClick={() => { resetError(); setView("signin"); }}>
-                  I already have an account
+                <Button variant="priority" size="lg" block onClick={() => { resetError(); setView("signup"); }}>
+                  Create free account
                 </Button>
                 {addingAccount ? (
                   <p className="text-center text-xs leading-relaxed text-text-muted">
@@ -307,14 +326,20 @@ export default function AuthPage() {
                   </p>
                 ) : (
                   <>
-                    <Button size="lg" block variant="ghost" onClick={continueWithoutAccount}>
-                      Use without an account
+                    <Button size="lg" block variant="secondary" onClick={continueWithoutAccount}>
+                      Try it without an account
                     </Button>
                     <p className="-mt-1 text-center text-xs leading-relaxed text-text-muted">
-                      Your training stays on this phone. Add an account any time to back it up and sync.
+                      Free, all of it. No card.
                     </p>
                   </>
                 )}
+                <button
+                  onClick={() => { resetError(); setView("signin"); }}
+                  className="mt-3 flex min-h-[44px] items-center justify-center text-sm text-text-muted transition-colors active:text-foreground"
+                >
+                  Already have an account?&nbsp;<span className="font-medium text-foreground">Sign in</span>
+                </button>
               </motion.div>
             </motion.div>
           )}
@@ -337,28 +362,10 @@ export default function AuthPage() {
                 Back
               </button>
 
-              <h1 className="text-title font-normal tracking-[-0.02em] mb-8 md:mb-2">Create account</h1>
-              <p className="hidden text-sm text-text-muted mb-8 md:block">Set up your profile to start training</p>
+              <h1 className="text-title font-normal tracking-[-0.02em] mb-8 md:mb-2">Create your free account</h1>
+              <p className="hidden text-sm text-text-muted mb-8 md:block">Your plan, sets and progress back up and sync to every device.</p>
 
               <div className="space-y-4">
-                <div>
-                  <label htmlFor="signup-name" className="mb-1.5 block text-sm font-medium text-foreground">Your name</label>
-                  <div className="relative">
-                    <User size={18} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" />
-                    <input
-                      id="signup-name"
-                      maxLength={60}
-                      type="text"
-                      autoComplete="name"
-                      placeholder="Alex"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      aria-invalid={!!error}
-                      aria-describedby={error ? "signup-error" : undefined}
-                      className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
-                    />
-                  </div>
-                </div>
                 <div>
                   <label htmlFor="signup-email" className="mb-1.5 block text-sm font-medium text-foreground">Email address</label>
                   <div className="relative">
@@ -366,15 +373,30 @@ export default function AuthPage() {
                     <input
                       id="signup-email"
                       type="email"
+                      inputMode="email"
                       autoComplete="email"
-                      placeholder="Email address"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      enterKeyHint="next"
+                      autoFocus
+                      placeholder="you@example.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && document.getElementById("signup-password")?.focus()}
                       aria-invalid={!!error}
                       aria-describedby={error ? "signup-error" : undefined}
                       className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
                     />
                   </div>
+                  {emailFix(email) && (
+                    <button
+                      type="button"
+                      onClick={() => setEmail(emailFix(email) ?? email)}
+                      className="mt-1.5 flex min-h-[44px] items-center text-sm text-text-muted"
+                    >
+                      Did you mean&nbsp;<span className="font-medium text-foreground">{emailFix(email)}</span>?
+                    </button>
+                  )}
                 </div>
                 <div>
                   <label htmlFor="signup-password" className="mb-1.5 block text-sm font-medium text-foreground">Password <span className="font-normal text-text-muted">(at least 8 characters)</span></label>
@@ -382,16 +404,26 @@ export default function AuthPage() {
                     <Lock size={18} aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted" />
                     <input
                       id="signup-password"
-                      type="password"
+                      type={showPassword ? "text" : "password"}
                       autoComplete="new-password"
+                      enterKeyHint="go"
                       placeholder="Create a password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && handleSignUp()}
                       aria-invalid={!!error}
                       aria-describedby={error ? "signup-error" : undefined}
-                      className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-4 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
+                      className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-12 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-pressed={showPassword}
+                      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-text-muted transition-colors active:text-foreground"
+                    >
+                      {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                    </button>
                   </div>
                 </div>
               </div>
@@ -409,16 +441,21 @@ export default function AuthPage() {
                 </motion.p>
               )}
 
-              <Button size="lg" block onClick={handleSignUp} disabled={submitting || sendingLink} className="mt-6">
-                {submitting ? "Creating..." : "Create account"}
+              <Button variant="priority" size="lg" block onClick={handleSignUp} disabled={submitting || sendingLink} className="mt-6">
+                {submitting ? "Creating..." : "Create free account"}
               </Button>
+              <p className="mt-3 text-center text-xs leading-relaxed text-text-muted">
+                Free, all of it. No card. By continuing you agree to the{" "}
+                <Link href="/terms" className="underline underline-offset-2">Terms</Link> and{" "}
+                <Link href="/privacy" className="underline underline-offset-2">Privacy policy</Link>.
+              </p>
 
               <button
                 onClick={handleMagicLink}
                 disabled={submitting || sendingLink}
                 className="mt-4 flex min-h-[44px] w-full items-center justify-center text-sm text-accent-text active:opacity-70 transition-colors disabled:opacity-50"
               >
-                {sendingLink ? "Sending…" : "Or use a magic link"}
+                {sendingLink ? "Sending…" : "Email me a link instead, no password"}
               </button>
             </motion.div>
           )}
@@ -457,7 +494,11 @@ export default function AuthPage() {
                     <input
                       id="signin-email"
                       type="email"
+                      inputMode="email"
                       autoComplete="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      autoFocus
                       placeholder="Email address"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
@@ -583,8 +624,14 @@ export default function AuthPage() {
                 Your account is almost ready. We sent a confirmation link to{" "}
                 <span className="font-medium text-foreground">{sentEmail}</span>.
                 <br />
-                Tap it to verify, then sign in.
+                Tap it to verify, then sign in. Nothing there after a minute? Check spam or promotions.
               </p>
+              <button
+                onClick={() => { resetError(); setView("signup"); }}
+                className="mt-4 flex min-h-[44px] items-center justify-center px-4 text-sm text-text-muted active:text-foreground"
+              >
+                Wrong email? Change it
+              </button>
 
               <button
                 onClick={() => { resetError(); setView("signin"); }}

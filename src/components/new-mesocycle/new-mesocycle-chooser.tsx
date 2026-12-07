@@ -1,17 +1,17 @@
 "use client";
 
 import type { ComponentType } from "react";
-import { ChevronRight, Copy, LayoutGrid, PencilRuler, Sparkles } from "lucide-react";
+import { Bot, ChevronRight, Copy, Flame, LayoutGrid, PencilRuler } from "lucide-react";
 import { Sheet } from "@/components/ui";
 
 export type NewMesocycleChoice = "auto" | "templates" | "manual" | "copy" | "ai";
 
 const CHOICES: { id: NewMesocycleChoice; icon: ComponentType<{ size?: number; className?: string }>; title: string; desc: string }[] = [
-  { id: "auto", icon: Sparkles, title: "Ember builds it", desc: "Pick the muscles that matter. Ember lays out the rest." },
+  { id: "auto", icon: Flame, title: "Ember builds it", desc: "Pick the muscles that matter. Ember lays out the rest." },
   { id: "templates", icon: LayoutGrid, title: "Use a template", desc: "A ready-made split you can still edit." },
   { id: "manual", icon: PencilRuler, title: "Build it yourself", desc: "Name your days and pick every exercise." },
   { id: "copy", icon: Copy, title: "Copy a previous plan", desc: "Run it again with heavier targets." },
-  { id: "ai", icon: Sparkles, title: "Build it with your AI", desc: "Hand it to Claude or ChatGPT with a ready prompt." },
+  { id: "ai", icon: Bot, title: "Build it with your AI", desc: "Hand it to Claude or ChatGPT with a ready prompt." },
 ];
 
 /** "New plan": the five ways to start one. Myo builds it comes first and is recommended. */

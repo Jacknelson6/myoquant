@@ -3,10 +3,11 @@
 import { forwardRef, type ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline" | "glass";
+type Variant = "priority" | "primary" | "secondary" | "ghost" | "danger" | "outline" | "glass";
 type Size = "sm" | "md" | "lg";
 
 const VARIANTS: Record<Variant, string> = {
+  priority: "btn-priority font-semibold",
   primary: "btn-ember",
   secondary: "glass text-foreground pointer-fine:hover:bg-white/[0.12]",
   outline: "border border-white/25 text-foreground pointer-fine:hover:bg-white/[0.06]",
