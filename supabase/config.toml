@@ -15,6 +15,11 @@ entrypoint = "./functions/myoquant-weekly-review/index.ts"
 verify_jwt = true
 entrypoint = "./functions/myoquant-note-check/index.ts"
 
+# Wake Me Up (morning photo check and honor ledger). The handler also verifies the session and rejects OAuth client tokens.
+[functions.myoquant-wake]
+verify_jwt = true
+entrypoint = "./functions/myoquant-wake/index.ts"
+
 # Oura connect, callback, sync and disconnect (spec #52). The callback is a browser redirect from Oura, so the
 # gateway cannot require a JWT; the handler verifies the session itself on every other action.
 [functions.myoquant-wearables]

@@ -19,6 +19,7 @@ import { MyoInsightCard } from "@/components/myo/myo-insight";
 import { Myo } from "@/components/myo/myo";
 import { ProgressCard } from "@/components/home/progress-card";
 import { RestDayCard } from "@/components/home/rest-day-card";
+import { WakeCard } from "@/components/home/wake-card";
 import { RecoveryCard } from "@/components/home/recovery-card";
 import { DayAskCard, TakeDayOff, useRestingToday } from "@/components/home/day-off";
 import { useProgress } from "@/components/use-progress";
@@ -188,6 +189,9 @@ function DashboardContent() {
             </p>
           </div>
         </motion.header>
+
+        {/* Wake Me Up: this morning's photo while its window is open, or what is owed. Between plans too. */}
+        <WakeCard className="mb-4" />
 
         {activeMesocycle && state ? (
           <StaggerContainer delay={0.1} className="space-y-4">

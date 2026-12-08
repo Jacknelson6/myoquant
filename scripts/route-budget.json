@@ -19,6 +19,9 @@
     "/settings/advanced": 335,
     "/streak": 335,
     "/terms": 310,
+    "/wake": 335,
+    "/wake/ledger": 335,
+    "/wake/setup": 335,
     "/workout": 368
   }
 }

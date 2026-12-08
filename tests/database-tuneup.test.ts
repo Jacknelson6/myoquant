@@ -128,7 +128,7 @@ test("signed-in users reach only the tables the app uses", async () => {
   const reachable = await db.query<{ t: string }>(`
     select c.relname t from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT') order by 1`);
-  assert.deepEqual(reachable.rows.map(r => r.t), ["mesocycles", "plan_shares", "profiles", "recovery_days", "rest_checkins", "user_preferences", "wearable_connections", "weekly_reviews", "workout_history"]);
+  assert.deepEqual(reachable.rows.map(r => r.t), ["mesocycles", "plan_shares", "profiles", "recovery_days", "rest_checkins", "user_preferences", "wake_days", "wake_payments", "wake_settings", "wearable_connections", "weekly_reviews", "workout_history"]);
 });
 
 // Seeds one row per user in every owned table, then checks what each caller can see and change.
@@ -140,6 +140,9 @@ async function seedOwnedRows() {
     await db.query("insert into public.wearable_connections(user_id,provider) values ($1,'oura')", [uid]);
     await db.query("insert into public.recovery_days(user_id,provider,day,readiness_score) values ($1,'oura','2026-12-01',80)", [uid]);
     await db.query("insert into public.rest_checkins(user_id,day,sleep) values ($1,'2026-12-01','good')", [uid]);
+    await db.query("insert into public.wake_settings(user_id,timezone,schedule,recipient_name,pay_url,targets) values ($1,'UTC','[null,null,null,null,null,null,null]'::jsonb,'Claire','https://venmo.com/u/c',array['coffee'])", [uid]);
+    await db.query("insert into public.wake_days(user_id,local_date,target,status) values ($1,'2026-12-01','coffee','pending')", [uid]);
+    await db.query("insert into public.wake_payments(user_id,amount_cents) values ($1,500)", [uid]);
   }
 }
 
@@ -153,6 +156,9 @@ const owned = [
   { table: "rest_checkins", key: "user_id", writable: true },
   { table: "wearable_connections", key: "user_id", writable: false },
   { table: "recovery_days", key: "user_id", writable: false },
+  { table: "wake_settings", key: "user_id", writable: false },
+  { table: "wake_days", key: "user_id", writable: false },
+  { table: "wake_payments", key: "user_id", writable: false },
 ] as const;
 
 test("on a fresh database each owned table is readable only by its owner", async () => {

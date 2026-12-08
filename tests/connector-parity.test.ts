@@ -91,6 +91,7 @@ const PARITY: Record<string, Match> = {
   "myoquant-wearables": { excluded: ADR4 },
   "myoquant-weekly-review": { excluded: "Ember writes the weekly review in the app with the app's AI; the connector reads it with get_weekly_reviews." },
   "myoquant-note-check": { excluded: "The pain check of a note runs in the app; notes written through the connector are never checked or flagged." },
+  "myoquant-wake": { excluded: "Wake Me Up is the lifter's own honor system: only the lifter takes the morning photo, sets the stake or marks it paid, never an AI." },
 };
 
 const source = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");

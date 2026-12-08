@@ -42,6 +42,7 @@
     "supabase/functions/myoquant-mcp/index.ts",
     "supabase/functions/myoquant-weekly-review/index.ts",
     "supabase/functions/myoquant-note-check/index.ts",
-    "supabase/functions/myoquant-wearables/index.ts"
+    "supabase/functions/myoquant-wearables/index.ts",
+    "supabase/functions/myoquant-wake/index.ts"
   ]
 }
