@@ -1,13 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowDown, ArrowUp, ChevronRight, Minus, Plus, RefreshCw, ListPlus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, CircleHelp, Plus, RefreshCw, ListPlus, Trash2 } from "lucide-react";
 import { getExerciseById } from "@/lib/exercises";
-import { MAX_SETS, MAX_TRAINING_DAYS, MIN_SETS } from "@/lib/training/draft";
-import { Button, IconButton, Sheet } from "@/components/ui";
+import { MAX_TRAINING_DAYS, dayWeekdays } from "@/lib/training/draft";
+import { Button, Sheet } from "@/components/ui";
+import { ExerciseDetailSheet } from "@/components/exercises/exercise-detail";
 import { StepLayout } from "./step-layout";
 import { plural } from "./labels";
 import { DayCard } from "./day-card";
+import { VolumeStrip } from "./volume-strip";
 import type { MesocycleDraftState } from "./use-mesocycle-draft";
 
 // The exercise picker (full library and search) loads when opened.
@@ -16,7 +19,7 @@ const ExercisePicker = dynamic(() => import("@/components/exercise-picker").then
 const SUBTITLES = {
   auto: "Your muscles are laid out across the week. Fill the days with exercises, then make any changes you like.",
   template: "Change anything you like: rename days, swap exercises or set the sets.",
-  manual: "Name each day, add the muscles you want to train, then pick exercises.",
+  manual: "Pick each day's weekday, then add its exercises and sets.",
 } as const;
 
 function ExerciseMenu({ h }: { h: MesocycleDraftState }) {
@@ -25,8 +28,11 @@ function ExerciseMenu({ h }: { h: MesocycleDraftState }) {
   const idx = day && ref ? day.exercises.findIndex((e) => e.key === ref.exerciseKey) : -1;
   const ex = day && idx >= 0 ? day.exercises[idx] : undefined;
   const close = () => h.setExerciseMenu(null);
+  const [howTo, setHowTo] = useState(false);
+  const exercise = ex ? getExerciseById(ex.exerciseId) : undefined;
 
   return (
+    <>
     <Sheet
       open={!!ex}
       onClose={close}
@@ -35,18 +41,9 @@ function ExerciseMenu({ h }: { h: MesocycleDraftState }) {
     >
       {ex && day && (
         <div className="space-y-4">
-          <div className="card-flat flex items-center justify-between px-4 py-2">
-            <span className="text-sm">Sets per workout</span>
-            <div className="flex items-center gap-1">
-              <IconButton label="One set fewer" disabled={ex.sets <= MIN_SETS} onClick={() => h.setSets(day.id, ex.key, ex.sets - 1)} className="disabled:opacity-30">
-                <Minus size={16} aria-hidden="true" />
-              </IconButton>
-              <span className="num-display w-10 text-center text-2xl" aria-live="polite">{ex.sets}</span>
-              <IconButton label="One set more" disabled={ex.sets >= MAX_SETS} onClick={() => h.setSets(day.id, ex.key, ex.sets + 1)} className="disabled:opacity-30">
-                <Plus size={16} aria-hidden="true" />
-              </IconButton>
-            </div>
-          </div>
+          <Button variant="secondary" block onClick={() => setHowTo(true)}>
+            <CircleHelp size={16} aria-hidden="true" /> How to do it
+          </Button>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" disabled={idx === 0} onClick={() => h.moveExercise(day.id, ex.key, idx - 1)}>
               <ArrowUp size={16} aria-hidden="true" /> Move up
@@ -68,6 +65,8 @@ function ExerciseMenu({ h }: { h: MesocycleDraftState }) {
         </div>
       )}
     </Sheet>
+    <ExerciseDetailSheet exercise={howTo && exercise ? exercise : null} onClose={() => setHowTo(false)} />
+    </>
   );
 }
 
@@ -77,7 +76,7 @@ export function DaysStep({ h, onNext }: { h: MesocycleDraftState; onNext: () => 
   const empty = draft.days.filter((d) => d.exercises.length === 0).length;
   // The coach can only fill a day from priorities; a hand-built draft has none.
   const canFill = empty > 0 && draft.source !== "manual";
-  const totalExercises = draft.days.reduce((sum, d) => sum + d.exercises.length, 0);
+  const weekdays = dayWeekdays(draft.days);
 
   const picker = h.picker;
   const pickerDay = picker ? draft.days.find((d) => d.id === picker.dayId) : undefined;
@@ -90,17 +89,19 @@ export function DaysStep({ h, onNext }: { h: MesocycleDraftState; onNext: () => 
       footer={
         <>
           {empty > 0 && (
-            <p className="mb-2 text-center text-xs text-text-muted">
+            <p className="mb-2 hidden text-center text-xs text-text-muted md:block">
               {plural(empty, "day")} {empty === 1 ? "has" : "have"} no exercises yet.
             </p>
           )}
-          <Button size="lg" block onClick={onNext} disabled={totalExercises === 0}>
+          <Button size="lg" block onClick={onNext}>
             Review
             <ChevronRight size={16} aria-hidden="true" />
           </Button>
         </>
       }
     >
+      <VolumeStrip rows={h.volumeRows} />
+
       {canFill && (
         <Button variant="secondary" block className="mb-4" onClick={h.fillEmptyDays}>
           <ListPlus size={16} aria-hidden="true" />
@@ -110,7 +111,7 @@ export function DaysStep({ h, onNext }: { h: MesocycleDraftState; onNext: () => 
 
       <div className="space-y-3">
         {draft.days.map((day, i) => (
-          <DayCard key={day.id} h={h} day={day} index={i} canRemove={draft.days.length > 1} />
+          <DayCard key={day.id} h={h} day={day} weekday={weekdays[i]} canRemove={draft.days.length > 1} />
         ))}
       </div>
 
@@ -132,7 +133,7 @@ export function DaysStep({ h, onNext }: { h: MesocycleDraftState; onNext: () => 
           key={picker.mode === "swap" ? `swap-${picker.exerciseKey}` : `add-${picker.dayId}`}
           open
           mode={picker.mode}
-          filterMuscle={swapping?.muscle ?? pickerDay.muscles[0]}
+          filterMuscle={swapping?.muscle ?? (picker.mode === "add" ? picker.muscle : undefined) ?? pickerDay.muscles[0]}
           excludeIds={pickerDay.exercises.map((e) => e.exerciseId)}
           onClose={() => h.setPicker(null)}
           onSelect={(picked) => {

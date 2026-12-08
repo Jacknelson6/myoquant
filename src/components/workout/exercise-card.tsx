@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { MoreVertical, History, MessageCircle } from "lucide-react";
+import { CircleHelp, MoreVertical, History } from "lucide-react";
 import type { WorkoutSet } from "@/lib/store";
 import { getExerciseById } from "@/lib/exercises";
 import { formatWeight, repRangeFor } from "@/lib/training/engine/progression";
 import { IconButton } from "@/components/ui";
 import { SetRow } from "./set-row";
-import { CoachSheet, FirstExposureNote, PainNotice, RepsLeftQuestion, StimulusQuestion } from "./coaching";
+import { FirstExposureNote, PainNotice, RepsLeftQuestion, StimulusQuestion } from "./coaching";
 import { skipped, targetChip } from "./flow";
 import type { WorkoutSession } from "./use-workout-session";
 import { ExerciseDetailSheet } from "@/components/exercises/exercise-detail";
@@ -38,7 +38,6 @@ export function WorkoutExerciseCard({ session, exerciseIdx, trainer }: {
     exercises, weightUnit, isReview, currentWeek, weekRIR, sessionKey, firstIncompleteExIdx,
     touched, typedKey, nudges, shakeWeightKey, shakeRepsKey, skippedLeft, reopenedLeft, exerciseRefs,
   } = session;
-  const [coachOpen, setCoachOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const exercise = exercises[exerciseIdx];
   const exData = getExerciseById(exercise.exerciseId);
@@ -80,11 +79,9 @@ export function WorkoutExerciseCard({ session, exerciseIdx, trainer }: {
           <ExerciseMiniSummary sets={exercise.sets} unit={weightUnit} />
         </div>
         <div className="-mr-2 -mt-1 flex items-center">
-          {coachText && (
-            <IconButton label={`Coach note for ${exData.name}`} tone="subtle" aria-haspopup="dialog" onClick={() => setCoachOpen(true)}>
-              <MessageCircle size={18} className="text-ember" aria-hidden="true" />
-            </IconButton>
-          )}
+          <IconButton label={`How to do ${exData.name}`} tone="subtle" aria-haspopup="dialog" onClick={() => setInfoOpen(true)}>
+            <CircleHelp size={18} aria-hidden="true" />
+          </IconButton>
           <IconButton
             label={`${exData.name} history`}
             tone="subtle"
@@ -181,8 +178,8 @@ export function WorkoutExerciseCard({ session, exerciseIdx, trainer }: {
         </>
       )}
 
-      <ExerciseDetailSheet exercise={infoOpen ? exData : null} onClose={() => setInfoOpen(false)} />
-      {coachText && <CoachSheet open={coachOpen} exerciseName={exData.name} text={coachText} onClose={() => setCoachOpen(false)} />}
+      {/* How to do it, with today's coach note on top: the one help button */}
+      <ExerciseDetailSheet exercise={infoOpen ? exData : null} note={coachText} onClose={() => setInfoOpen(false)} />
     </section>
   );
 }

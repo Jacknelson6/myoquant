@@ -20,10 +20,9 @@ import { Myo } from "@/components/myo/myo";
 import { ProgressCard } from "@/components/home/progress-card";
 import { RestDayCard } from "@/components/home/rest-day-card";
 import { RecoveryCard } from "@/components/home/recovery-card";
-import { DayAskCard, TakeDayOff } from "@/components/home/day-off";
+import { DayAskCard, TakeDayOff, useRestingToday } from "@/components/home/day-off";
 import { useProgress } from "@/components/use-progress";
 import { Button, Card, EmptyState, PageSkeleton, SectionTitle } from "@/components/ui";
-import { ExercisePreview } from "@/components/exercise-preview";
 import { getRIRForWeek } from "@/lib/rir";
 import { fadeSlide } from "@/lib/motion";
 import { useNow } from "@/lib/use-now";
@@ -79,6 +78,8 @@ function DashboardContent() {
   );
   const storeHydrated = useAppStore((s) => s.hydrated);
   const workoutInProgress = useAppStore((s) => !!s.activeWorkout && !s.activeWorkout.isReview);
+  // Skipped or checked in as a rest day: today is settled, so Home offers tomorrow's workout without a Start button.
+  const restingToday = useRestingToday() && !workoutInProgress;
 
   const needsSetup = ssrHydrated && storeHydrated && !profile && !onboardingComplete;
 
@@ -106,13 +107,7 @@ function DashboardContent() {
     } catch { workout = nextWorkout; }
     const totalSets = workout.exercises.reduce((sum, ex) => sum + ex.targetSets, 0);
     const muscles = [...new Set(workout.exercises.map((ex) => getExerciseById(ex.exerciseId)?.primaryMuscle).filter(Boolean))] as string[];
-    const lines = workout.exercises.map((ex) => ({
-      id: ex.exerciseId,
-      name: getExerciseById(ex.exerciseId)?.name ?? ex.exerciseId,
-      sets: ex.targetSets,
-      reps: ex.targetReps,
-    }));
-    return { exerciseCount: workout.exercises.length, totalSets, muscles, estMin: totalSets * 3, lines };
+    return { exerciseCount: workout.exercises.length, totalSets, muscles, estMin: totalSets * 3 };
   }, [nextWorkout, activeMesocycle, state, weightUnit, profile]);
 
   const progress = useMemo(
@@ -179,7 +174,7 @@ function DashboardContent() {
               pose={
                 state?.status === "blockComplete" ? "cheering"
                 : lastTrained === "today" ? "proud"
-                : state?.status === "rest" ? "sleepy"
+                : state?.status === "rest" || restingToday ? "sleepy"
                 : "idle"
               }
             />
@@ -196,6 +191,9 @@ function DashboardContent() {
 
         {activeMesocycle && state ? (
           <StaggerContainer delay={0.1} className="space-y-4">
+            {/* Last week's recap: one line from Ember, dismissed once read */}
+            <WeeklyReviewSection />
+
             <StaggerItem>
               <ProgressCard progress={progressNow} />
             </StaggerItem>
@@ -221,16 +219,23 @@ function DashboardContent() {
                       Start your next plan
                     </Button>
                   </>
-                ) : state.status === "rest" ? (
+                ) : state.status === "rest" || restingToday ? (
                   <>
-                    <p className="text-sm text-text-muted">Next up, Monday</p>
+                    <p className="text-sm text-text-muted">{restingToday ? "Resting today · Next up tomorrow" : "Next up, Monday"}</p>
                     <h2 className="mt-1 line-clamp-1 text-title font-normal leading-tight tracking-[-0.02em]" title={nextWorkout?.name}>
                       {nextWorkout?.name ?? `Week ${state.currentWeek}`}
                     </h2>
-                    {heroContext && <ExercisePreview lines={heroContext.lines} />}
-                    <Button block size="lg" variant="secondary" className="mt-5" onClick={() => router.push("/workout")}>
-                      Go to workout
-                    </Button>
+                    {heroContext && (
+                      <p className="mt-1 line-clamp-1 text-sm text-text-muted">
+                        {plural(heroContext.exerciseCount, "exercise")}
+                        {heroContext.totalSets > 0 && ` · about ${heroContext.estMin} min`}
+                      </p>
+                    )}
+                    {!restingToday && (
+                      <Button block size="lg" variant="secondary" className="mt-5" onClick={() => router.push("/workout")}>
+                        Go to workout
+                      </Button>
+                    )}
                   </>
                 ) : (
                   <>
@@ -257,7 +262,6 @@ function DashboardContent() {
                         {heroContext.muscles.length > 0 && ` · ${heroContext.muscles.slice(0, 3).join(", ")}`}
                       </p>
                     )}
-                    {heroContext && <ExercisePreview lines={heroContext.lines} />}
                     {progress && progress.plannedSets > 0 && (
                       <div className="mt-4" aria-label={`${progress.doneSets} of ${progress.plannedSets} sets done this week`}>
                         <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden="true">
@@ -290,7 +294,7 @@ function DashboardContent() {
                   </>
                 )}
               </Card>
-              {state.status === "next" && !workoutInProgress && <TakeDayOff workoutId={nextWorkout?.id} />}
+              {state.status === "next" && !workoutInProgress && !restingToday && <TakeDayOff workoutId={nextWorkout?.id} />}
             </StaggerItem>
 
             {/* Rest day check-in beside the next workout, only on a day the lifter can skip */}
@@ -307,9 +311,6 @@ function DashboardContent() {
             <StaggerItem>
               <MyoInsightCard surface="home" />
             </StaggerItem>
-
-            {/* Weekly review, folded into one line */}
-            <WeeklyReviewSection />
 
             {recentNotes.length > 0 && (
               <StaggerItem>

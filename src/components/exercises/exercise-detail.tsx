@@ -97,13 +97,21 @@ function Detail({ exercise }: { exercise: Exercise }) {
 }
 
 /** The one exercise detail: Myo's demo, the muscle map, form cues and the lifter's best and last. */
-export function ExerciseDetailSheet({ exercise, onClose }: { exercise: Exercise | null; onClose: () => void }) {
+export function ExerciseDetailSheet({ exercise, note, onClose }: {
+  exercise: Exercise | null;
+  /** In a workout: why today's target is what it is, shown above the how-to. */
+  note?: string;
+  onClose: () => void;
+}) {
   // Keep the last exercise mounted while the sheet slides away.
   const [shown, setShown] = useState<Exercise | null>(exercise);
   if (exercise && exercise !== shown) setShown(exercise);
   return (
     <Sheet open={!!exercise} onClose={onClose} title={shown?.name}>
-      <div className="pb-[env(safe-area-inset-bottom)]">{shown && <Detail exercise={shown} />}</div>
+      <div className="pb-[env(safe-area-inset-bottom)]">
+        {note && <p className="mb-4 rounded-[16px] bg-white/[0.04] p-3 text-sm leading-relaxed text-foreground/85">{note}</p>}
+        {shown && <Detail exercise={shown} />}
+      </div>
     </Sheet>
   );
 }

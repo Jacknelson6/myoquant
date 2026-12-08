@@ -4,11 +4,6 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { changeLabel, type LiftSummary } from "@/lib/lifts/summary";
 import { Sheet, StatusDot, Stat } from "@/components/ui";
 import { LiftCompare } from "./lift-compare";
-import { useAppStore } from "@/lib/store";
-import { getExerciseById } from "@/lib/exercises";
-import { demoFor } from "@/lib/exercise-library";
-import { MyoDemo } from "@/components/exercises/myo-demo";
-import { FormCues } from "@/components/exercises/exercise-detail";
 
 const RECENT = 8;
 const formatDay = (ts: number) => new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -67,20 +62,6 @@ function ProgressionChart({ lift, unit }: { lift: LiftSummary; unit: string }) {
   );
 }
 
-/** Ember doing the lift and its form cues, so progress and technique sit together. */
-function HowTo({ id }: { id: string }) {
-  const custom = useAppStore((s) => s.customExercises);
-  const exercise = getExerciseById(id) ?? custom.find((e) => e.id === id);
-  if (!exercise) return null;
-  return (
-    <section aria-labelledby="lift-how-to">
-      <h3 id="lift-how-to" className="mb-2 text-sm font-medium">How to do it</h3>
-      <MyoDemo demo={demoFor(exercise)} label={`Ember demonstrating ${exercise.name}`} className="mx-auto mb-3 w-full max-w-[180px]" />
-      <FormCues exercise={exercise} />
-    </section>
-  );
-}
-
 export function LiftDetail({ lift, unit, year, onClose }: { lift: LiftSummary | null; unit: string; year: number; onClose: () => void }) {
   return (
     <Sheet
@@ -102,8 +83,6 @@ export function LiftDetail({ lift, unit, year, onClose }: { lift: LiftSummary | 
           <ProgressionChart lift={lift} unit={unit} />
 
           <LiftCompare lift={lift} year={year} />
-
-          <HowTo id={lift.id} />
 
           <section aria-labelledby="recent-sessions">
             <h3 id="recent-sessions" className="mb-2 text-sm font-medium">Recent sessions</h3>

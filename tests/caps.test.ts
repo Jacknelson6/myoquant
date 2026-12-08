@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_SETS_PER_SESSION, maxSetsPerExercise, sessionCapacity, splitAcross, weeklyCapacity } from "../src/lib/training/engine/caps.ts";
+import { MAX_SETS_PER_SESSION, maxSetsPerExercise, sessionCapacity, splitAcross, splitFrom, weeklyCapacity } from "../src/lib/training/engine/caps.ts";
 import type { MuscleGroup, Workout } from "../src/lib/training/types.ts";
 
 const MUSCLE: Record<string, MuscleGroup> = { bench: "Chest", incline: "Chest", fly: "Chest", row: "Back", curl: "Biceps", pushdown: "Triceps" };
@@ -58,4 +58,22 @@ test("splitAcross handles empty and odd inputs", () => {
   assert.deepEqual(splitAcross(5, []), []);
   assert.deepEqual(splitAcross(-3, [4, 4]), [0, 0]);
   assert.deepEqual(splitAcross(2.6, [4, 4]), [2, 1], "fractions round to whole sets");
+});
+
+test("splitFrom keeps the planned shape, adds evenly on top, trims from the biggest, and respects caps", () => {
+  assert.deepEqual(splitFrom(6, [2, 4], [4, 4]), [2, 4], "week 1 runs as planned");
+  assert.deepEqual(splitFrom(8, [2, 4], [4, 4]), [4, 4], "extra goes to the smallest first");
+  assert.deepEqual(splitFrom(5, [2, 4], [4, 4]), [2, 3], "a lighter week comes off the biggest");
+  assert.deepEqual(splitFrom(12, [3, 3], [4, 4]), [4, 4], "never past a cap");
+  for (const total of [0, 3, 5, 7, 8]) {
+    assert.deepEqual(splitFrom(total, [3, 3], [4, 4]), splitAcross(total, [4, 4]), `an even base matches splitAcross at ${total}`);
+  }
+});
+
+test("splitFrom holds each group to its cap (a session's 10 sets for a muscle)", () => {
+  // Six back exercises on one day planned at 3 each: the session holds 10.
+  const six = splitFrom(18, [3, 3, 3, 3, 3, 3, 3], [4, 4, 4, 4, 4, 4, 4], { of: [0, 0, 0, 0, 0, 0, 1], caps: [10, 4] });
+  assert.equal(six.slice(0, 6).reduce((a, b) => a + b, 0), 10);
+  assert.equal(six[6], 4, "what the full session cannot hold goes to the other session");
+  assert.deepEqual(splitFrom(6, [3, 3, 3], [4, 4, 4], { of: [0, 0, 1], caps: [8, 4] }), [2, 2, 2], "an even week still splits evenly");
 });

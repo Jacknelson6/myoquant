@@ -5,7 +5,7 @@ import { plannedWorkout, workoutsForWeek } from "../weeks.ts";
 import { getRIRForWeek, isDeloadWeek } from "../../rir.ts";
 import { exerciseHistory, lastSessionForMuscle } from "./history.ts";
 import { isIsolation, loadStepFor, nextSetTargets, repRangeFor, toPastSessions } from "./progression.ts";
-import { maxSetsPerExercise, sessionCapacity, splitAcross } from "./caps.ts";
+import { maxSetsPerExercise, sessionCapacity, splitFrom } from "./caps.ts";
 import { PHASE_EFFECTS } from "./phase.ts";
 
 export interface BuildSessionInput {
@@ -63,17 +63,18 @@ export function buildSession(input: BuildSessionInput): Workout {
     const weekly = adaptive ?? (overridden ? undefined : meso.volumeProgression?.[muscle]?.[week - 1]);
     if (weekly === undefined) idxs.forEach(i => setCounts.set(i, template.exercises[i].targetSets));
     else {
-      // Every exercise for the muscle this week gets an even share of its weekly sets (so a lone exercise on
-      // one day does not carry half the week), never past the per-exercise cap; then each session is held to
-      // the per-session cap. Volume the caps cannot hold is dropped: more sets need another exercise.
+      // Every exercise for the muscle this week gets a share of its weekly sets, starting from its planned sets
+      // (so a week that matches the plan runs as planned, and an evenly planned week splits evenly), never past the
+      // per-exercise cap, and no session past what one session can hold for the muscle. Volume the caps cannot hold
+      // is dropped: more sets need another exercise.
       const sessions = weekWorkouts.filter(w => w.exercises.some(e => muscleOf(e) === muscle));
-      const counts = sessions.map(w => w.exercises.filter(e => muscleOf(e) === muscle).length);
-      const shares = splitAcross(weekly, counts.flatMap(n => Array.from({ length: n }, () => maxSetsPerExercise(muscle))));
+      const slots = sessions.flatMap((w, k) => w.exercises.filter(e => muscleOf(e) === muscle).map(e => ({ k, planned: e.targetSets })));
+      const counts = sessions.map((_, k) => slots.filter(x => x.k === k).length);
+      const shares = splitFrom(weekly, slots.map(x => x.planned), slots.map(() => maxSetsPerExercise(muscle)),
+        { of: slots.map(x => x.k), caps: counts.map(n => sessionCapacity(muscle, n)) });
       const at = Math.max(0, sessions.findIndex(w => w.id === workoutId));
       const start = counts.slice(0, at).reduce((a, b) => a + b, 0);
-      const fromWeek = shares.slice(start, start + (counts[at] ?? 0)).reduce((a, b) => a + b, 0);
-      const perSession = Math.max(idxs.length, Math.min(sessionCapacity(muscle, idxs.length), fromWeek));
-      const perExercise = splitAcross(perSession, idxs.map(() => maxSetsPerExercise(muscle)));
+      const perExercise = shares.slice(start, start + idxs.length);
       idxs.forEach((i, n) => setCounts.set(i, Math.max(1, perExercise[n])));
     }
     // A pain note on the muscle's last session holds the load (never a swap: notes are not exercise feedback).

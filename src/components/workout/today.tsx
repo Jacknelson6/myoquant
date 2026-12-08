@@ -12,34 +12,45 @@ import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 import { useNow } from "@/lib/use-now";
 import { localDayKey } from "@/lib/ui-polish";
 import { spring } from "@/lib/motion";
+import { isDeloadWeek } from "@/lib/rir";
 import { Button, Card, Sheet } from "@/components/ui";
-import { ExercisePreview, previewLines } from "@/components/exercise-preview";
+import { previewLines, previewSummary } from "@/components/exercise-preview";
+import { useRestingToday } from "@/components/home/day-off";
 
 type Stamped = Workout & { targetWeek?: number };
+type Slot = { workout: Workout; week: number };
 
 const titleClass = "mt-1 line-clamp-1 text-title font-normal leading-tight tracking-[-0.02em]";
 
+/** The open workout after `slot`: the next one this week, else the first of the week after. */
+function slotAfter(meso: Mesocycle, slot: Slot): Slot | null {
+  const rest = workoutsForWeek(meso, slot.week);
+  const later = rest.slice(rest.findIndex((w) => w.id === slot.workout.id) + 1).find((w) => !isSlotClosed(meso, slot.week, w.id));
+  if (later) return { workout: later, week: slot.week };
+  const nextWeek = slot.week + 1;
+  if (nextWeek > meso.durationWeeks) return null;
+  const first = workoutsForWeek(meso, nextWeek).find((w) => !isSlotClosed(meso, nextWeek, w.id));
+  return first ? { workout: first, week: nextWeek } : null;
+}
+
 /**
- * Today, when no workout is open: one card for the next workout and one quiet way to pick another
- * from this week. The week by week view lives on the plan.
+ * The Workout tab when nothing is open: today's workout and tomorrow's, each one tap from starting. A day already
+ * skipped or checked in as rest shows as rest, so tomorrow's workout is the one on offer. The plan holds the weeks.
  */
 export function TodayCard({ meso }: { meso: Mesocycle }) {
   const router = useRouter();
   const reduce = useReducedMotion();
   const dayKey = localDayKey(useNow());
-  const unit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
-  const profile = useAppStore((s) => s.profile);
   const requestStart = useAppStore((s) => s.requestStart);
+  const resting = useRestingToday();
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const state = weekStateOf(meso, dayKey);
   const target = useMemo(() => startTarget(meso), [meso]);
-  const next = target.kind === "workout" ? target : null;
-  const lines = useMemo(
-    () => (next ? previewLines(meso, next.workout, next.week, unit, profile) : []),
-    [meso, next, unit, profile],
-  );
-  // This week's other workouts still to do, for "Do a different workout".
+  const next: Slot | null = target.kind === "workout" ? target : null;
+  const today = resting ? null : next;
+  const tomorrow = useMemo(() => (resting ? next : next && slotAfter(meso, next)), [meso, next, resting]);
+  // This week's other open workouts, for "Do a different workout".
   const others = useMemo(
     () => (next ? workoutsForWeek(meso, next.week).filter((w) => w.id !== next.workout.id && !isSlotClosed(meso, next.week, w.id)) : []),
     [meso, next],
@@ -60,33 +71,19 @@ export function TodayCard({ meso }: { meso: Mesocycle }) {
     );
   }
 
-  if (state.status === "rest") {
-    return (
-      <Card as="section" className="p-5">
-        <p className="text-sm text-text-muted">Next up, Monday</p>
-        <h2 className={titleClass}>Week {state.finishedWeek} done</h2>
-        <Button block size="lg" variant="secondary" className="mt-5" onClick={toPlan}>
-          See your plan
-        </Button>
-      </Card>
-    );
-  }
-
   return (
     <>
-      <Card as="section" className="p-5">
-        <p className="text-sm text-text-muted">
-          Week {next.week} of {state.totalWeeks}
-          {state.isDeload && " · Deload"}
-        </p>
-        <h2 className={titleClass} title={next.workout.name}>{next.workout.name}</h2>
-        <ExercisePreview lines={lines} max={8} />
-        <Button variant="priority" block size="lg" className="mt-5" onClick={() => start(next.workout, next.week)}>
-          <Play size={15} fill="currentColor" strokeWidth={0} aria-hidden="true" /> Start workout
-        </Button>
-      </Card>
+      <SectionLabel>Today</SectionLabel>
+      {today && state.status !== "rest" ? (
+        <WorkoutSlot meso={meso} slot={today} totalWeeks={state.totalWeeks} priority onStart={() => start(today.workout, today.week)} />
+      ) : (
+        <Card as="section" className="p-5">
+          <p className="text-sm text-text-muted">{state.status === "rest" ? `Week ${state.finishedWeek} done` : "Taking today off"}</p>
+          <h2 className={titleClass}>Rest day</h2>
+        </Card>
+      )}
 
-      {others.length > 0 && (
+      {today && others.length > 0 && (
         <motion.button
           type="button"
           onClick={() => setPickerOpen(true)}
@@ -97,6 +94,13 @@ export function TodayCard({ meso }: { meso: Mesocycle }) {
           Do a different workout
           <ChevronRight size={16} aria-hidden="true" />
         </motion.button>
+      )}
+
+      {tomorrow && (
+        <>
+          <SectionLabel>Tomorrow</SectionLabel>
+          <WorkoutSlot meso={meso} slot={tomorrow} totalWeeks={state.totalWeeks} onStart={() => start(tomorrow.workout, tomorrow.week)} />
+        </>
       )}
 
       <Sheet open={pickerOpen} onClose={() => setPickerOpen(false)} title="Pick a workout">
@@ -123,5 +127,34 @@ export function TodayCard({ meso }: { meso: Mesocycle }) {
         </ul>
       </Sheet>
     </>
+  );
+}
+
+function SectionLabel({ children }: { children: string }) {
+  return <h2 className="mb-2 mt-6 px-1 text-sm text-text-muted first:mt-0">{children}</h2>;
+}
+
+/** One workout: its week, name, a one-line summary and Start. */
+function WorkoutSlot({ meso, slot, totalWeeks, priority, onStart }: {
+  meso: Mesocycle; slot: Slot; totalWeeks: number; priority?: boolean; onStart: () => void;
+}) {
+  const unit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
+  const profile = useAppStore((s) => s.profile);
+  const summary = useMemo(
+    () => previewSummary(previewLines(meso, slot.workout, slot.week, unit, profile)),
+    [meso, slot, unit, profile],
+  );
+  return (
+    <Card as="section" className="p-5">
+      <p className="text-sm text-text-muted">
+        Week {slot.week} of {totalWeeks}
+        {isDeloadWeek(slot.week, totalWeeks) && " · Deload"}
+      </p>
+      <h3 className={titleClass} title={slot.workout.name}>{slot.workout.name}</h3>
+      <p className="mt-1 line-clamp-1 text-sm text-text-muted">{summary}</p>
+      <Button variant={priority ? "priority" : "secondary"} block size="lg" className="mt-5" onClick={onStart}>
+        <Play size={15} fill="currentColor" strokeWidth={0} aria-hidden="true" /> Start workout
+      </Button>
+    </Card>
   );
 }

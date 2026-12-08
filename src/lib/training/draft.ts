@@ -1,9 +1,11 @@
 import { ALL_MUSCLE_GROUPS } from "./types.ts";
 import type { Mesocycle, MuscleGroup, MusclePriority, Split, VolumeLandmarks } from "./types.ts";
-import { generateDaySplit, generateSplit, newMesocycle, workoutsFromDays, MAX_BLOCK_WEEKS, MIN_BLOCK_WEEKS } from "./plan.ts";
+import { DEFAULT_WEEKDAYS, generateDaySplit, generateSplit, newMesocycle, workoutsFromDays, MAX_BLOCK_WEEKS, MIN_BLOCK_WEEKS } from "./plan.ts";
 import { getExerciseById, getTopExercisesForMuscle } from "../exercises.ts";
 import { calculateAllVolumeProgressions, getVolumeZoneLabel } from "../volume-calc.ts";
 import { SPLIT_TEMPLATES, type SplitTemplate } from "../split-templates.ts";
+import { WEEKDAY_LONG } from "./day-schedule.ts";
+import { MAX_SETS_PER_SESSION, maxSetsPerExercise, sessionCapacity, splitAcross, splitFrom } from "./engine/caps.ts";
 
 /**
  * A Mesocycle being created, before it exists: one model for every creation path.
@@ -40,6 +42,8 @@ export interface DayDraft {
   exercises: ExerciseDraft[];
   /** True once the lifter changed this day by hand. A re-split keeps edited days (see `setTrainingDays`). */
   edited: boolean;
+  /** Its Training day, 0 = Monday to 6 = Sunday, once picked. Unset days take a spread-out default (`dayWeekdays`). */
+  weekday?: number;
 }
 
 export interface MesocycleDraft {
@@ -72,6 +76,8 @@ export const MIN_SETS = 1;
 export const MAX_SETS = 10;
 /** A Workout above this many sets gets flagged as long in the summary (the builder's warning). */
 export const HEAVY_DAY_SETS = 25;
+/** Rough session length: about 3 minutes per working set, rest included. */
+export const MINUTES_PER_SET = 3;
 
 const defaultId = (prefix: string) => `${prefix}-${crypto.randomUUID()}`;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n)));
@@ -83,7 +89,50 @@ function exerciseDrafts(
   exercises: { exerciseId: string; muscle: MuscleGroup }[],
   newId: (prefix: string) => string,
 ): ExerciseDraft[] {
-  return exercises.map((ex, order) => ({ key: newId("ex"), exerciseId: ex.exerciseId, muscle: ex.muscle, sets: DEFAULT_SETS, order }));
+  // 3 sets each, but a muscle never plans more than one session holds (10): six back exercises get 2,2,2,2,1,1.
+  const sets = new Map<number, number>();
+  for (const muscle of new Set(exercises.map((e) => e.muscle))) {
+    const idxs = exercises.map((e, i) => (e.muscle === muscle ? i : -1)).filter((i) => i >= 0);
+    const total = Math.min(idxs.length * DEFAULT_SETS, sessionCapacity(muscle, idxs.length));
+    splitAcross(total, idxs.map(() => maxSetsPerExercise(muscle))).forEach((n, k) => sets.set(idxs[k], Math.max(1, n)));
+  }
+  return exercises.map((ex, order) => ({ key: newId("ex"), exerciseId: ex.exerciseId, muscle: ex.muscle, sets: sets.get(order) ?? DEFAULT_SETS, order }));
+}
+
+/**
+ * The most sets one exercise can plan: its per-exercise cap (4, or 5 for small muscles), and what is left of its
+ * muscle's 10 sets for the session after the day's other exercises for that muscle. The engine runs no more.
+ */
+export function setsRoom(day: Pick<DayDraft, "exercises">, exerciseKey: string): number {
+  const ex = day.exercises.find((e) => e.key === exerciseKey);
+  if (!ex) return MIN_SETS;
+  const others = day.exercises.filter((e) => e.key !== exerciseKey && e.muscle === ex.muscle).reduce((sum, e) => sum + e.sets, 0);
+  return Math.max(MIN_SETS, Math.min(MAX_SETS, maxSetsPerExercise(ex.muscle), MAX_SETS_PER_SESSION - others));
+}
+
+/**
+ * Holds a muscle to one session's 10 sets on a day: while it plans more, takes a set off its biggest other exercise
+ * (never below 1), then off `keepKey`. So an add or a swap into a full session shares the 10 sets instead of
+ * planning sets the engine would drop.
+ */
+function fitSession(exercises: ExerciseDraft[], muscle: MuscleGroup, keepKey?: string): ExerciseDraft[] {
+  const out = exercises.map((e) => ({ ...e }));
+  const own = () => out.filter((e) => e.muscle === muscle);
+  const cap = sessionCapacity(muscle, own().length);
+  let total = own().reduce((sum, e) => sum + e.sets, 0);
+  while (total > cap) {
+    const others = own().filter((e) => e.key !== keepKey && e.sets > MIN_SETS).sort((a, b) => b.sets - a.sets);
+    const take = others[0] ?? own().find((e) => e.key === keepKey && e.sets > MIN_SETS);
+    if (!take) break;
+    take.sets--; total--;
+  }
+  return out.every((e, i) => e.sets === exercises[i].sets) ? exercises : out;
+}
+
+/** Sets for an exercise newly added for `muscle` to a day: 3, or what the session has left (at least 1). */
+function newSets(day: Pick<DayDraft, "exercises">, muscle: MuscleGroup, preferred = DEFAULT_SETS): number {
+  const used = day.exercises.filter((e) => e.muscle === muscle).reduce((sum, e) => sum + e.sets, 0);
+  return Math.max(MIN_SETS, Math.min(preferred, maxSetsPerExercise(muscle), MAX_SETS_PER_SESSION - used));
 }
 
 function dayDrafts(
@@ -138,7 +187,9 @@ export function emptyDraft(trainingDays: number, options: DraftOptions = {}): Me
 export function draftFromTemplate(template: SplitTemplate, options: DraftOptions = {}): MesocycleDraft {
   const newId = options.newId ?? defaultId;
   const musclePriorities = allMuscles("normal");
-  for (const m of ALL_MUSCLE_GROUPS) musclePriorities[m] = template.suggestedPriorities[m] ?? "normal";
+  // A muscle the template has no exercise for is not trained (it would show sets with nowhere to go).
+  const covered = new Set(template.days.flatMap((d) => d.exercises.map((e) => e.muscle)));
+  for (const m of ALL_MUSCLE_GROUPS) musclePriorities[m] = covered.has(m) ? template.suggestedPriorities[m] ?? "normal" : "none";
   return {
     source: "template",
     name: options.name ?? template.name,
@@ -190,6 +241,32 @@ export function removeDay(draft: MesocycleDraft, dayId: string): MesocycleDraft 
   return withDays(draft, draft.days.filter((d) => d.id !== dayId));
 }
 
+/** Each day's Training day, in day order: a picked one stays, the rest fill the default spread, never two on one day. */
+export function dayWeekdays(days: Pick<DayDraft, "weekday">[]): number[] {
+  const taken = new Set(days.flatMap((d) => (d.weekday === undefined ? [] : [d.weekday])));
+  const spread = (DEFAULT_WEEKDAYS[days.length] ?? DEFAULT_WEEKDAYS[7]).filter((w) => !taken.has(w));
+  const free = [0, 1, 2, 3, 4, 5, 6].filter((w) => !taken.has(w) && !spread.includes(w));
+  const pool = [...spread, ...free];
+  return days.map((d) => d.weekday ?? pool.shift() ?? 0);
+}
+
+/**
+ * Puts a day on a weekday. A day already there trades places with it, so no two workouts share a day; the days then
+ * sort Monday first, since workouts run in day order.
+ */
+export function setDayWeekday(draft: MesocycleDraft, dayId: string, weekday: number): MesocycleDraft {
+  const at = draft.days.findIndex((d) => d.id === dayId);
+  if (at < 0 || weekday < 0 || weekday > 6) return draft;
+  const current = dayWeekdays(draft.days);
+  if (current[at] === weekday) return draft;
+  const days = draft.days.map((d, i) => ({
+    ...d,
+    weekday: i === at ? weekday : current[i] === weekday ? current[at] : current[i],
+    ...(i === at ? { edited: true } : {}),
+  }));
+  return withDays(draft, [...days].sort((a, b) => a.weekday - b.weekday));
+}
+
 /** Renames a day. The name is kept as typed (the UI edits it live); `draftSummary` flags a blank one. */
 export function renameDay(draft: MesocycleDraft, dayId: string, name: string): MesocycleDraft {
   return editDay(draft, dayId, (day) => (day.name === name ? null : { ...day, name }));
@@ -215,7 +292,7 @@ export function toggleDayMuscle(draft: MesocycleDraft, dayId: string, muscle: Mu
     }
     const top = getTopExercisesForMuscle(muscle, 1)[0];
     const exercises = top
-      ? [...day.exercises, { key: newId("ex"), exerciseId: top.id, muscle, sets: DEFAULT_SETS, order: day.exercises.length }]
+      ? [...day.exercises, { key: newId("ex"), exerciseId: top.id, muscle, sets: newSets(day, muscle), order: day.exercises.length }]
       : day.exercises;
     return { ...day, muscles: [...day.muscles, muscle], exercises };
   });
@@ -233,7 +310,7 @@ export function addExercise(
   return editDay(draft, dayId, (day) => ({
     ...day,
     muscles: day.muscles.includes(m) ? day.muscles : [...day.muscles, m],
-    exercises: [...day.exercises, { key: newId("ex"), exerciseId, muscle: m, sets: DEFAULT_SETS, order: day.exercises.length }],
+    exercises: fitSession([...day.exercises, { key: newId("ex"), exerciseId, muscle: m, sets: newSets(day, m), order: day.exercises.length }], m),
   }));
 }
 
@@ -251,8 +328,10 @@ export function swapExercise(draft: MesocycleDraft, dayId: string, exerciseKey: 
     const idx = day.exercises.findIndex((e) => e.key === exerciseKey);
     if (idx < 0) return null;
     const exercises = [...day.exercises];
-    exercises[idx] = { ...exercises[idx], exerciseId: newExerciseId, ...(muscle ? { muscle } : {}) };
-    return { ...day, exercises };
+    const next = muscle ?? exercises[idx].muscle;
+    // Keeps the sets, within the new muscle's per-exercise cap.
+    exercises[idx] = { ...exercises[idx], exerciseId: newExerciseId, muscle: next, sets: Math.min(exercises[idx].sets, maxSetsPerExercise(next)) };
+    return { ...day, exercises: fitSession(exercises, next, exerciseKey) };
   });
 }
 
@@ -267,12 +346,14 @@ export function moveExercise(draft: MesocycleDraft, dayId: string, exerciseKey: 
   });
 }
 
-/** Sets an exercise's planned sets, kept between 1 and 10. */
+/** Sets an exercise's planned sets (week 1), kept between 1 and the engine's per-exercise cap. */
 export function setExerciseSets(draft: MesocycleDraft, dayId: string, exerciseKey: string, sets: number): MesocycleDraft {
-  const value = clamp(sets, MIN_SETS, MAX_SETS);
   return editDay(draft, dayId, (day) => {
     const idx = day.exercises.findIndex((e) => e.key === exerciseKey);
-    if (idx < 0 || day.exercises[idx].sets === value) return null;
+    if (idx < 0) return null;
+    // Never past what the engine runs: the per-exercise cap and the muscle's 10 sets for the session.
+    const value = clamp(sets, MIN_SETS, setsRoom(day, exerciseKey));
+    if (day.exercises[idx].sets === value) return null;
     const exercises = [...day.exercises];
     exercises[idx] = { ...exercises[idx], sets: value };
     return { ...day, exercises };
@@ -391,6 +472,8 @@ export interface MuscleVolumePreview {
   daysPerWeek: number;
   /** One plain-English line, e.g. "10 to 16 sets, deload 6". */
   line: string;
+  /** True when its exercises cannot hold the sets its priority calls for: it needs another exercise. */
+  capped: boolean;
 }
 
 export interface DayPreview {
@@ -400,9 +483,11 @@ export interface DayPreview {
   sets: number;
   /** More than 25 sets in one Workout. */
   long: boolean;
+  /** Its sets in the plan's hardest training week, split the way the engine splits them (equals `sets` without landmarks). */
+  peakSets: number;
 }
 
-export type DraftIssueCode = "no-name" | "no-days" | "no-muscle" | "empty-day" | "unnamed-day";
+export type DraftIssueCode = "no-name" | "no-days" | "no-muscle" | "empty-day";
 
 export interface DraftIssue {
   code: DraftIssueCode;
@@ -421,6 +506,204 @@ export interface DraftSummary {
   canCreate: boolean;
 }
 
+/** The least weekly sets worth programming: maintenance volume for a maintained muscle, else minimum effective volume. */
+function volumeFloor(priority: MusclePriority, lm: VolumeLandmarks): number {
+  return priority === "maintenance" ? lm.mv : lm.mev;
+}
+
+/** How much a week of exercises should be able to hold, so the plan has room to grow: the middle of the growth
+ * range (minimum effective to maximum adaptive), the top of it for Emphasize and Grow, maintenance volume to maintain. */
+function volumeRoom(priority: MusclePriority, lm: VolumeLandmarks): number {
+  if (priority === "maintenance") return lm.mv;
+  if (priority === "top" || priority === "high") return lm.mav;
+  return Math.round((lm.mev + lm.mav) / 2);
+}
+
+/** A day's planned sets past this are not topped up further (about 66 minutes). */
+const TOP_UP_DAY_LIMIT = 22;
+
+/**
+ * Ember's top-up after laying out days: a trained muscle whose exercises cannot hold room to grow (`volumeRoom`)
+ * gets another exercise. It goes first to the lightest day that does not train the
+ * muscle yet (more frequency), then as a second exercise on the lightest day that does. Days stay under about
+ * 22 sets. Added exercises start at 2 sets. Days are not marked edited (this is Ember's work, not the lifter's).
+ */
+export function topUpToFloor(
+  draft: MesocycleDraft,
+  landmarks: Partial<Record<MuscleGroup, VolumeLandmarks>>,
+  newId: (prefix: string) => string = defaultId,
+): MesocycleDraft {
+  const priorities = effectivePriorities(draft);
+  let days = draft.days;
+  const daySets = (d: DayDraft) => d.exercises.reduce((sum, e) => sum + e.sets, 0);
+  // Round-robin: at most one exercise per muscle per pass, so no muscle is starved by the ones before it.
+  for (let pass = 0; pass < 6; pass++) {
+    let added = false;
+    for (const muscle of ALL_MUSCLE_GROUPS) {
+      const lm = landmarks[muscle];
+      if (!lm || priorities[muscle] === "none") continue;
+      const { planned, capacity } = plannedFor({ ...draft, days }, muscle);
+      if (planned === 0 || capacity >= volumeRoom(priorities[muscle], lm)) continue;
+      const sessionUsed = (d: DayDraft) => d.exercises.filter((e) => e.muscle === muscle).reduce((sum, e) => sum + e.sets, 0);
+      const open = days.filter((d) => daySets(d) + 2 <= TOP_UP_DAY_LIMIT && sessionUsed(d) + 2 <= MAX_SETS_PER_SESSION);
+      const byLight = (a: DayDraft, b: DayDraft) => daySets(a) - daySets(b);
+      const fresh = open.filter((d) => !d.exercises.some((e) => e.muscle === muscle)).sort(byLight);
+      const again = open.filter((d) => d.exercises.some((e) => e.muscle === muscle)).sort(byLight);
+      const day = fresh[0] ?? again[0];
+      if (!day) continue;
+      const used = new Set(day.exercises.map((e) => e.exerciseId));
+      const pick = getTopExercisesForMuscle(muscle, 10).find((e) => !used.has(e.id));
+      if (!pick) continue;
+      days = days.map((d) => d.id !== day.id ? d : {
+        ...d,
+        muscles: d.muscles.includes(muscle) ? d.muscles : [...d.muscles, muscle],
+        exercises: [...d.exercises, { key: newId("ex"), exerciseId: pick.id, muscle, sets: newSets(d, muscle, 2), order: d.exercises.length }],
+      });
+      added = true;
+    }
+    if (!added) break;
+  }
+  return days === draft.days ? draft : { ...draft, days };
+}
+
+/** A day grows to at most this many sets in Ember's ramp (about 90 minutes); week 1 is never cut. */
+export const DAY_PEAK_SETS = 30;
+
+/**
+ * One week's sets per day: every muscle's weekly sets split over its exercises from their planned sets, within the
+ * per-exercise and per-session caps (the engine's split, engine/session.ts). Also each day's sets per muscle.
+ */
+function weekDaySplit(draft: MesocycleDraft, weeklyOf: (muscle: MuscleGroup) => number | undefined) {
+  const totals = draft.days.map(() => 0);
+  const byMuscle = new Map<MuscleGroup, number[]>();
+  for (const muscle of ALL_MUSCLE_GROUPS) {
+    const slots = draft.days.flatMap((d, k) => d.exercises.filter((e) => e.muscle === muscle).map((e) => ({ k, planned: e.sets })));
+    if (slots.length === 0) continue;
+    const weekly = weeklyOf(muscle) ?? slots.reduce((sum, x) => sum + x.planned, 0);
+    const dayIdx = [...new Set(slots.map((x) => x.k))];
+    const shares = splitFrom(weekly, slots.map((x) => x.planned), slots.map(() => maxSetsPerExercise(muscle)),
+      { of: slots.map((x) => dayIdx.indexOf(x.k)), caps: dayIdx.map((k) => sessionCapacity(muscle, slots.filter((x) => x.k === k).length)) });
+    const perDay = draft.days.map(() => 0);
+    shares.forEach((n, j) => { perDay[slots[j].k] += Math.max(1, n); });
+    perDay.forEach((n, k) => { totals[k] += n; });
+    byMuscle.set(muscle, perDay);
+  }
+  return { totals, byMuscle };
+}
+
+/** Each day's sets in its hardest training week. */
+function dayPeakSets(draft: MesocycleDraft, progression: Record<MuscleGroup, number[]>): number[] {
+  const best = draft.days.map(() => 0);
+  for (let w = 0; w < Math.max(0, draft.durationWeeks - 1); w++) {
+    weekDaySplit(draft, (m) => progression[m]?.[w]).totals.forEach((t, k) => { best[k] = Math.max(best[k], t); });
+  }
+  return best;
+}
+
+/**
+ * Holds every training week's days to `DAY_PEAK_SETS`: while a day is over, a muscle on that day (still above its
+ * week-1 sets) gives up one weekly set: the one furthest above its floor, then the one taking most of the day. Then each week is held at or below the next, so the
+ * ramp never dips. Week 1 is what the lifter built and is never cut.
+ */
+function holdDayLength(
+  draft: MesocycleDraft,
+  out: Record<MuscleGroup, number[]>,
+  landmarks: Record<MuscleGroup, VolumeLandmarks>,
+  priorities: Record<MuscleGroup, MusclePriority>,
+): void {
+  // Trim muscles still above their floor first, so every muscle keeps its minimum if it can. Among those, trim the one
+  // that has kept the most of its planned ramp (weighted by priority), so the cut is shared instead of falling on one.
+  const above = (m: MuscleGroup, w: number) => (out[m]?.[w] ?? 0) - (landmarks[m] ? volumeFloor(priorities[m], landmarks[m]) : 0);
+  const planned = Object.fromEntries((Object.keys(out) as MuscleGroup[]).map((m) => [m, [...out[m]]])) as Record<MuscleGroup, number[]>;
+  const weight: Record<MusclePriority, number> = { top: 2, high: 1.5, normal: 1, maintenance: 0.75, none: 0.75 };
+  const kept = (m: MuscleGroup, w: number) => {
+    const start = out[m]?.[0] ?? 0;
+    return ((out[m][w] - start) / Math.max(1, planned[m][w] - start)) / (weight[priorities[m]] ?? 1);
+  };
+  const rank = (m: MuscleGroup, w: number): [number, number, number] => [above(m, w) > 0 ? 1 : 0, kept(m, w), above(m, w)];
+  const beats = (a: [number, number, number], b: [number, number, number]) =>
+    a[0] !== b[0] ? a[0] > b[0] : a[1] !== b[1] ? a[1] > b[1] : a[2] > b[2];
+  const weeks = Math.max(0, draft.durationWeeks - 1);
+  // A day already past the limit in week 1 (the lifter built it so) may stay at its week-1 length.
+  const limit = weekDaySplit(draft, (m) => out[m]?.[0]).totals.map((t) => Math.max(DAY_PEAK_SETS, t));
+  let share: number | null = null;
+  for (let w = 1; w < weeks; w++) {
+    const trimmed = new Set<MuscleGroup>();
+    for (let guard = 0; guard < 200; guard++) {
+      const { totals, byMuscle } = weekDaySplit(draft, (m) => out[m]?.[w]);
+      const over = totals.findIndex((t, k) => t > limit[k]);
+      if (over < 0) break;
+      let pick: MuscleGroup | null = null;
+      for (const [m, perDay] of byMuscle) {
+        if ((out[m]?.[w] ?? 0) <= (out[m]?.[0] ?? 0)) continue;
+        if (perDay[over] === 0) continue;
+        if (!pick || beats(rank(m, w), rank(pick, w))) pick = m;
+      }
+      if (!pick || (byMuscle.get(pick)![over] ?? 0) === 0) break;
+      out[pick][w]--;
+      trimmed.add(pick);
+    }
+    // A cut on a long day would otherwise fall only on that day's muscles while the rest keep their full ramp.
+    // Hold every muscle to the share of its ramp the cut muscles kept (weighted by priority), never below its floor.
+    const cut = [...trimmed].filter((m) => planned[m][w] > (out[m]?.[0] ?? 0));
+    // A later week with no cut keeps the earlier share, so nothing jumps back up once the long day has room.
+    if (cut.length > 0) share = cut.reduce((sum, m) => sum + kept(m, w), 0) / cut.length;
+    if (share === null) continue;
+    for (const m of Object.keys(out) as MuscleGroup[]) {
+      if (!landmarks[m]) continue;
+      const start = out[m][0];
+      if (planned[m][w] <= start) continue;
+      const hold = start + Math.round(share! * (weight[priorities[m]] ?? 1) * (planned[m][w] - start));
+      const floor = Math.min(planned[m][w], volumeFloor(priorities[m], landmarks[m]));
+      out[m][w] = Math.min(out[m][w], Math.max(hold, floor));
+    }
+  }
+  for (const m of Object.keys(out) as MuscleGroup[]) {
+    for (let w = weeks - 2; w >= 1; w--) out[m][w] = Math.min(out[m][w], out[m][w + 1]);
+  }
+}
+
+/** Planned week-1 sets for a muscle (its exercises' sets across every day) and the most a week of these days can hold. */
+function plannedFor(draft: MesocycleDraft, muscle: MuscleGroup): { planned: number; capacity: number } {
+  let planned = 0;
+  let capacity = 0;
+  for (const d of draft.days) {
+    const own = d.exercises.filter((e) => e.muscle === muscle);
+    if (own.length === 0) continue;
+    capacity += sessionCapacity(muscle, own.length);
+    planned += Math.min(sessionCapacity(muscle, own.length), own.reduce((sum, e) => sum + Math.min(e.sets, maxSetsPerExercise(muscle)), 0));
+  }
+  return { planned, capacity };
+}
+
+/**
+ * The weekly sets the plan will program per muscle, anchored on what the lifter built: week 1 is the planned sets,
+ * then it ramps by the landmark progression's steps toward its peak (never below week 1), never past what the
+ * muscle's exercises can hold. The deload keeps the progression's ratio. A trained muscle with no exercises keeps
+ * the landmark progression (it has nowhere to go until one is added). This is the plan's `volumeProgression`.
+ */
+export function plannedProgression(
+  draft: MesocycleDraft,
+  landmarks: Record<MuscleGroup, VolumeLandmarks>,
+  priorities: Record<MuscleGroup, MusclePriority> = effectivePriorities(draft),
+): Record<MuscleGroup, number[]> {
+  const base = calculateAllVolumeProgressions(landmarks, draft.durationWeeks, priorities);
+  const out = {} as Record<MuscleGroup, number[]>;
+  for (const muscle of Object.keys(base) as MuscleGroup[]) {
+    const prog = base[muscle];
+    const { planned, capacity } = plannedFor(draft, muscle);
+    if (planned === 0 || prog.length < 2) { out[muscle] = prog; continue; }
+    const training = prog.slice(0, -1);
+    const peak = Math.max(...training, planned);
+    const offset = planned - training[0];
+    const weeks = training.map((v) => Math.min(capacity, Math.max(planned, Math.min(peak, v + offset))));
+    const ratio = training[0] > 0 ? prog[prog.length - 1] / training[0] : 0.5;
+    out[muscle] = [...weeks, Math.max(1, Math.round(weeks[0] * ratio))];
+  }
+  holdDayLength(draft, out, landmarks, priorities);
+  return out;
+}
+
 function volumeLine(priority: MusclePriority, weeklySets: number[]): string {
   if (priority === "none") return "Not trained";
   const deload = weeklySets[weeklySets.length - 1] ?? 0;
@@ -428,7 +711,7 @@ function volumeLine(priority: MusclePriority, weeklySets: number[]): string {
   const peak = Math.max(...training, 0);
   const start = training[0] ?? 0;
   const setsWord = (n: number) => `${n} ${n === 1 ? "set" : "sets"}`;
-  return training.every((v) => v === start)
+  return training.every((v) => v === start) || peak === start
     ? `Holds at ${setsWord(start)}, deload ${deload}`
     : `${start} to ${peak} sets, deload ${deload}`;
 }
@@ -443,7 +726,7 @@ function volumeLine(priority: MusclePriority, weeklySets: number[]): string {
 export function draftSummary(draft: MesocycleDraft, landmarks?: Partial<Record<MuscleGroup, VolumeLandmarks>>): DraftSummary {
   const priorities = effectivePriorities(draft);
   const progression = landmarks && Object.keys(landmarks).length > 0
-    ? calculateAllVolumeProgressions(landmarks as Record<MuscleGroup, VolumeLandmarks>, draft.durationWeeks, priorities)
+    ? plannedProgression(draft, landmarks as Record<MuscleGroup, VolumeLandmarks>, priorities)
     : null;
 
   const volume: MuscleVolumePreview[] = [];
@@ -463,12 +746,17 @@ export function draftSummary(draft: MesocycleDraft, landmarks?: Partial<Record<M
       ...(lm && priorities[muscle] !== "none" ? { peakZone: getVolumeZoneLabel(peakSets, lm) } : {}),
       daysPerWeek: draft.days.filter((d) => d.exercises.some((e) => e.muscle === muscle)).length,
       line: volumeLine(priorities[muscle], weeklySets),
+      capped: !!lm && priorities[muscle] !== "none" && (() => {
+        const { planned, capacity } = plannedFor(draft, muscle);
+        return planned > 0 && capacity < volumeFloor(priorities[muscle], lm);
+      })(),
     });
   }
 
-  const days: DayPreview[] = draft.days.map((d) => {
+  const peaks = progression ? dayPeakSets(draft, progression) : null;
+  const days: DayPreview[] = draft.days.map((d, i) => {
     const sets = d.exercises.reduce((sum, e) => sum + e.sets, 0);
-    return { id: d.id, name: d.name, exerciseCount: d.exercises.length, sets, long: sets > HEAVY_DAY_SETS };
+    return { id: d.id, name: d.name, exerciseCount: d.exercises.length, sets, long: sets > HEAVY_DAY_SETS, peakSets: Math.max(sets, peaks?.[i] ?? sets) };
   });
 
   const issues: DraftIssue[] = [];
@@ -477,16 +765,16 @@ export function draftSummary(draft: MesocycleDraft, landmarks?: Partial<Record<M
   if (!ALL_MUSCLE_GROUPS.some((m) => priorities[m] !== "none")) {
     issues.push({ code: "no-muscle", message: "Pick at least one muscle to train." });
   }
+  const labels = dayLabels(draft.days);
   draft.days.forEach((d, i) => {
-    const label = d.name.trim() || `Day ${i + 1}`;
-    if (!d.name.trim()) issues.push({ code: "unnamed-day", dayId: d.id, message: `Give day ${i + 1} a name.` });
+    const label = labels[i];
     if (d.exercises.length === 0) issues.push({ code: "empty-day", dayId: d.id, message: `Add at least one exercise to ${label}.` });
   });
 
   const template = draft.templateId ? SPLIT_TEMPLATES.find((t) => t.id === draft.templateId) : undefined;
   const splitLabel = draft.source === "manual" ? "Custom"
     : draft.source === "template" && template ? template.name
-      : describeSplit(draft.days, draft.trainingDays);
+      : draftSplit(draft);
 
   return {
     splitLabel,
@@ -498,6 +786,44 @@ export function draftSummary(draft: MesocycleDraft, landmarks?: Partial<Record<M
     issues,
     canCreate: issues.length === 0,
   };
+}
+
+/** Each day's display name: as typed, or its weekday ("Monday") when left blank. A blank name never blocks Create. */
+export function dayLabels(days: Pick<DayDraft, "name" | "weekday">[]): string[] {
+  const weekdays = dayWeekdays(days);
+  return days.map((d, i) => d.name.trim() || WEEKDAY_LONG[weekdays[i]]);
+}
+
+export type VolumeStatus = "missing" | "capped" | "low" | "good" | "high" | "over";
+
+export interface MuscleVolumeRow {
+  muscle: MuscleGroup;
+  /** Weekly sets Ember programs in week 1, and at the hardest week. The engine splits them across the muscle's exercises. */
+  startSets: number;
+  peakSets: number;
+  /** How many days a week it is trained. 0 means a trained muscle with no exercises yet: its sets have nowhere to go. */
+  days: number;
+  status?: VolumeStatus;
+}
+
+const rank = (r: MuscleVolumeRow) => (r.status === "missing" ? 2 : r.status === "capped" ? 1 : 0);
+
+const ZONE_STATUS: Record<string, VolumeStatus> = {
+  "Too little": "low", Maintain: "good", Growing: "good", "Pushing it": "high", "Too much": "over",
+};
+
+/**
+ * What the plan will actually program per trained muscle (from `draftSummary(...).volume`), for the builder's live
+ * strip and the review. Muscles with nowhere to train come first, then the rest by weekly sets.
+ */
+export function muscleVolumeRows(volume: MuscleVolumePreview[]): MuscleVolumeRow[] {
+  return volume
+    .filter((v) => v.priority !== "none")
+    .map((v): MuscleVolumeRow => {
+      const status = v.daysPerWeek === 0 ? "missing" : v.capped ? "capped" : v.peakZone ? ZONE_STATUS[v.peakZone] : undefined;
+      return { muscle: v.muscle, startSets: v.startSets, peakSets: v.peakSets, days: v.daysPerWeek, ...(status ? { status } : {}) };
+    })
+    .sort((a, b) => rank(b) - rank(a) || b.startSets - a.startSets);
 }
 
 // ── Creating the Mesocycle ────────────────────────────────────────────────────
@@ -514,7 +840,10 @@ export function draftSplit(draft: MesocycleDraft): Split {
   if (draft.source === "template") {
     return SPLIT_TEMPLATES.find((t) => t.id === draft.templateId)?.name ?? "Custom";
   }
-  return splitForDays(draft.trainingDays);
+  // Named from the days Ember laid out ("Full Body A".."D" is full body, whatever the day count).
+  const described = describeSplit(draft.days, draft.trainingDays);
+  const byLabel: Record<string, Split> = { "Full body": "Full Body", "Upper, lower": "Upper/Lower", "Push, pull, legs": "PPL" };
+  return byLabel[described] ?? splitForDays(draft.trainingDays);
 }
 
 /**
@@ -531,8 +860,12 @@ export function draftToMesocycle(
   if (issues.length > 0) throw new Error(issues[0].message);
 
   const priorities = effectivePriorities(draft);
-  const workouts = workoutsFromDays(draft.days, ids.newWorkoutId).map((w, d) => ({
+  const weekdays = dayWeekdays(draft.days);
+  const labels = dayLabels(draft.days);
+  const named = draft.days.map((d, i) => (d.name.trim() ? d : { ...d, name: labels[i] }));
+  const workouts = workoutsFromDays(named, ids.newWorkoutId).map((w, d) => ({
     ...w,
+    dayOfWeek: weekdays[d],
     exercises: w.exercises.map((ex, e) => {
       const planned = draft.days[d].exercises[e];
       const repRange = planned.repRange;
@@ -551,7 +884,7 @@ export function draftToMesocycle(
     split: draftSplit(draft),
     durationWeeks: draft.durationWeeks,
     workouts,
-    volumeProgression: calculateAllVolumeProgressions(landmarks, draft.durationWeeks, priorities),
+    volumeProgression: plannedProgression(draft, landmarks, priorities),
     musclePriorities: priorities,
   });
 }

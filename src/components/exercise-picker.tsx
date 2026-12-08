@@ -2,13 +2,13 @@
 
 import { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Search, Plus } from "lucide-react";
+import { ChevronLeft, Search, Plus } from "lucide-react";
 import { EXERCISE_DATABASE } from "@/lib/exercises";
 import { useAppStore } from "@/lib/store";
 import type { Exercise, MuscleGroup } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { spring } from "@/lib/motion";
-import { Button, SELECTED_CHIP } from "@/components/ui";
+import { Button, IconButton, SELECTED_CHIP } from "@/components/ui";
 import { demoFor } from "@/lib/exercise-library";
 import { MyoFrame } from "@/components/exercises/myo-demo";
 import { ExerciseDetailSheet, ExerciseInfoButton } from "@/components/exercises/exercise-detail";
@@ -20,11 +20,8 @@ const MUSCLE_GROUPS: MuscleGroup[] = [
   "Glutes", "Biceps", "Triceps", "Calves", "Abs",
 ];
 
-const TIER_CONFIG: Record<number, { label: string; bg: string; text: string }> = {
-  1: { label: "Top pick", bg: "bg-ember/15", text: "text-ember" },
-  2: { label: "Great", bg: "bg-white/[0.1]", text: "text-accent-text" },
-  // Tiers 3 and 4 show no badge.
-};
+/** Only the best tier gets a word, in the muted meta line: an orange pill on every row was noise. */
+const TOP_PICK_TIER = 1;
 
 interface ExercisePickerProps {
   open: boolean;
@@ -231,25 +228,11 @@ export function ExercisePicker({
         className="fixed inset-0 z-[var(--z-modal)] bg-background flex flex-col"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),24px)] pb-3">
+        <div className="flex items-center gap-3 px-4 pt-[max(env(safe-area-inset-top),24px)] pb-3">
+          <IconButton label="Back" onClick={onClose}>
+            <ChevronLeft size={20} aria-hidden="true" />
+          </IconButton>
           <h2 className="text-xl font-semibold">{mode ? TITLES[mode] : "Exercises"}</h2>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowCreateForm(!showCreateForm)}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-accent-text"
-              title="Create custom exercise"
-              aria-label="Create custom exercise"
-            >
-              <Plus size={22} />
-            </button>
-            <button
-              onClick={onClose}
-              aria-label="Close"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-text-muted hover:text-foreground"
-            >
-              <X size={22} />
-            </button>
-          </div>
         </div>
 
         {/* Create custom exercise form */}
@@ -279,7 +262,11 @@ export function ExercisePicker({
                   <input
                     type="text"
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={(e) => {
+                      // A typed search looks across every muscle; the day's muscle filter would hide most matches.
+                      if (!search.trim() && e.target.value.trim()) setSelectedMuscle(null);
+                      setSearch(e.target.value);
+                    }}
                     placeholder="Search exercises..."
                     className="w-full h-11 rounded-[16px] bg-surface border border-border pl-10 pr-4 text-sm text-foreground placeholder:text-text-muted  focus:border-accent"
                   />
@@ -375,10 +362,18 @@ export function ExercisePicker({
 
             {/* Exercise list */}
             <div className="flex-1 overflow-y-auto px-4 pb-8">
+              {filteredExercises.length === 0 && (
+                <div className="flex flex-col items-center gap-3 py-10 text-center">
+                  <p className="text-sm text-text-muted">No exercises match</p>
+                  <Button variant="secondary" onClick={() => { setSearch(""); setSelectedMuscle(null); setSelectedEquipment(null); }}>
+                    Clear filters
+                  </Button>
+                </div>
+              )}
               <div className="space-y-2">
                 {filteredExercises.map((exercise) => {
                   const isCustom = exercise.id.startsWith("custom-");
-                  const tier = TIER_CONFIG[exercise.tier];
+                  const topPick = exercise.tier === TOP_PICK_TIER;
                   return (
                     <div key={exercise.id} className="list-row card flex items-center gap-1 pr-1">
                       <button
@@ -388,20 +383,11 @@ export function ExercisePicker({
                       >
                         <MyoFrame demo={demoFor(exercise)} size={40} />
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="text-sm font-medium truncate">
-                              {exercise.name}
-                            </p>
-                            {isCustom && (
-                              <span className="text-xs bg-white/[0.1] text-foreground px-1.5 py-0.5 rounded-full">Custom</span>
-                            )}
-                            {tier && (
-                              <span className={cn("shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium", tier.bg, tier.text)}>
-                                {tier.label}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2 mt-1">
+                          <p className="line-clamp-2 text-sm font-medium leading-snug">{exercise.name}</p>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2">
+                            {isCustom && <span className="text-xs text-foreground/85">Custom</span>}
+                            {topPick && <span className="text-xs text-foreground/85">Top pick</span>}
+                            {(isCustom || topPick) && <span className="text-text-muted text-xs">&bull;</span>}
                             <span className="text-xs text-text-muted">
                               {exercise.primaryMuscle}
                             </span>

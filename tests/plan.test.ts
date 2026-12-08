@@ -97,7 +97,7 @@ test("builder to create: generated days become a block with planned exercises", 
   const workouts = workoutsFromDays(days);
   const meso = newMesocycle({ name: "Built", split: "Full Body", durationWeeks: 6, workouts, volumeProgression: calculateAllVolumeProgressions(VOLUME_DEFAULTS.intermediate, 6, p), musclePriorities: p });
   assert.equal(meso.workouts.length, 3);
-  assert.deepEqual(meso.workouts.map(w => w.dayOfWeek), [0, 1, 2]);
+  assert.deepEqual(meso.workouts.map(w => w.dayOfWeek), [0, 2, 4]); // Mon, Wed, Fri: rest between, not stacked
   assert.equal(new Set(meso.workouts.map(w => w.id)).size, 3);
   assert.deepEqual(meso.workouts.map(w => w.exercises.map(e => e.exerciseId)), days.map(d => d.exercises.map(e => e.exerciseId)));
   assert.ok(meso.workouts.every(w => w.exercises.every(e => e.targetSets === 3 && e.targetReps > 0 && e.sets.length === 0)));

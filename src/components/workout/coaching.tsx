@@ -2,21 +2,10 @@
 
 import { X } from "lucide-react";
 import type { StimulusCheck } from "@/lib/store";
-import { Button, Chip, ChoiceGroup, Sheet, chipColumns } from "@/components/ui";
-import { MyoCard, MyoLine } from "@/components/trainer/trainer";
+import { Button, Chip, ChoiceGroup, chipColumns } from "@/components/ui";
+import { MyoCard } from "@/components/trainer/trainer";
 import { firstExposurePrompt } from "@/lib/training/engine/progression";
 import { CHALLENGE_OPTIONS, PUMP_CHECK_OPTIONS, REPS_LEFT_OPTIONS } from "./flow";
-
-/** The coach's note for one exercise, opened from the message button on its card. */
-export function CoachSheet({ open, exerciseName, text, onClose }: { open: boolean; exerciseName: string; text: string; onClose: () => void }) {
-  return (
-    <Sheet open={open} onClose={onClose} title="Coach" description={exerciseName}>
-      <MyoLine pose="thinking" size={56} className="pb-1">
-        <p className="leading-relaxed">{text}</p>
-      </MyoLine>
-    </Sheet>
-  );
-}
 
 /** Progress is paused on this exercise because of joint pain last time. */
 export function PainNotice({ onSwap, trainer = true }: { onSwap: () => void; trainer?: boolean }) {

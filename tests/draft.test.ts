@@ -4,7 +4,7 @@ import test from "node:test";
 import { getTopExercisesForMuscle } from "../src/lib/exercises.ts";
 import { SPLIT_TEMPLATES, type SplitTemplate } from "../src/lib/split-templates.ts";
 import {
-  addDay, addExercise, allMuscles, describeSplit, draftFromPriorities, draftFromTemplate, draftSummary, draftToMesocycle,
+  addDay, addExercise, allMuscles, dayLabels, dayWeekdays, muscleVolumeRows, plannedProgression, topUpToFloor, setDayWeekday, describeSplit, draftSplit, draftFromPriorities, draftFromTemplate, draftSummary, draftToMesocycle,
   effectivePriorities, emptyDraft, fillEmptyDays, moveDay, moveExercise, removeDay, removeExercise, renameDay, resplit,
   setDuration, setExerciseSets, setName, setPriority, setTrainingDays, swapExercise, toggleDayMuscle, type MesocycleDraft,
 } from "../src/lib/training/draft.ts";
@@ -12,6 +12,7 @@ import { generateDaySplit, generateSplit, newMesocycle, workoutsFromDays, workou
 import { ALL_MUSCLE_GROUPS } from "../src/lib/training/types.ts";
 import type { Mesocycle, MuscleGroup, MusclePriority, Split } from "../src/lib/training/types.ts";
 import { calculateAllVolumeProgressions } from "../src/lib/volume-calc.ts";
+import { maxSetsPerExercise } from "../src/lib/training/engine/caps.ts";
 import { VOLUME_DEFAULTS } from "../src/lib/volume-defaults.ts";
 import { NOW } from "./fixtures.ts";
 
@@ -22,7 +23,16 @@ const priorities = (over: Partial<Record<MuscleGroup, MusclePriority>> = {}, bas
 
 /** Drops what is random per run (ids, timestamps) so two creations can be compared. */
 function shape(m: Mesocycle) {
-  return { ...m, id: "", createdAt: 0, workouts: m.workouts.map(w => ({ ...w, id: "" })) };
+  // volumeProgression is left out on purpose: since 2026-12-08 a draft's progression starts from the sets the
+  // lifter planned (plannedProgression, tested on its own), where the legacy builders used the landmarks alone.
+  return { ...m, volumeProgression: {}, id: "", createdAt: 0, workouts: m.workouts.map(w => ({ ...w, id: "" })) };
+}
+
+/** `shape` without planned sets: since 2026-12-08 a template's sets are trimmed so no muscle plans more than one
+ * session holds (tested on its own below), where the wizard gave every exercise 3. */
+function noSets(m: Mesocycle) {
+  const s = shape(m);
+  return { ...s, workouts: s.workouts.map(w => ({ ...w, exercises: w.exercises.map(e => ({ ...e, targetSets: 0 })) })) };
 }
 
 function deepFreeze<T>(value: T): T {
@@ -57,7 +67,10 @@ function builderCreate(input: { mode: "smart" | "custom"; priorities: Record<Mus
       if (effective[m] === "none" && input.days.some(d => d.exercises.some(e => e.muscle === m))) effective[m] = "normal";
     });
   }
-  const splitType: Split = input.mode === "custom" ? "Custom" : builderSplitType(input.trainingDays);
+  // Since 2026-12-08 the split is named from the day names when they say it (4 "Full Body" days are Full Body,
+  // not Upper/Lower by count); the count is the fallback.
+  const named = input.days.length > 0 && input.days.every(d => d.name.toLowerCase().includes("full")) ? "Full Body" : null;
+  const splitType: Split = input.mode === "custom" ? "Custom" : named ?? builderSplitType(input.trainingDays);
   const workouts = workoutsFromDays(input.days);
   const volProg = calculateAllVolumeProgressions(LM, input.duration, effective);
   return newMesocycle({ name: input.mesoName, split: splitType, durationWeeks: input.duration, workouts, volumeProgression: volProg, musclePriorities: effective });
@@ -72,7 +85,9 @@ function builderSmartDays(p: Record<MuscleGroup, MusclePriority>, trainingDays: 
 
 /** mesocycle-wizard.tsx `priorities` + `handleCreate`. */
 function wizardCreate(template: SplitTemplate, mesoName: string, duration: number): Mesocycle {
-  const p = ALL_MUSCLE_GROUPS.reduce((acc, m) => { acc[m] = template.suggestedPriorities[m] ?? "normal"; return acc; }, {} as Record<MuscleGroup, MusclePriority>);
+  // Since 2026-12-08 a muscle the template has no exercise for is not trained (it had sets with nowhere to go).
+  const covered = new Set(template.days.flatMap(d => d.exercises.map(e => e.muscle)));
+  const p = ALL_MUSCLE_GROUPS.reduce((acc, m) => { acc[m] = covered.has(m) ? template.suggestedPriorities[m] ?? "normal" : "none"; return acc; }, {} as Record<MuscleGroup, MusclePriority>);
   return newMesocycle({ name: mesoName || template.name, split: template.name, durationWeeks: duration,
     workouts: workoutsFromSplitTemplate(template), volumeProgression: calculateAllVolumeProgressions(LM, duration, p), musclePriorities: p });
 }
@@ -149,10 +164,10 @@ test("characterization: the builder's custom path and the manual draft create th
 for (const template of SPLIT_TEMPLATES) {
   test(`characterization: the wizard and the template draft create the same mesocycle for "${template.name}"`, () => {
     for (const duration of [4, 5, 6, 7, 8]) {
-      assert.deepEqual(shape(draftToMesocycle(draftFromTemplate(template, { durationWeeks: duration }), LM, NOW)), shape(wizardCreate(template, "", duration)));
+      assert.deepEqual(noSets(draftToMesocycle(draftFromTemplate(template, { durationWeeks: duration }), LM, NOW)), noSets(wizardCreate(template, "", duration)));
     }
     const named = draftFromTemplate(template, { name: "Mine", durationWeeks: 6 });
-    assert.deepEqual(shape(draftToMesocycle(named, LM, NOW)), shape(wizardCreate(template, "Mine", 6)));
+    assert.deepEqual(noSets(draftToMesocycle(named, LM, NOW)), noSets(wizardCreate(template, "Mine", 6)));
     const blank = setName(draftFromTemplate(template), "");
     assert.equal(draftToMesocycle(blank, LM, NOW).name, template.name, "a blank template name falls back to the template's");
   });
@@ -181,7 +196,7 @@ test("draftToMesocycle carries planned sets and a rep range override", () => {
   const meso = draftToMesocycle(draft, LM, NOW, { id: "meso-x", newWorkoutId: () => "w" });
   assert.equal(meso.id, "meso-x");
   assert.equal(meso.workouts[0].id, "w");
-  assert.equal(meso.workouts[0].exercises[0].targetSets, 5);
+  assert.equal(meso.workouts[0].exercises[0].targetSets, Math.min(5, maxSetsPerExercise(day.exercises[0].muscle)));
   assert.deepEqual(meso.workouts[0].exercises[1].repRange, { min: 10, max: 20 });
   assert.equal(meso.workouts[0].exercises[1].targetReps, 15);
   assert.equal(meso.workouts[0].exercises[2].repRange, undefined);
@@ -265,7 +280,7 @@ test("exercises: order stays 0..n-1 through moves and removals; swap keeps the k
   const day = draft.days[0];
   const [first, , third] = day.exercises;
   draft = setExerciseSets(draft, day.id, first.key, 99);
-  assert.equal(draft.days[0].exercises[0].sets, 10, "sets are kept between 1 and 10");
+  assert.equal(draft.days[0].exercises[0].sets, maxSetsPerExercise(first.muscle), "sets stop at the engine's per-exercise cap");
   draft = moveExercise(draft, day.id, first.key, 2);
   assert.equal(draft.days[0].exercises[2].key, first.key);
   draft = removeExercise(draft, day.id, third.key);
@@ -273,7 +288,7 @@ test("exercises: order stays 0..n-1 through moves and removals; swap keeps the k
   draft = swapExercise(draft, day.id, first.key, "db-flat-bench");
   const swapped = draft.days[0].exercises.find(e => e.key === first.key)!;
   assert.equal(swapped.exerciseId, "db-flat-bench");
-  assert.equal(swapped.sets, 10);
+  assert.equal(swapped.sets, maxSetsPerExercise("Chest"));
   assert.equal(swapped.muscle, "Chest");
   assert.equal(swapExercise(draft, day.id, first.key, "cable-crunch", "Abs").days[0].exercises.find(e => e.key === first.key)!.muscle, "Abs");
 });
@@ -333,7 +348,7 @@ test("split label: describeSplit for auto, Custom for manual, the template's nam
   assert.equal(describeSplit([], 4), "Upper/Lower");
   assert.equal(describeSplit([], 6), "PPL");
   const auto = draftFromPriorities(priorities(), 3);
-  assert.equal(draftSummary(auto, LM).splitLabel, describeSplit(auto.days, 3));
+  assert.equal(draftSummary(auto, LM).splitLabel, draftSplit(auto)); // Review and the saved plan agree
   assert.equal(draftSummary(emptyDraft(3), LM).splitLabel, "Custom");
   assert.equal(draftSummary(draftFromTemplate(SPLIT_TEMPLATES[1]), LM).splitLabel, SPLIT_TEMPLATES[1].name);
 });
@@ -349,7 +364,7 @@ test("total workouts is days times weeks", () => {
 test("volume preview follows volume-calc for the effective priorities", () => {
   const draft = draftFromPriorities(priorities({ Chest: "top", Calves: "maintenance", Abs: "none" }), 4, 6);
   const s = draftSummary(draft, LM);
-  const expected = calculateAllVolumeProgressions(LM, 6, effectivePriorities(draft));
+  const expected = plannedProgression(draft, LM);
   for (const row of s.volume) assert.deepEqual(row.weeklySets, expected[row.muscle]);
   const chest = s.volume.find(v => v.muscle === "Chest")!;
   assert.equal(chest.peakSets, Math.max(...expected.Chest.slice(0, -1)));
@@ -364,10 +379,12 @@ test("volume preview follows volume-calc for the effective priorities", () => {
 test("day preview flags a long workout", () => {
   let draft = emptyDraft(1);
   const id = draft.days[0].id;
-  for (let i = 0; i < 3; i++) draft = addExercise(draft, id, "bb-flat-bench");
-  for (const ex of draft.days[0].exercises) draft = setExerciseSets(draft, id, ex.key, 9);
+  for (const m of ["Chest", "Back", "Quads", "Hamstrings", "Shoulders", "Biceps", "Triceps"] as MuscleGroup[]) {
+    draft = addExercise(draft, id, getTopExercisesForMuscle(m, 1)[0].id, m);
+  }
+  for (const ex of draft.days[0].exercises) draft = setExerciseSets(draft, id, ex.key, 4);
   const day = draftSummary(draft, LM).days[0];
-  assert.equal(day.sets, 27);
+  assert.equal(day.sets, 28);
   assert.equal(day.long, true);
 });
 
@@ -388,8 +405,7 @@ test("validation messages", () => {
   named = renameDay(named, named.days[1].id, "");
   assert.deepEqual(messages(named), [
     "Give your plan a name.",
-    "Give day 2 a name.",
-    "Add at least one exercise to Day 2.",
+    "Add at least one exercise to Thursday.",
   ]);
   assert.equal(draftSummary(named, LM).issues[1].dayId, named.days[1].id);
 
@@ -424,4 +440,109 @@ test("copy is plain English: no jargon and no em dashes", () => {
   }
   const source = readFileSync(new URL("../src/lib/training/draft.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, jargon, "draft.ts has no jargon or em dashes, even in comments");
+});
+
+test("builder days default to a spread-out week and keep a picked weekday", () => {
+  assert.deepEqual(dayWeekdays([{}, {}, {}]), [0, 2, 4]);
+  assert.deepEqual(dayWeekdays([{}, {}, {}, {}]), [0, 1, 3, 4]);
+  assert.deepEqual(dayWeekdays([{ weekday: 2 }, {}]), [2, 0]);
+  // Never two days on one weekday, whatever was picked.
+  const seven = dayWeekdays([{ weekday: 6 }, {}, {}, {}, {}, {}, {}]);
+  assert.equal(new Set(seven).size, 7);
+});
+
+test("moving a day to a taken weekday trades places, sorts Monday first, and reaches the plan", () => {
+  let draft = draftFromTemplate(SPLIT_TEMPLATES.find((t) => t.days.length === 3)!);
+  const [a, b, c] = draft.days.map((d) => d.id);
+  assert.deepEqual(dayWeekdays(draft.days), [0, 2, 4]);
+  draft = setDayWeekday(draft, c, 0); // Friday's day onto Monday: Monday's day takes Friday
+  assert.deepEqual(draft.days.map((d) => d.id), [c, b, a]);
+  assert.deepEqual(dayWeekdays(draft.days), [0, 2, 4]);
+  draft = setDayWeekday(draft, b, 3);
+  const plan = draftToMesocycle(draft, LM, NOW);
+  assert.deepEqual(plan.workouts.map((w) => w.dayOfWeek), [0, 3, 4]);
+  assert.equal(setDayWeekday(draft, b, 9), draft);
+});
+
+test("a blank day name falls back to its weekday and still creates", () => {
+  let d = emptyDraft(2);
+  d = addExercise(d, d.days[0].id, "bb-flat-bench");
+  d = addExercise(d, d.days[1].id, getTopExercisesForMuscle("Quads", 1)[0].id);
+  d = renameDay(d, d.days[1].id, "  ");
+  d = setName(d, "Test plan");
+  assert.deepEqual(dayLabels(d.days), ["Day 1", "Thursday"]);
+  assert.equal(draftSummary(d, LM).canCreate, true);
+  const m = draftToMesocycle(d, LM, NOW);
+  assert.equal(m.workouts[1].name, "Thursday");
+});
+
+test("muscleVolumeRows shows what the plan programs and flags trained muscles with no exercises", () => {
+  let d = setPriority(emptyDraft(2), "Chest", "high");
+  d = setPriority(d, "Back", "normal");
+  d = addExercise(d, d.days[0].id, "bb-flat-bench");
+  const rows = muscleVolumeRows(draftSummary(d, LM).volume);
+  assert.equal(rows[0].muscle, "Back");
+  assert.equal(rows[0].status, "missing");
+  assert.equal(rows[0].days, 0);
+  const chest = rows.find(r => r.muscle === "Chest")!;
+  assert.equal(chest.days, 1);
+  assert.ok(chest.peakSets >= chest.startSets && chest.startSets > 0);
+  assert.notEqual(chest.status, "missing");
+  assert.ok(!rows.some(r => r.muscle === "Quads"), "skipped muscles are left out");
+});
+
+test("plannedProgression starts at the planned sets, ramps toward the landmark peak, and stays within the caps", () => {
+  let d = setPriority(emptyDraft(2), "Chest", "top");
+  d = addExercise(d, d.days[0].id, "bb-flat-bench");
+  d = addExercise(d, d.days[1].id, "bb-flat-bench");
+  const chest = plannedProgression(d, LM).Chest;
+  const training = chest.slice(0, -1);
+  assert.equal(training[0], 6, "week 1 is 3 + 3 planned sets");
+  assert.ok(training.every((v, i) => i === 0 || v >= training[i - 1]), "never goes down before the deload");
+  assert.ok(Math.max(...training) <= 8, "two 4-set exercises hold at most 8 sets");
+  assert.ok(chest[chest.length - 1] < training[0], "deload is lighter");
+
+  const landmarkOnly = plannedProgression(setPriority(emptyDraft(2), "Back", "normal"), LM).Back;
+  assert.deepEqual(landmarkOnly, calculateAllVolumeProgressions(LM, 5, effectivePriorities(setPriority(emptyDraft(2), "Back", "normal"))).Back,
+    "a muscle with no exercises keeps the landmark progression");
+});
+
+test("the set stepper stops at the engine's per-exercise cap", () => {
+  const empty = emptyDraft(1);
+  const base = addExercise(empty, empty.days[0].id, "bb-flat-bench");
+  const day = base.days[0];
+  const up = setExerciseSets(base, day.id, day.exercises[0].key, 9);
+  assert.equal(up.days[0].exercises[0].sets, 4, "Chest exercises stop at 4");
+});
+
+test("Ember tops its plans up so every trained muscle can grow, without long days", () => {
+  for (const days of [3, 4, 5, 6]) {
+    const draft = topUpToFloor(draftFromPriorities(priorities(), days, 5, { newId: (p) => `${p}-${Math.random()}` }), LM);
+    const summary = draftSummary(draft, LM);
+    const rows = muscleVolumeRows(summary.volume);
+    assert.ok(rows.every(r => r.status !== "capped" && r.status !== "missing"), `${days} days: every muscle can reach its minimum`);
+    assert.ok(rows.every(r => r.peakSets >= LM[r.muscle].mev), `${days} days: peaks reach minimum effective volume`);
+    assert.ok(summary.days.every(d => d.sets <= 22), `${days} days: no day past 22 sets`);
+    assert.ok(draft.days.every(d => !d.edited), "Ember's top-up does not count as the lifter's edit");
+  }
+});
+
+test("no template day plans more sets for a muscle than one session holds", () => {
+  for (const t of SPLIT_TEMPLATES) {
+    for (const day of draftFromTemplate(t).days) {
+      const byMuscle = new Map<string, number>();
+      for (const e of day.exercises) byMuscle.set(e.muscle, (byMuscle.get(e.muscle) ?? 0) + e.sets);
+      for (const [m, n] of byMuscle) assert.ok(n <= 10, `${t.name}, ${day.name}: ${m} plans ${n}`);
+      assert.ok(day.exercises.every(e => e.sets >= 1 && e.sets <= maxSetsPerExercise(e.muscle)));
+    }
+  }
+});
+
+test("Ember ramps grow muscles evenly when a long day is held to 30 sets", () => {
+  for (const days of [3, 4, 5, 6]) {
+    const draft = topUpToFloor(draftFromPriorities(allMuscles("normal"), days, 6, { newId: (p) => `${p}-${Math.random()}` }), LM);
+    const prog = plannedProgression(draft, LM);
+    const growth = Object.values(prog).filter((w) => w[0] > 0).map((w) => Math.max(...w.slice(0, -1)) - w[0]);
+    assert.ok(Math.max(...growth) - Math.min(...growth) <= 4, `${days} days: growth ${growth.join(",")}`);
+  }
 });

@@ -84,7 +84,7 @@ function WorkoutContent() {
     return (
       <PageTransition>
         <div className="px-4 pb-4 pt-6">
-          <h1 className="mb-6 flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="workout" size={30} />Today</h1>
+          <h1 className="mb-6 flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="workout" size={30} />Workout</h1>
           <EmptyState
             art={<Myo pose="idle" size={88} />}
             title="No plan yet"
@@ -95,11 +95,11 @@ function WorkoutContent() {
     );
   }
 
-  // No workout open: the next workout, nothing else. Weeks live on the plan.
+  // No workout open: today's and tomorrow's workouts, each one tap from Start. Weeks live on the plan.
   return (
     <PageTransition>
       <div className="px-4 pb-4 pt-6">
-        <h1 className="mb-6 flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="workout" size={30} />Today</h1>
+        <h1 className="mb-6 flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="workout" size={30} />Workout</h1>
         <ProposalCards className="mb-4" />
         <TodayCard meso={activeMeso} />
       </div>

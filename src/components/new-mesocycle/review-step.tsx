@@ -1,37 +1,45 @@
 "use client";
 
 import { Check, ChevronRight, TriangleAlert } from "lucide-react";
-import { DEFAULT_DRAFT_NAME, draftName } from "@/lib/training/draft";
-import { Button, Card, Segmented, StatusDot } from "@/components/ui";
+import { DEFAULT_DRAFT_NAME, MINUTES_PER_SET, dayLabels, dayWeekdays, draftName } from "@/lib/training/draft";
+import { WEEKDAY_LONG, WEEKDAY_SHORT } from "@/lib/training/day-schedule";
+import { Button, Card, SELECTED_CHIP, Segmented, StatusDot } from "@/components/ui";
+import { TextField } from "@/components/ui/text-field";
+import { VOLUME_STATUS as STATUS } from "./volume-strip";
 import { StepLayout } from "./step-layout";
-import { DURATION_OPTIONS, PRIORITY_LABEL, ZONE_TONE, plural } from "./labels";
+import { DURATION_OPTIONS, plural } from "./labels";
 import type { MesocycleDraftState } from "./use-mesocycle-draft";
+import type { MuscleGroup } from "@/lib/store";
 
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 py-1.5 text-sm">
-      <span className="text-text-muted">{label}</span>
-      <span className="text-right font-medium">{value}</span>
-    </div>
-  );
-}
-
-/** Name, length, the weekly volume preview and anything still blocking Create. */
-export function ReviewStep({ h, onCreate, onFixDay }: { h: MesocycleDraftState; onCreate: () => void; onFixDay: (dayId: string) => void }) {
+/** The week at a glance, each day with its sets and time, the live sets per muscle, and anything blocking Create. */
+export function ReviewStep({ h, onCreate, onFixDay, onAddDayFor }: { h: MesocycleDraftState; onCreate: () => void; onFixDay: (dayId: string, muscle?: MuscleGroup) => void; onAddDayFor: (muscles: MuscleGroup[]) => void }) {
+  // Two crowded days can't hold every muscle: one Add a day action replaces a Fix on each short muscle.
+  const short = h.volumeRows.filter((r) => r.status === "capped").map((r) => r.muscle);
+  const crowded = (h.summary?.daysPerWeek ?? 0) <= 2 && short.length >= 3;
   const draft = h.draft!;
   const summary = h.summary!;
-  const trained = summary.volume.filter((v) => v.priority !== "none");
-  const skipped = summary.volume.filter((v) => v.priority === "none").map((v) => v.muscle);
-  const tallest = Math.max(1, ...trained.flatMap((v) => v.weeklySets));
+  const weekdays = dayWeekdays(draft.days);
+  const labels = dayLabels(draft.days);
+  const byWeekday = new Map(weekdays.map((w, i) => [w, i]));
   const fallbackName = draft.source === "template" ? draftName({ ...draft, name: "" }) : DEFAULT_DRAFT_NAME;
+  // Days in week order, Monday first.
+  const ordered = draft.days.map((d, i) => ({ d, i, w: weekdays[i] })).sort((a, b) => a.w - b.w);
+
+  /** The day to open for a muscle: the first one that trains it, else the lightest day. */
+  function dayFor(muscle: string): string {
+    const withIt = ordered.find(({ d }) => d.exercises.some((e) => e.muscle === muscle));
+    if (withIt) return withIt.d.id;
+    const lightest = [...summary.days].sort((a, b) => a.sets - b.sets)[0];
+    return lightest?.id ?? draft.days[0].id;
+  }
 
   return (
     <StepLayout
       title="Review"
-      subtitle="Name it, choose how long it runs, and check the weekly sets."
+      subtitle="Name it, choose how long it runs, and check the week."
       footer={
         <>
-          {!summary.canCreate && <p className="mb-2 text-center text-xs text-text-muted">Fix the items above to create it.</p>}
+          {!h.hasProfile && <p className="mb-2 text-center text-xs text-text-muted">Finish your profile to create a plan.</p>}
           <Button size="lg" block onClick={onCreate} disabled={!summary.canCreate || !h.hasProfile}>
             <Check size={16} aria-hidden="true" />
             Create plan
@@ -49,7 +57,7 @@ export function ReviewStep({ h, onCreate, onFixDay }: { h: MesocycleDraftState; 
             {summary.issues.map((issue) => {
               const action = issue.dayId
                 ? () => onFixDay(issue.dayId!)
-                : issue.code === "no-name" ? () => document.getElementById("mesocycle-name")?.focus() : undefined;
+                : issue.code === "no-name" ? () => document.getElementById("plan-name")?.focus() : undefined;
               return (
                 <li key={`${issue.code}-${issue.dayId ?? ""}`}>
                   {action ? (
@@ -67,17 +75,7 @@ export function ReviewStep({ h, onCreate, onFixDay }: { h: MesocycleDraftState; 
         </Card>
       )}
 
-      <label className="block">
-        <span className="mb-2 block text-sm font-medium">Name</span>
-        <input
-          id="mesocycle-name"
-          type="text"
-          value={draft.name}
-          onChange={(e) => h.setName(e.target.value)}
-          placeholder={fallbackName}
-          className="h-12 w-full rounded-[16px] border border-white/[0.1] bg-white/[0.04] px-4 text-base text-foreground placeholder:text-text-muted focus:border-white/30"
-        />
-      </label>
+      <TextField id="plan-name" label="Name" value={draft.name} onChange={(e) => h.setName(e.target.value)} placeholder={fallbackName} />
 
       <div className="mt-6">
         <p className="mb-2 text-sm font-medium">Weeks</p>
@@ -93,67 +91,102 @@ export function ReviewStep({ h, onCreate, onFixDay }: { h: MesocycleDraftState; 
         </p>
       </div>
 
-      <Card flat className="mt-6 px-4 py-2" as="section">
-        <Row label="Split" value={summary.splitLabel} />
-        <Row label="Days per week" value={String(summary.daysPerWeek)} />
-        <Row label="Workouts in total" value={String(summary.totalWorkouts)} />
-      </Card>
-
-      <section className="mt-8" aria-labelledby="volume-title">
-        <h3 id="volume-title" className="text-xl font-normal tracking-[-0.01em]">Weekly sets</h3>
-        <p className="mt-1 hidden text-sm text-text-muted md:block">
-          Growing muscles add a few sets each week. Maintained muscles hold steady. The last bar is the deload.
-        </p>
-        {!h.hasProfile || trained.length === 0 ? (
-          <p className="mt-3 text-sm text-text-muted">Pick muscles or exercises to see the weekly sets.</p>
-        ) : (
-          <ul className="mt-3 space-y-2">
-            {trained.map((v) => (
-              <li key={v.muscle} className="card-flat p-3">
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <span className="text-sm">
-                    {v.muscle} <span className="text-xs text-text-muted">{PRIORITY_LABEL[v.priority]}</span>
-                  </span>
-                  <span className="text-xs tabular-nums text-text-muted">{v.line}</span>
-                </div>
-                <div className="flex h-8 items-end gap-1" aria-hidden="true">
-                  {v.weeklySets.map((sets, i) => (
-                    <span
-                      key={i}
-                      className={`flex-1 rounded-[4px] ${i === v.weeklySets.length - 1 ? "bg-white/20" : "bg-white/75"}`}
-                      style={{ height: `${Math.max(4, (sets / tallest) * 32)}px` }}
-                    />
-                  ))}
-                </div>
-                {v.peakZone && (
-                  <StatusDot className="mt-2 normal-case tracking-normal" tone={ZONE_TONE[v.peakZone] ?? "neutral"}>
-                    {v.priority === "maintenance" ? "Maintain" : `Hardest week: ${v.peakZone.toLowerCase()}`}
-                  </StatusDot>
-                )}
+      <section className="mt-8" aria-labelledby="week-title">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 id="week-title" className="text-xl font-normal tracking-[-0.01em]">Your week</h3>
+          <span className="truncate text-xs text-text-muted">{summary.splitLabel}</span>
+        </div>
+        <ol className="mt-3 grid grid-cols-7 gap-1" aria-label="Training days">
+          {WEEKDAY_SHORT.map((d, w) => {
+            const i = byWeekday.get(w);
+            const on = i !== undefined;
+            return (
+              <li key={d}>
+                <button
+                  type="button"
+                  disabled={!on}
+                  onClick={() => on && onFixDay(draft.days[i].id)}
+                  aria-label={on ? `${WEEKDAY_LONG[w]}: ${labels[i]}` : `${WEEKDAY_LONG[w]}: rest`}
+                  className={`flex h-12 w-full flex-col items-center justify-center rounded-[16px] text-xs font-medium uppercase tracking-[0.04em] ${
+                    on ? SELECTED_CHIP : "bg-white/[0.02] text-text-disabled"
+                  }`}
+                >
+                  {d.slice(0, 1)}
+                  <span className={`mt-1 h-1 w-1 rounded-full ${on ? "bg-foreground" : "bg-transparent"}`} aria-hidden="true" />
+                </button>
               </li>
-            ))}
+            );
+          })}
+        </ol>
+        <Card flat className="mt-3 p-0" as="div">
+          <ul className="divide-y divide-white/[0.06]">
+            {ordered.map(({ d, i, w }) => {
+              const sets = summary.days[i]?.sets ?? 0;
+              const peak = summary.days[i]?.peakSets ?? sets;
+              const long = summary.days[i]?.long;
+              const minutes = peak > sets ? `${sets * MINUTES_PER_SET} to ${peak * MINUTES_PER_SET} min` : `about ${sets * MINUTES_PER_SET} min`;
+              return (
+                <li key={d.id}>
+                  <button type="button" onClick={() => onFixDay(d.id)} className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2 text-left">
+                    <span className="w-9 shrink-0 text-xs font-medium uppercase tracking-[0.06em] text-text-muted">{WEEKDAY_SHORT[w]}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{labels[i]}</span>
+                      <span className={`block text-xs tabular-nums ${long ? "text-warning" : "text-text-muted"}`}>
+                        {d.exercises.length === 0 ? "No exercises yet" : `${plural(d.exercises.length, "exercise")} · ${plural(sets, "set")} · ${minutes}`}
+                      </span>
+                    </span>
+                    <ChevronRight size={16} className="shrink-0 text-text-muted" aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
-        )}
-        {skipped.length > 0 && <p className="mt-3 text-xs text-text-muted">Not trained: {skipped.join(", ")}</p>}
+        </Card>
       </section>
 
-      <section className="mt-8" aria-labelledby="days-title">
-        <h3 id="days-title" className="text-xl font-normal tracking-[-0.01em]">Sets per workout</h3>
-        <Card flat className="mt-3 px-4 py-2">
-          {summary.days.map((d, i) => (
-            <div key={d.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-              <span className="min-w-0 truncate">{d.name.trim() || `Day ${i + 1}`}</span>
-              <span className={`inline-flex shrink-0 items-center gap-1.5 tabular-nums ${d.long ? "text-warning" : "text-foreground"}`}>
-                {d.long && <TriangleAlert size={13} aria-hidden="true" />}
-                {d.long && <span className="sr-only">Long workout:</span>}
-                {plural(d.sets, "set")}
-              </span>
-            </div>
-          ))}
-          {summary.days.some((d) => d.long) && (
-            <p className="pb-2 pt-1 text-xs text-text-muted">Over 25 sets makes for a long workout. Consider moving an exercise to another day.</p>
-          )}
-        </Card>
+      <section className="mt-8" aria-labelledby="volume-title">
+        <h3 id="volume-title" className="text-xl font-normal tracking-[-0.01em]">Sets per week</h3>
+        <p className="mt-1 hidden text-sm text-text-muted md:block">
+          Week 1, and the most Ember will build to as you recover. The last week is an easy deload.
+        </p>
+        {crowded && (
+          <div className="mt-3 flex items-center gap-3">
+            <p className="min-w-0 flex-1 text-sm text-text-muted">Two days can&apos;t hold full sets for every muscle.</p>
+            <Button variant="secondary" size="sm" onClick={() => onAddDayFor(short)}>Add a day</Button>
+          </div>
+        )}
+        {h.volumeRows.length === 0 ? (
+          <p className="mt-3 text-sm text-text-muted">Add exercises to see the sets per muscle.</p>
+        ) : (
+          <Card flat className="mt-3 p-0" as="div">
+            <ul className="divide-y divide-white/[0.06]">
+              {h.volumeRows.map((r) => {
+                // Missing, capped or low: add an exercise for it. Too many sets: open its day to trim.
+                const add = r.status === "missing" || (r.status === "capped" && !crowded) || r.status === "low";
+                const trim = r.status === "high" || r.status === "over";
+                const fix = add || trim;
+                return (
+                  <li key={r.muscle} className="flex min-h-[56px] items-center gap-3 px-4 py-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">{r.muscle}</span>
+                      {r.status && (
+                        <StatusDot tone={STATUS[r.status].tone} className="normal-case tracking-normal">
+                          {STATUS[r.status].label}
+                        </StatusDot>
+                      )}
+                    </span>
+                    <span className="shrink-0 text-sm tabular-nums">{r.peakSets > r.startSets ? `${r.startSets} to ${r.peakSets} sets` : plural(r.startSets, "set")}</span>
+                    {fix && (
+                      <Button variant="secondary" size="sm" onClick={() => onFixDay(dayFor(r.muscle), add ? r.muscle : undefined)} aria-label={add ? `Add an exercise for ${r.muscle}` : `Trim sets for ${r.muscle}`}>
+                        Fix
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        )}
       </section>
     </StepLayout>
   );

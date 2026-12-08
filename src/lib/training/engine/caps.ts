@@ -45,3 +45,34 @@ export function splitAcross(total: number, caps: number[]): number[] {
   }
   return out;
 }
+
+/**
+ * Splits `total` across slots starting from a planned shape (`base`, e.g. each exercise's planned sets), so the
+ * week a lifter built runs as built. Sets past the plan go one at a time to the open slot with the fewest
+ * (earliest on a tie); a total under the plan comes off the slot with the most (latest on a tie). No slot passes
+ * its cap, and with `groups` (slot to group, e.g. exercise to session) no group passes its group cap. With an even
+ * base and no groups this gives the same result as `splitAcross`.
+ */
+export function splitFrom(total: number, base: number[], caps: number[], groups?: { of: number[]; caps: number[] }): number[] {
+  const out = caps.map((cap, i) => Math.max(0, Math.min(cap, Math.round(base[i] ?? 0))));
+  const groupSum = (g: number) => out.reduce((sum, n, i) => (groups!.of[i] === g ? sum + n : sum), 0);
+  const groupOpen = (i: number) => !groups || groupSum(groups.of[i]) < (groups.caps[groups.of[i]] ?? Infinity);
+  const takeOne = (pred: (i: number) => boolean) => {
+    let pick = -1;
+    out.forEach((n, i) => { if (n > 0 && pred(i) && (pick < 0 || n >= out[pick])) pick = i; });
+    if (pick >= 0) out[pick]--;
+    return pick >= 0;
+  };
+  // A planned shape past a group's cap is trimmed first, from that group's biggest slot.
+  if (groups) groups.caps.forEach((cap, g) => { while (groupSum(g) > cap && takeOne((i) => groups.of[i] === g)); });
+  const target = Math.max(0, Math.round(total));
+  let sum = out.reduce((a, b) => a + b, 0);
+  while (sum < target) {
+    let pick = -1;
+    caps.forEach((cap, i) => { if (out[i] < cap && groupOpen(i) && (pick < 0 || out[i] < out[pick])) pick = i; });
+    if (pick < 0) break;
+    out[pick]++; sum++;
+  }
+  while (sum > target && takeOne(() => true)) sum--;
+  return out;
+}

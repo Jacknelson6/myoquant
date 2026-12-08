@@ -58,7 +58,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={{ showToast, showUndoToast }}>
       {children}
       {/* Sits below the page header so it never covers the title. */}
-      <div aria-live="polite" aria-atomic="false" className="fixed top-[calc(max(env(safe-area-inset-top),12px)_+_64px)] left-4 right-4 z-[calc(var(--z-banner)+1)] flex flex-col items-center gap-2 pointer-events-none">
+      <div aria-live="polite" aria-atomic="false" className="fixed top-[calc(max(env(safe-area-inset-top),12px)_+_var(--toast-offset,64px))] left-4 right-4 z-[calc(var(--z-banner)+1)] flex flex-col items-center gap-2 pointer-events-none">
         <AnimatePresence>
           {toasts.map((toast) => (
             <ToastItem key={toast.id} toast={toast} onDismiss={dismiss} onUndo={handleUndo} />
@@ -97,7 +97,7 @@ function ToastItem({
         toast.type === "error" ? "bg-danger/15 text-danger" : toast.type === "undo" ? "bg-white/[0.08] text-foreground" : "bg-ember/15 text-ember")} aria-hidden="true">
         {toast.type === "error" ? <XCircle size={16} /> : toast.type === "undo" ? <Undo2 size={15} /> : <Check size={16} strokeWidth={2.5} />}
       </span>
-      <span className="min-w-0 truncate py-1.5 text-sm">{toast.message}</span>
+      <span className="min-w-0 line-clamp-2 py-1.5 text-sm">{toast.message}</span>
       {toast.type === "undo" && toast.onUndo && (
         <button
           onClick={() => onUndo(toast.id)}

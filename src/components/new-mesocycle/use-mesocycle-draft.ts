@@ -5,10 +5,12 @@ import { useAppStore, type Mesocycle, type MuscleGroup, type MusclePriority } fr
 import type { SplitTemplate } from "@/lib/split-templates";
 import * as D from "@/lib/training/draft";
 import { useEffectiveLandmarks } from "@/components/use-landmarks";
+import { useToast } from "@/components/toast";
+import { getExerciseById } from "@/lib/exercises";
 import { PRIORITY_CYCLE, TRAINING_DAY_OPTIONS } from "./labels";
 
 export type PickerState =
-  | { mode: "add"; dayId: string }
+  | { mode: "add"; dayId: string; muscle?: MuscleGroup }
   | { mode: "swap"; dayId: string; exerciseKey: string };
 
 export interface ExerciseRef {
@@ -27,10 +29,12 @@ export function useMesocycleDraft(initial?: "auto" | "manual") {
   const landmarks = useEffectiveLandmarks();
   const favorites = useAppStore((s) => s.favoriteExercises);
   const createMesocycle = useAppStore((s) => s.createMesocycle);
+  const { showUndoToast, showToast } = useToast();
 
   const autoDraft = () =>
     D.draftFromPriorities(
-      D.allMuscles("none"),
+      // Every muscle starts at Train, so "Lay out my days" works at once; the lifter raises or skips from there.
+      D.allMuscles("normal"),
       clampDays(profile?.availableDays, TRAINING_DAY_OPTIONS[0], TRAINING_DAY_OPTIONS[TRAINING_DAY_OPTIONS.length - 1]),
       D.DEFAULT_DURATION_WEEKS,
       { withExercises: false },
@@ -52,6 +56,7 @@ export function useMesocycleDraft(initial?: "auto" | "manual") {
     () => (draft ? D.draftSummary(draft, landmarks ?? undefined) : null),
     [draft, landmarks],
   );
+  const volumeRows = useMemo(() => (summary ? D.muscleVolumeRows(summary.volume) : []), [summary]);
 
   const update = (fn: (d: D.MesocycleDraft) => D.MesocycleDraft) => setDraft((d) => (d ? fn(d) : d));
 
@@ -112,12 +117,56 @@ export function useMesocycleDraft(initial?: "auto" | "manual") {
     if (!draft) return;
     const next = draft.days.some((d) => d.edited)
       ? D.resplit(draft, favorites, draft.trainingDays)
-      : D.draftFromPriorities(draft.musclePriorities, draft.trainingDays, draft.durationWeeks, { withExercises: false, name: draft.name });
-    begin(next);
+      : D.draftFromPriorities(draft.musclePriorities, draft.trainingDays, draft.durationWeeks, { name: draft.name, favoriteExerciseIds: favorites });
+    // Ember makes sure every trained muscle can reach at least its minimum effective volume.
+    begin(landmarks ? D.topUpToFloor(next, landmarks) : next);
   }
 
   const hasUnassigned = !!draft && Object.values(draft.musclePriorities).some((p) => p === "none");
   const hasAssigned = !!draft && Object.values(draft.musclePriorities).some((p) => p !== "none");
+
+  // ── Removing, with undo ───────────────────────────────────────────────────
+  // No confirm dialogs: a removal happens at once and a toast offers to put it back.
+
+  function removeWithUndo(message: string, fn: (d: D.MesocycleDraft) => D.MesocycleDraft) {
+    if (!draft) return;
+    const before = draft;
+    const next = fn(draft);
+    if (next === draft) return;
+    setDraft(next);
+    showUndoToast(message, () => setDraft(before), 6000);
+  }
+
+  function removeExercise(dayId: string, key: string) {
+    const ex = draft?.days.find((d) => d.id === dayId)?.exercises.find((e) => e.key === key);
+    const name = ex ? getExerciseById(ex.exerciseId)?.name ?? "exercise" : "exercise";
+    removeWithUndo(`Removed ${name}`, (d) => D.removeExercise(d, dayId, key));
+  }
+
+  function removeDay(dayId: string) {
+    if (!draft) return;
+    const i = draft.days.findIndex((d) => d.id === dayId);
+    const label = i >= 0 ? D.dayLabels(draft.days)[i] : "day";
+    removeWithUndo(`Removed ${label}`, (d) => D.removeDay(d, dayId));
+  }
+
+  /**
+   * An add or swap into a muscle's full session takes sets from its other exercises (draft.ts fitSession).
+   * Say so, so a stepper that dropped is never a surprise.
+   */
+  function changeAndNote(dayId: string, fn: (d: D.MesocycleDraft) => D.MesocycleDraft, exceptKey?: string) {
+    if (!draft) return;
+    const next = fn(draft);
+    if (next === draft) return;
+    setDraft(next);
+    const before = draft.days.find((d) => d.id === dayId)?.exercises ?? [];
+    const after = next.days.find((d) => d.id === dayId)?.exercises ?? [];
+    const trimmed = before.filter((e) => e.key !== exceptKey && (after.find((x) => x.key === e.key)?.sets ?? e.sets) < e.sets);
+    if (trimmed.length > 0) {
+      const names = trimmed.map((e) => getExerciseById(e.exerciseId)?.name ?? "exercise");
+      showToast(`${trimmed[0].muscle} is full: ${names.join(" and ")} ${names.length === 1 ? "drops" : "drop"} a set`, "success");
+    }
+  }
 
   // ── Create ────────────────────────────────────────────────────────────────
 
@@ -137,6 +186,7 @@ export function useMesocycleDraft(initial?: "auto" | "manual") {
   return {
     draft,
     summary,
+    volumeRows,
     hasProfile: !!profile,
     availableDays: profile?.availableDays,
     hasUnassigned,
@@ -166,13 +216,28 @@ export function useMesocycleDraft(initial?: "auto" | "manual") {
     setExerciseMenu,
 
     renameDay: (dayId: string, name: string) => update((d) => D.renameDay(d, dayId, name)),
+    setDayWeekday: (dayId: string, weekday: number) => update((d) => D.setDayWeekday(d, dayId, weekday)),
     addDay: () => update((d) => D.addDay(d)),
-    removeDay: (dayId: string) => update((d) => D.removeDay(d, dayId)),
-    toggleMuscle: (dayId: string, muscle: MuscleGroup) => update((d) => D.toggleDayMuscle(d, dayId, muscle)),
-    addExercise: (dayId: string, exerciseId: string, muscle: MuscleGroup) => update((d) => D.addExercise(d, dayId, exerciseId, muscle)),
-    removeExercise: (dayId: string, key: string) => update((d) => D.removeExercise(d, dayId, key)),
+    /** A new day already holding an exercise for each muscle given (the short ones on a crowded week); returns its id. */
+    addDayFor: (muscles: MuscleGroup[]): string | null => {
+      if (!draft) return null;
+      const added = D.addDay(draft);
+      if (added === draft) return null;
+      const dayId = added.days[added.days.length - 1].id;
+      setDraft(muscles.reduce((d, m) => D.toggleDayMuscle(d, dayId, m), added));
+      return dayId;
+    },
+    removeDay,
+    toggleMuscle: (dayId: string, muscle: MuscleGroup) => {
+      const removing = draft?.days.find((d) => d.id === dayId)?.exercises.some((e) => e.muscle === muscle);
+      if (removing) removeWithUndo(`Removed ${muscle}`, (d) => D.toggleDayMuscle(d, dayId, muscle));
+      else update((d) => D.toggleDayMuscle(d, dayId, muscle));
+    },
+    addExercise: (dayId: string, exerciseId: string, muscle: MuscleGroup) =>
+      changeAndNote(dayId, (d) => D.addExercise(d, dayId, exerciseId, muscle)),
+    removeExercise,
     swapExercise: (dayId: string, key: string, exerciseId: string, muscle?: MuscleGroup) =>
-      update((d) => D.swapExercise(d, dayId, key, exerciseId, muscle)),
+      changeAndNote(dayId, (d) => D.swapExercise(d, dayId, key, exerciseId, muscle), key),
     moveExercise: (dayId: string, key: string, toIndex: number) => update((d) => D.moveExercise(d, dayId, key, toIndex)),
     setSets: (dayId: string, key: string, sets: number) => update((d) => D.setExerciseSets(d, dayId, key, sets)),
     fillEmptyDays: () => update((d) => D.fillEmptyDays(d, favorites)),

@@ -17,7 +17,8 @@ export function Segmented<T extends string>({
   /** Undefined shows no choice yet (an optional answer); tapping the selected option calls onChange with it again. */
   value: T | undefined;
   onChange: (v: T) => void;
-  options: { value: T; label: string }[];
+  /** ariaLabel names an option whose label is short, like "M" for Monday. */
+  options: { value: T; label: string; ariaLabel?: string }[];
   /** Unique id so the thumb animation doesn't jump between instances. */
   id: string;
   label: string;
@@ -36,6 +37,7 @@ export function Segmented<T extends string>({
             type="button"
             role="tab"
             aria-selected={on}
+            aria-label={o.ariaLabel}
             onClick={() => onChange(o.value)}
             className={cn(
               size === "sm"

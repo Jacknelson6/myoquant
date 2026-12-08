@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import type { Mesocycle, Workout } from "@/lib/store";
 import type { UserProfile, WeightUnit } from "@/lib/training/types";
 import { buildSession } from "@/lib/training/engine/session";
@@ -25,30 +24,16 @@ export function previewLines(
   }));
 }
 
-/** A workout's exercises at a glance: up to `max`, then "+N more", which opens the rest in place. */
-export function ExercisePreview({ lines, max = 4 }: { lines: PreviewLine[]; max?: number }) {
-  const [expanded, setExpanded] = useState(false);
-  if (lines.length === 0) return null;
-  const shown = expanded ? lines : lines.slice(0, max);
-  const more = lines.length - shown.length;
-  return (
-    <ul className="mt-4 divide-y divide-white/[0.06] border-y border-white/[0.06]" aria-label="Exercises">
-      {shown.map((l, i) => (
-        <li key={`${l.id}-${i}`} className="flex items-center justify-between gap-3 py-2 text-base">
-          <span className="truncate text-foreground/90">{l.name}</span>
-          <span className="shrink-0 font-mono text-sm tabular-nums text-text-muted">
-            {l.sets} × {l.reps}
-          </span>
-        </li>
-      ))}
-      {more > 0 && (
-        <li>
-          <button type="button" onClick={() => setExpanded(true)} aria-expanded={false}
-            className="flex min-h-[44px] w-full items-center py-2 text-left text-sm text-text-muted transition-colors pointer-fine:hover:text-foreground">
-            +{more} more
-          </button>
-        </li>
-      )}
-    </ul>
-  );
+/**
+ * A workout in one line: "6 exercises · about 54 min · Chest, Shoulders, Back". The exercises themselves are not
+ * listed before Start: they show while building a plan, and in the workout behind each exercise's How to button.
+ */
+export function previewSummary(lines: PreviewLine[]): string {
+  const sets = lines.reduce((sum, l) => sum + l.sets, 0);
+  const muscles = [...new Set(lines.map((l) => getExerciseById(l.id)?.primaryMuscle).filter(Boolean))].slice(0, 3);
+  return [
+    `${lines.length} exercise${lines.length === 1 ? "" : "s"}`,
+    ...(sets > 0 ? [`about ${sets * 3} min`] : []),
+    ...(muscles.length ? [muscles.join(", ")] : []),
+  ].join(" · ");
 }

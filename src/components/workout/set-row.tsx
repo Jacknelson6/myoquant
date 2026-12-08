@@ -58,7 +58,7 @@ export interface SetRowProps {
   repsTyped: boolean;
   set: WorkoutSet;
   unit: string;
-  /** The set to do next: gets a ring. */
+  /** The set to do next: one quiet neutral ring on its row, never orange over the inputs. */
   current: boolean;
   /** The workout is a read-only review. */
   locked: boolean;
@@ -141,7 +141,7 @@ export function SetRow(p: SetRowProps) {
         ref={rowRef}
         className={cn(
           "grid grid-cols-[32px_minmax(0,1fr)_minmax(0,1fr)_44px] items-center gap-2 rounded-[16px] p-0.5",
-          skippedSet ? "" : set.completed ? "bg-success/[0.08]" : p.current && "bg-ember/[0.06] ring-1 ring-inset ring-ember/55"
+          skippedSet ? "" : set.completed ? "bg-success/[0.08]" : p.current && "bg-white/[0.04] ring-1 ring-inset ring-white/25"
         )}
       >
         <div className="flex flex-col items-center">
@@ -153,7 +153,7 @@ export function SetRow(p: SetRowProps) {
                 : set.completed
                 ? "bg-success/20 text-success"
                 : p.current
-                  ? "font-mono text-ember ring-1 ring-inset ring-ember/70"
+                  ? "font-mono text-foreground"
                   : "font-mono text-text-muted"
             )}
           >

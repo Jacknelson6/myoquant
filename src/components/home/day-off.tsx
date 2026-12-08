@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
-import { useAppStore } from "@/lib/store";
+import { selectRestCheckin, useAppStore } from "@/lib/store";
 import { useProgress } from "@/components/use-progress";
 import { useNow } from "@/lib/use-now";
 import { useToast } from "@/components/toast";
@@ -25,20 +25,34 @@ const CHIP = "min-h-[44px] rounded-full bg-white/[0.06] px-4 text-sm text-foregr
  * True when today is a training day (not one the lifter can skip), not trained and with no Day off yet: the only time
  * "Take the day off" shows. On a day the lifter can skip, the Rest day check-in shows instead, never both.
  */
-export function useCanTakeDayOff(): boolean {
+function useToday() {
   const now = useNow();
   const day = localDay(now);
   const profile = useAppStore((s) => s.profile);
   const mesocycles = useAppStore((s) => s.mesocycles);
   const daySchedule = useAppStore((s) => s.daySchedule);
-  return useMemo(() => {
-    const today = restEligibility(storeSnapshot({ profile, mesocycles, customExercises: [], favoriteExercises: [], customSplits: [],
-      onboardingComplete: true, activeWorkout: null, daySchedule }), now.getTime());
-    // A flexible day (no Training days, a Session still open) offers it too: "not feeling it" is a real answer.
-    return (!today.restEligible || today.flexible) && !today.trainedToday && !today.dayOffToday;
+  const restCheckin = useAppStore(selectRestCheckin(day));
+  const today = useMemo(() => restEligibility(storeSnapshot({ profile, mesocycles, customExercises: [], favoriteExercises: [],
+    customSplits: [], onboardingComplete: true, activeWorkout: null, daySchedule }), now.getTime()),
   // Re-derived when Sessions or days off change or the day rolls over, not on every clock tick.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, mesocycles, daySchedule, day]);
+  [profile, mesocycles, daySchedule, day]);
+  return { today, restCheckedIn: !!restCheckin };
+}
+
+/**
+ * True once today is settled as a rest day and nothing was trained: the lifter skipped it (Day off) or checked in a
+ * rest day. Home then shows tomorrow's workout without a Start button, since the day is already accounted for.
+ */
+export function useRestingToday(): boolean {
+  const { today, restCheckedIn } = useToday();
+  return !today.trainedToday && (today.dayOffToday || restCheckedIn);
+}
+
+export function useCanTakeDayOff(): boolean {
+  const { today, restCheckedIn } = useToday();
+  // A flexible day (no Training days, a Session still open) offers it too: "not feeling it" is a real answer.
+  return (!today.restEligible || today.flexible) && !today.trainedToday && !today.dayOffToday && !restCheckedIn;
 }
 
 /**

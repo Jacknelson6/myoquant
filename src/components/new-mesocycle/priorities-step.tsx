@@ -97,7 +97,7 @@ export function PrioritiesStep({ h, onNext }: { h: MesocycleDraftState; onNext: 
       subtitle="Drag each muscle to a tier, or tap it to move it up one. Skipped muscles are not trained."
       footer={
         <>
-          {!h.hasAssigned && <p className="mb-2 text-center text-xs text-text-muted">Place at least one muscle to continue.</p>}
+          {!h.hasAssigned && <p className="mb-2 hidden text-center text-xs text-text-muted md:block">Place at least one muscle to continue.</p>}
           <Button size="lg" block onClick={next} disabled={!h.hasAssigned}>
             Lay out my days
             <ChevronRight size={16} aria-hidden="true" />

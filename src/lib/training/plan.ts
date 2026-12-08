@@ -233,15 +233,21 @@ export function plannedExercise(exerciseId: string): WorkoutExercise {
 
 const newWorkoutId = () => `workout-${crypto.randomUUID()}`;
 
-/** Planned workouts from builder days (or template days): one per day, scheduled on consecutive days. */
+/** Spread-out default Training days for a week of N workouts, 0 = Monday: rest falls between, not all at the end. */
+export const DEFAULT_WEEKDAYS: Record<number, number[]> = {
+  1: [0], 2: [0, 3], 3: [0, 2, 4], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4], 6: [0, 1, 2, 3, 4, 5], 7: [0, 1, 2, 3, 4, 5, 6],
+};
+
+/** Planned workouts from builder days (or template days): one per day, on the spread-out default Training days. */
 export function workoutsFromDays(
   days: { name: string; exercises: { exerciseId: string }[] }[],
   newId: () => string = newWorkoutId,
 ): Workout[] {
+  const weekdays = DEFAULT_WEEKDAYS[days.length];
   return days.map((day, idx) => ({
     id: newId(),
     name: day.name,
-    dayOfWeek: idx,
+    dayOfWeek: weekdays?.[idx] ?? idx,
     exercises: day.exercises.map((ex) => plannedExercise(ex.exerciseId)),
     completed: false,
   }));

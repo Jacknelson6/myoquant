@@ -1,17 +1,19 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Check, ChevronDown, Lock, Moon, Play } from "lucide-react";
+import { Check, ChevronDown, Lock, Moon } from "lucide-react";
 import { useAppStore, type Mesocycle } from "@/lib/store";
 import { mesocyclePath, type PathNode, type PathWeek } from "@/lib/progress/path";
-import { workoutsForWeek } from "@/lib/training/weeks";
+import { WEEKDAY_SHORT } from "@/lib/training/day-schedule";
 import { expandCollapse, spring, staggerContainer, staggerItem } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { SessionLogSheet, type SessionRef } from "./session-log-sheet";
 
-/** The plan as collapsible weeks; each week lists its Sessions as rows. The current week starts open. */
+/**
+ * The plan as collapsible weeks; each week lists its Sessions as rows with their day, and the current week starts
+ * open. A view of the plan only: workouts start from the Workout tab.
+ */
 export function MesocyclePath({ meso }: { meso: Mesocycle }) {
   const reduce = useReducedMotion();
   const activeWorkout = useAppStore((s) => s.activeWorkout);
@@ -24,7 +26,6 @@ export function MesocyclePath({ meso }: { meso: Mesocycle }) {
     setSeenWeek(currentWeek);
     if (currentWeek) setOpen((prev) => new Set(prev).add(currentWeek));
   }
-  const router = useRouter();
   // The opened finished Session; the last one stays rendered while the sheet slides away.
   const [logOpen, setLogOpen] = useState(false);
   const [logSession, setLogSession] = useState<SessionRef | null>(null);
@@ -40,18 +41,6 @@ export function MesocyclePath({ meso }: { meso: Mesocycle }) {
       else next.add(week);
       return next;
     });
-
-  // Same routes as the dashboard: resume the live Workout, or start the next one.
-  const go = () => router.push(path.current?.resume ? "/workout" : "/workout?start=1");
-  // This week's other open workouts start directly, the same way Today's picker does. Never while a workout is open.
-  const requestStart = useAppStore((s) => s.requestStart);
-  const canStartOpen = meso.active && !activeWorkout && !!path.current;
-  const startOpen = (node: PathNode) => {
-    const workout = workoutsForWeek(meso, node.week).find((w) => w.id === node.workoutId);
-    if (!workout) return;
-    requestStart({ ...workout, targetWeek: node.week });
-    router.push("/workout");
-  };
 
   return (
     <motion.div
@@ -71,14 +60,7 @@ export function MesocyclePath({ meso }: { meso: Mesocycle }) {
             <ul className="divide-y divide-white/[0.07] border-t border-white/[0.07]">
               {week.nodes.map((node) => (
                 <li key={node.workoutId}>
-                  <SessionRow
-                    node={node}
-                    xp={path.xp}
-                    resume={!!path.current?.resume}
-                    onStart={go}
-                    onOpen={() => openLog(node)}
-                    onStartOpen={canStartOpen && node.state === "open" && node.week === path.current?.week ? () => startOpen(node) : undefined}
-                  />
+                  <SessionRow node={node} date={dateOf(week, node)} resume={!!path.current?.resume} onOpen={() => openLog(node)} />
                 </li>
               ))}
             </ul>
@@ -115,6 +97,7 @@ function WeekCard({
         <span id={`path-week-${week.week}`} className="text-base font-medium text-foreground">
           {week.deload ? `Week ${week.week}: deload` : `Week ${week.week}`}
         </span>
+        {week.dates && <span className="text-sm tabular-nums text-text-muted">{rangeLabel(week.dates)}</span>}
         {week.state === "done" ? (
           <Check size={16} className="shrink-0 text-ember" aria-label="Week done" />
         ) : week.state === "current" ? (
@@ -143,40 +126,45 @@ function WeekCard({
   );
 }
 
-function SessionRow({ node, xp, resume, onStart, onOpen, onStartOpen }: {
-  node: PathNode; xp: number; resume: boolean; onStart: () => void; onOpen: () => void;
-  /** Set for this week's other open workouts when they can start now. */
-  onStartOpen?: () => void;
-}) {
-  const reduce = useReducedMotion();
+const MONTH_DAY = { month: "short", day: "numeric" } as const;
 
-  if (node.state === "current") {
-    return (
-      <motion.button
-        type="button"
-        onClick={onStart}
-        aria-label={`${resume ? "Resume" : "Start"} ${node.name}, plus ${xp} XP`}
-        className="flex min-h-[52px] w-full items-center gap-3 bg-ember/[0.08] px-4 text-left"
-        whileTap={reduce ? undefined : { scale: 0.98 }}
-        transition={spring.snappy}
-      >
-        <span className="min-w-0 flex-1 truncate text-base font-medium text-foreground">{node.name}</span>
-        <span className="flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-b from-ember to-ember-deep px-3.5 text-xs font-semibold text-background shadow-[0_0_16px_var(--color-ember-glow)]">
-          {node.deload ? <Moon size={13} aria-hidden="true" /> : <Play size={12} aria-hidden="true" className="fill-current" />}
-          {resume ? "Resume" : "Start"}
-        </span>
-      </motion.button>
-    );
-  }
+/** "Dec 7 – 13", or "Nov 30 – Dec 6" across a month, or "Dec 7" for one day. */
+function rangeLabel({ from, to }: { from: number; to: number }): string {
+  const a = new Date(from), b = new Date(to);
+  if (from === to) return a.toLocaleDateString("en-US", MONTH_DAY);
+  const end = a.getMonth() === b.getMonth() ? String(b.getDate()) : b.toLocaleDateString("en-US", MONTH_DAY);
+  return `${a.toLocaleDateString("en-US", MONTH_DAY)} – ${end}`;
+}
 
+/** The calendar date a row stands for: when it was logged, or its day in a week that has dates. */
+function dateOf(week: PathWeek, node: PathNode): number | null {
+  if (node.doneAt) return node.doneAt;
+  if (!week.dates || node.state === "skipped") return null;
+  const d = new Date(week.dates.from);
+  d.setDate(d.getDate() + node.day);
+  return d.getTime();
+}
+
+/** The day column: weekday, and the date under it when known. */
+function DayCell({ day, date, muted }: { day: number; date: number | null; muted?: boolean }) {
+  return (
+    <span className={cn("flex w-9 shrink-0 flex-col items-center leading-none", muted ? "text-text-disabled" : "text-text-muted")}>
+      <span className="text-xs font-medium uppercase tracking-[0.06em]">{WEEKDAY_SHORT[date ? (new Date(date).getDay() + 6) % 7 : day]}</span>
+      {date && <span className="mt-1 text-base tabular-nums text-foreground/85">{new Date(date).getDate()}</span>}
+    </span>
+  );
+}
+
+function SessionRow({ node, date, resume, onOpen }: { node: PathNode; date: number | null; resume: boolean; onOpen: () => void }) {
   if (node.state === "done") {
     return (
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`${node.name}, done. Show what you logged`}
-        className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left transition-colors pointer-fine:hover:bg-white/[0.04] active:bg-white/[0.06]"
+        aria-label={`${node.name}, done${date ? ` ${new Date(date).toLocaleDateString("en-US", { weekday: "long", ...MONTH_DAY })}` : ""}. Show what you logged`}
+        className="flex min-h-[56px] w-full items-center gap-3 px-4 text-left transition-colors pointer-fine:hover:bg-white/[0.04] active:bg-white/[0.06]"
       >
+        <DayCell day={node.day} date={date} />
         <span className="min-w-0 flex-1 truncate text-base text-foreground">{node.name}</span>
         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ember/15 text-ember">
           <Check size={14} aria-hidden="true" />
@@ -185,48 +173,26 @@ function SessionRow({ node, xp, resume, onStart, onOpen, onStartOpen }: {
     );
   }
 
-  if (onStartOpen) {
-    return (
-      <motion.button
-        type="button"
-        onClick={onStartOpen}
-        aria-label={`Start ${node.name}`}
-        className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left transition-colors pointer-fine:hover:bg-white/[0.04]"
-        whileTap={reduce ? undefined : { scale: 0.98 }}
-        transition={spring.snappy}
-      >
-        <span className="min-w-0 flex-1 truncate text-base text-foreground/85">{node.name}</span>
-        <span className="flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full bg-white/[0.06] px-3.5 text-xs font-semibold text-foreground">
-          {node.deload ? <Moon size={13} aria-hidden="true" /> : <Play size={12} aria-hidden="true" className="fill-current" />}
-          Start
-        </span>
-      </motion.button>
-    );
-  }
-
-  if (node.state === "skipped") {
-    return (
-      <div role="img" aria-label={`${node.name}, skipped`} className="flex min-h-[52px] items-center gap-3 px-4">
-        <span className="min-w-0 flex-1 truncate text-base text-text-muted">{node.name}</span>
-        <span className="status-label shrink-0 text-text-muted">Skipped</span>
-      </div>
-    );
-  }
-
+  const current = node.state === "current";
   const label = `${node.name}, ${node.deload ? "deload, " : ""}${
-    node.state === "locked" ? "not yet" : "to do"
+    current ? (resume ? "in progress" : "up next") : node.state === "skipped" ? "skipped" : node.state === "locked" ? "not yet" : "to do"
   }`;
   return (
-    <div role="img" aria-label={label} className="flex min-h-[52px] items-center gap-3 px-4">
+    <div role="img" aria-label={label} className={cn("flex min-h-[56px] items-center gap-3 px-4", current && "bg-ember/[0.08]")}>
+      <DayCell day={node.day} date={date} muted={node.state === "locked"} />
       <span
         className={cn(
           "min-w-0 flex-1 truncate text-base",
-          node.state === "locked" ? "text-text-disabled" : "text-text-muted",
+          current ? "font-medium text-foreground" : node.state === "locked" ? "text-text-disabled" : "text-text-muted",
         )}
       >
         {node.name}
       </span>
-      {node.state === "locked" ? (
+      {current ? (
+        <span className="status-label shrink-0 text-ember">{resume ? "In progress" : "Up next"}</span>
+      ) : node.state === "skipped" ? (
+        <span className="status-label shrink-0 text-text-muted">Skipped</span>
+      ) : node.state === "locked" ? (
         <Lock size={14} className="shrink-0 text-text-disabled" aria-hidden="true" />
       ) : node.deload ? (
         <Moon size={14} className="shrink-0 text-text-muted" aria-hidden="true" />

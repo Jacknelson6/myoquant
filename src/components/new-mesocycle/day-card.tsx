@@ -5,24 +5,23 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ChevronDown, Ellipsis, GripVertical, Plus, X } from "lucide-react";
+import { ChevronDown, GripVertical, Minus, Plus, X } from "lucide-react";
 import { ALL_MUSCLE_GROUPS } from "@/lib/store";
-import { Chip } from "@/components/ui";
+import { Chip, IconButton, Segmented } from "@/components/ui";
 import { getExerciseById } from "@/lib/exercises";
-import type { DayDraft, ExerciseDraft } from "@/lib/training/draft";
+import { MINUTES_PER_SET, MIN_SETS, setsRoom, type DayDraft, type ExerciseDraft } from "@/lib/training/draft";
+import { WEEKDAY_LONG, WEEKDAY_SHORT } from "@/lib/training/day-schedule";
 import { expandCollapse } from "@/lib/motion";
 import { plural } from "./labels";
 import type { MesocycleDraftState } from "./use-mesocycle-draft";
-import { ExerciseDetailSheet, ExerciseInfoButton } from "@/components/exercises/exercise-detail";
 
 const exerciseName = (id: string) => getExerciseById(id)?.name ?? "Unknown exercise";
 
-function ExerciseRow({ ex, onOpen }: { ex: ExerciseDraft; onOpen: () => void }) {
+/** One exercise in a day: drag to reorder, sets right on the row, tap the name for how-to, swap and remove. */
+function ExerciseRow({ ex, room, onOpen, onSets }: { ex: ExerciseDraft; room: number; onOpen: () => void; onSets: (sets: number) => void }) {
   const reduce = useReducedMotion();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: ex.key });
   const name = exerciseName(ex.exerciseId);
-  const [info, setInfo] = useState(false);
-  const exercise = getExerciseById(ex.exerciseId);
   return (
     <li
       ref={setNodeRef}
@@ -35,38 +34,39 @@ function ExerciseRow({ ex, onOpen }: { ex: ExerciseDraft; onOpen: () => void }) 
         {...attributes}
         {...listeners}
         aria-label={`Reorder ${name}`}
-        className="flex h-11 w-11 shrink-0 cursor-grab touch-none items-center justify-center text-text-disabled active:cursor-grabbing"
+        className="flex h-11 w-10 shrink-0 cursor-grab touch-none items-center justify-center text-text-disabled active:cursor-grabbing"
       >
         <GripVertical size={16} aria-hidden="true" />
       </button>
-      <button type="button" onClick={onOpen} className="flex min-h-[52px] min-w-0 flex-1 items-center gap-2 py-2 text-left">
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{name}</span>
-          <span className="block text-xs text-text-muted">{ex.muscle} · {plural(ex.sets, "set")}</span>
-        </span>
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center text-text-muted" aria-hidden="true">
-          <Ellipsis size={18} />
-        </span>
+      <button type="button" onClick={onOpen} aria-haspopup="dialog" className="min-h-[52px] min-w-0 flex-1 py-2 text-left">
+        <span className="line-clamp-2 text-sm font-medium leading-snug">{name}</span>
+        <span className="block text-xs text-text-muted">{ex.muscle}</span>
       </button>
-      {exercise && (
-        <>
-          <ExerciseInfoButton name={name} onOpen={() => setInfo(true)} />
-          <ExerciseDetailSheet exercise={info ? exercise : null} onClose={() => setInfo(false)} />
-        </>
-      )}
+      <div className="flex shrink-0 items-center" role="group" aria-label={`${name} sets`}>
+        <IconButton label="One set fewer" disabled={ex.sets <= MIN_SETS} onClick={() => onSets(ex.sets - 1)} className="h-11 w-11 disabled:opacity-30">
+          <Minus size={14} aria-hidden="true" />
+        </IconButton>
+        <span className="w-11 text-center text-sm tabular-nums" aria-live="polite">{plural(ex.sets, "set")}</span>
+        <IconButton label="One set more" disabled={ex.sets >= room} onClick={() => onSets(ex.sets + 1)} className="h-11 w-11 disabled:opacity-30">
+          <Plus size={14} aria-hidden="true" />
+        </IconButton>
+      </div>
     </li>
   );
 }
 
+const WEEKDAY_OPTIONS = WEEKDAY_SHORT.map((d, i) => ({ value: String(i), label: d.slice(0, 1), ariaLabel: WEEKDAY_LONG[i] }));
+
 interface DayCardProps {
   h: MesocycleDraftState;
   day: DayDraft;
-  index: number;
+  /** Its Training day, 0 = Monday (picked, or the default spread). */
+  weekday: number;
   canRemove: boolean;
 }
 
-/** One Workout in the draft: name, muscles and exercises. The same card for every way of starting. */
-export function DayCard({ h, day, index, canRemove }: DayCardProps) {
+/** One Workout in the draft: its weekday, name, muscles and exercises. The same card for every way of starting. */
+export function DayCard({ h, day, weekday, canRemove }: DayCardProps) {
   const reduce = useReducedMotion();
   const expanded = h.expandedDayId === day.id;
   const [addingMuscle, setAddingMuscle] = useState(false);
@@ -76,7 +76,8 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
   );
 
   const sets = day.exercises.reduce((sum, e) => sum + e.sets, 0);
-  const label = day.name.trim() || `Day ${index + 1}`;
+  const peak = h.summary?.days.find((d) => d.id === day.id)?.peakSets ?? sets;
+  const label = day.name.trim() || WEEKDAY_LONG[weekday];
   const otherMuscles = ALL_MUSCLE_GROUPS.filter((m) => !day.muscles.includes(m));
   const bodyId = `day-body-${day.id}`;
 
@@ -95,8 +96,8 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
         aria-controls={bodyId}
         className="flex w-full items-center gap-3 px-4 py-3 text-left"
       >
-        <span className="num-display flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-base" aria-hidden="true">
-          {index + 1}
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-xs font-medium uppercase tracking-[0.06em]" aria-label={WEEKDAY_LONG[weekday]}>
+          {WEEKDAY_SHORT[weekday]}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-base font-medium">{label}</span>
@@ -104,10 +105,10 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
             {day.exercises.length === 0 ? (
               <>
                 {day.muscles.length > 0 && `${day.muscles.join(", ")} · `}
-                <span className="text-warning">No exercises yet</span>
+                No exercises yet
               </>
             ) : (
-              `${plural(day.exercises.length, "exercise")} · ${plural(sets, "set")}`
+              `${plural(day.exercises.length, "exercise")} · ${plural(sets, "set")} · ${peak > sets ? `${sets * MINUTES_PER_SET} to ${peak * MINUTES_PER_SET}` : `about ${sets * MINUTES_PER_SET}`} min`
             )}
           </span>
         </span>
@@ -122,13 +123,18 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
             className="overflow-hidden"
           >
             <div className="space-y-5 px-4 pb-4 pt-1">
+              <div>
+                <p className="mb-1.5 text-xs text-text-muted">Day</p>
+                <Segmented id={`day-weekday-${day.id}`} label={`${label} is on`} options={WEEKDAY_OPTIONS}
+                  value={String(weekday)} onChange={(v) => h.setDayWeekday(day.id, Number(v))} />
+              </div>
               <label className="block">
                 <span className="mb-1.5 block text-xs text-text-muted">Day name</span>
                 <input
                   type="text"
                   value={day.name}
                   onChange={(e) => h.renameDay(day.id, e.target.value)}
-                  placeholder={`Day ${index + 1}`}
+                  placeholder={WEEKDAY_LONG[weekday]}
                   className="h-11 w-full rounded-[16px] border border-white/[0.1] bg-white/[0.04] px-3.5 text-base text-foreground placeholder:text-text-muted focus:border-white/30"
                 />
               </label>
@@ -184,7 +190,8 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
                     <SortableContext items={day.exercises.map((e) => e.key)} strategy={verticalListSortingStrategy}>
                       <ul className="space-y-1.5" aria-label={`${label} exercises`}>
                         {day.exercises.map((ex) => (
-                          <ExerciseRow key={ex.key} ex={ex} onOpen={() => h.setExerciseMenu({ dayId: day.id, exerciseKey: ex.key })} />
+                          <ExerciseRow key={ex.key} ex={ex} room={setsRoom(day, ex.key)} onOpen={() => h.setExerciseMenu({ dayId: day.id, exerciseKey: ex.key })}
+                            onSets={(n) => h.setSets(day.id, ex.key, n)} />
                         ))}
                       </ul>
                     </SortableContext>

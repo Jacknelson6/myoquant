@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronLeft, X } from "lucide-react";
 import { Button, IconButton, Sheet } from "@/components/ui";
 import { useToast } from "@/components/toast";
 import { slideTransition, slideVariants } from "@/lib/motion";
 import { useHistoryLayer } from "@/lib/use-history-layer";
+import type { MuscleGroup } from "@/lib/store";
 import { useMesocycleDraft } from "./use-mesocycle-draft";
 import { StartStep } from "./start-step";
 import { PrioritiesStep } from "./priorities-step";
@@ -39,6 +40,13 @@ export function NewMesocycleFlow({ initial = "start", onClose, onCreated }: NewM
   const { showToast } = useToast();
   const reduce = useReducedMotion();
   const [step, setStep] = useState<Step>(initial === "auto" ? "priorities" : initial === "manual" ? "days" : "start");
+  // On Days the sticky volume strip sits under the header: drop toasts below it so an undo never covers the sets.
+  useEffect(() => {
+    if (step !== "days") return;
+    const root = document.documentElement;
+    root.style.setProperty("--toast-offset", "116px");
+    return () => { root.style.removeProperty("--toast-offset"); };
+  }, [step]);
   const [direction, setDirection] = useState(1);
   const [confirmClose, setConfirmClose] = useState(false);
 
@@ -81,8 +89,17 @@ export function NewMesocycleFlow({ initial = "start", onClose, onCreated }: NewM
     else onCreated(result.mesocycle.id);
   }
 
-  /** From an issue on the review step: open the day it names. */
-  function fixDay(dayId: string) {
+  /** From the review step: open the day it names, and with a muscle, the picker for it. */
+  function fixDay(dayId: string, muscle?: MuscleGroup) {
+    h.setExpandedDayId(dayId);
+    if (muscle) h.setPicker({ mode: "add", dayId, muscle });
+    go("days");
+  }
+
+  /** From the review step on a crowded week: a new day for the muscles that ran out of room, opened on the Days step. */
+  function addDayFor(muscles: MuscleGroup[]) {
+    const dayId = h.addDayFor(muscles);
+    if (!dayId) return;
     h.setExpandedDayId(dayId);
     go("days");
   }
@@ -145,7 +162,7 @@ export function NewMesocycleFlow({ initial = "start", onClose, onCreated }: NewM
               <PrioritiesStep h={h} onNext={() => { h.buildDaysFromPriorities(); go("days"); }} />
             )}
             {step === "days" && h.draft && <DaysStep h={h} onNext={() => go("review")} />}
-            {step === "review" && h.draft && <ReviewStep h={h} onCreate={create} onFixDay={fixDay} />}
+            {step === "review" && h.draft && <ReviewStep h={h} onCreate={create} onFixDay={fixDay} onAddDayFor={addDayFor} />}
           </motion.div>
         </AnimatePresence>
       </div>
