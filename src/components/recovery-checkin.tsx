@@ -6,8 +6,7 @@ import { X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { getExerciseById } from "@/lib/exercises";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui";
-import { layoutSpring } from "@/lib/motion";
+import { Button, Segmented, Switch } from "@/components/ui";
 import type { MuscleGroup, RecoveryCheckIn, Soreness, Workout } from "@/lib/training/types";
 import { useTrainerLesson } from "@/components/trainer/use-trainer-lesson";
 import { LEVEL_WORDS, localDay, readinessHoldsLoad, todaysReadiness } from "@/lib/training/recovery";
@@ -51,18 +50,9 @@ function RecoveryRow({ ignore, onIgnore }: { ignore: boolean; onIgnore: (v: bool
       </p>
       {holds && !ignore && <p className="mt-0.5 text-xs text-text-muted">Weights hold today</p>}
       {(reading.level === "low" || reading.level === "very_low") && (
-        <button
-          type="button"
-          role="switch"
-          aria-checked={ignore}
-          onClick={() => onIgnore(!ignore)}
-          className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-3 text-left text-sm text-foreground/85 outline-none focus-visible:ring-2 focus-visible:ring-accent-text"
-        >
+        <Switch checked={ignore} onChange={onIgnore} className="mt-1">
           Ignore today
-          <span className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors duration-150", ignore ? "bg-accent-text" : "bg-white/15")} aria-hidden="true">
-            <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white transition-[left] duration-150 motion-reduce:transition-none", ignore ? "left-[18px]" : "left-0.5")} />
-          </span>
-        </button>
+        </Switch>
       )}
     </div>
   );
@@ -175,34 +165,13 @@ export function RecoveryCheckInSheet() {
             return (
               <div key={m}>
                 <p className="mb-1.5 text-sm text-text-muted">{m}</p>
-                <div role="radiogroup" aria-label={`${m} soreness`} className="grid grid-cols-3 gap-1 rounded-full bg-white/[0.05] p-1">
-                  {OPTIONS.map((o) => {
-                    const on = selected === o.value;
-                    return (
-                      <button
-                        key={o.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        onClick={() => setCheckIn((c) => ({ ...c, [m]: o.value }))}
-                        className={cn(
-                          "relative min-h-[44px] rounded-full px-1.5 text-sm font-medium outline-none transition-[color,transform] duration-150 ease-out pointer-coarse:active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-accent-text",
-                          on ? "text-foreground" : "text-text-muted pointer-fine:hover:text-foreground"
-                        )}
-                      >
-                        {on && (
-                          <motion.span
-                            layoutId={`checkin-thumb-${m}`}
-                            className="absolute inset-0 rounded-full bg-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
-                            transition={reduceMotion ? { duration: 0 } : layoutSpring}
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="relative">{o.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <Segmented
+                  id={`checkin-${m}`}
+                  label={`${m} soreness`}
+                  value={String(selected)}
+                  onChange={(v) => setCheckIn((c) => ({ ...c, [m]: Number(v) as Soreness }))}
+                  options={OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
+                />
               </div>
             );
           })}

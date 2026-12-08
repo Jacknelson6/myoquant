@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { safeRedirectPath } from "@/lib/safe-redirect";
 import { MyoquantMark } from "@/components/brand";
-import { Button } from "@/components/ui";
+import { Button, IconButton } from "@/components/ui";
 import { enterLocalMode, isLocalMode } from "@/lib/local-mode";
 
 type AuthView = "welcome" | "signup" | "signin" | "magic-link-sent" | "confirm-email" | "forgot" | "reset-sent" | "new-password";
@@ -354,13 +354,10 @@ export default function AuthPage() {
               exit="exit"
               className="w-full max-w-sm"
             >
-              <button
-                onClick={() => { resetError(); setView("welcome"); }}
-                className="-ml-3 mb-8 flex min-h-[44px] min-w-[44px] items-center gap-2 px-3 text-sm text-text-muted active:text-foreground transition-colors"
-              >
+              <Button variant="ghost" size="sm" onClick={() => { resetError(); setView("welcome"); }} className="-ml-3 mb-8 px-3 text-text-muted">
                 <ArrowLeft size={18} />
                 Back
-              </button>
+              </Button>
 
               <h1 className="text-title font-normal tracking-[-0.02em] mb-8 md:mb-2">Create your free account</h1>
               <p className="hidden text-sm text-text-muted mb-8 md:block">Your plan, sets and progress back up and sync to every device.</p>
@@ -415,15 +412,15 @@ export default function AuthPage() {
                       aria-describedby={error ? "signup-error" : undefined}
                       className="w-full min-h-[48px] rounded-[16px] bg-surface border border-border pl-11 pr-12 text-sm text-foreground placeholder:text-text-muted focus:border-accent transition-colors"
                     />
-                    <button
-                      type="button"
+                    <IconButton
+                      tone="subtle"
                       onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      label={showPassword ? "Hide password" : "Show password"}
                       aria-pressed={showPassword}
-                      className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-text-muted transition-colors active:text-foreground"
+                      className="absolute right-1 top-1/2 -translate-y-1/2"
                     >
                       {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
-                    </button>
+                    </IconButton>
                   </div>
                 </div>
               </div>
@@ -470,13 +467,10 @@ export default function AuthPage() {
               exit="exit"
               className="w-full max-w-sm"
             >
-              <button
-                onClick={() => { resetError(); setView("welcome"); }}
-                className="-ml-3 mb-8 flex min-h-[44px] min-w-[44px] items-center gap-2 px-3 text-sm text-text-muted active:text-foreground transition-colors"
-              >
+              <Button variant="ghost" size="sm" onClick={() => { resetError(); setView("welcome"); }} className="-ml-3 mb-8 px-3 text-text-muted">
                 <ArrowLeft size={18} />
                 Back
-              </button>
+              </Button>
 
               <h1 className="text-title font-normal tracking-[-0.02em] mb-8 md:mb-2">Welcome back</h1>
               <p className="hidden text-sm text-text-muted mb-8 md:block">Sign in to your account</p>
@@ -591,12 +585,9 @@ export default function AuthPage() {
                 Click the link in the email to sign in.
               </p>
 
-              <button
-                onClick={() => { resetError(); setView("signin"); }}
-                className="mt-10 flex h-12 w-full items-center justify-center rounded-[16px] border border-border text-sm font-medium text-foreground transition-colors active:bg-surface"
-              >
+              <Button variant="outline" block onClick={() => { resetError(); setView("signin"); }} className="mt-10">
                 Back to sign in
-              </button>
+              </Button>
             </motion.div>
           )}
 
@@ -633,25 +624,19 @@ export default function AuthPage() {
                 Wrong email? Change it
               </button>
 
-              <button
-                onClick={() => { resetError(); setView("signin"); }}
-                className="mt-10 flex h-12 w-full items-center justify-center rounded-[16px] border border-border text-sm font-medium text-foreground transition-colors active:bg-surface"
-              >
+              <Button variant="outline" block onClick={() => { resetError(); setView("signin"); }} className="mt-10">
                 Back to sign in
-              </button>
+              </Button>
             </motion.div>
           )}
 
           {/* ── Forgot password ───────────────────────────────── */}
           {shownView === "forgot" && (
             <motion.div key="forgot" variants={viewVariants} initial="initial" animate="animate" exit="exit" className="w-full max-w-sm">
-              <button
-                onClick={() => { resetError(); setView("signin"); }}
-                className="-ml-3 mb-8 flex min-h-[44px] min-w-[44px] items-center gap-2 px-3 text-sm text-text-muted active:text-foreground transition-colors"
-              >
+              <Button variant="ghost" size="sm" onClick={() => { resetError(); setView("signin"); }} className="-ml-3 mb-8 px-3 text-text-muted">
                 <ArrowLeft size={18} />
                 Back
-              </button>
+              </Button>
               <h1 className="text-title font-normal tracking-[-0.02em] mb-2">Reset your password</h1>
               <p className="text-sm text-text-muted mb-8">We&apos;ll email you a link to set a new one.</p>
               <label htmlFor="forgot-email" className="mb-1.5 block text-sm font-medium text-foreground">Email address</label>
@@ -705,12 +690,9 @@ export default function AuthPage() {
               <p className="mt-3 text-sm text-text-muted leading-relaxed">
                 If <span className="font-medium text-foreground">{sentEmail}</span> has an account, a reset link is on its way. It works once and expires in an hour.
               </p>
-              <button
-                onClick={() => { resetError(); setView("signin"); }}
-                className="mt-10 flex h-12 w-full items-center justify-center rounded-[16px] border border-border text-sm font-medium text-foreground transition-colors active:bg-surface"
-              >
+              <Button variant="outline" block onClick={() => { resetError(); setView("signin"); }} className="mt-10">
                 Back to sign in
-              </button>
+              </Button>
             </motion.div>
           )}
 

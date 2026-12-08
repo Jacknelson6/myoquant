@@ -7,6 +7,7 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronDown, Ellipsis, GripVertical, Plus, X } from "lucide-react";
 import { ALL_MUSCLE_GROUPS } from "@/lib/store";
+import { Chip } from "@/components/ui";
 import { getExerciseById } from "@/lib/exercises";
 import type { DayDraft, ExerciseDraft } from "@/lib/training/draft";
 import { expandCollapse } from "@/lib/motion";
@@ -136,40 +137,34 @@ export function DayCard({ h, day, index, canRemove }: DayCardProps) {
                 <p className="mb-2 text-xs text-text-muted">Muscles</p>
                 <div className="flex flex-wrap gap-1.5">
                   {day.muscles.map((m) => (
-                    <button
+                    <Chip
                       key={m}
-                      type="button"
+                      selected
                       onClick={() => h.toggleMuscle(day.id, m)}
                       aria-label={`Remove ${m} and its exercises from ${label}`}
-                      className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/[0.16] bg-white/[0.08] px-3.5 text-sm font-medium active:scale-[0.96]"
+                      className="gap-1.5 font-medium"
                     >
                       {m}
                       <X size={12} className="text-text-muted" aria-hidden="true" />
-                    </button>
+                    </Chip>
                   ))}
                   {otherMuscles.length > 0 && (
-                    <button
-                      type="button"
+                    <Chip
                       onClick={() => setAddingMuscle((o) => !o)}
                       aria-expanded={addingMuscle}
-                      className="flex min-h-[44px] items-center gap-1.5 rounded-full border border-dashed border-white/[0.18] px-3.5 text-sm text-text-muted active:scale-[0.96]"
+                      className="gap-1.5 border border-dashed border-white/[0.18] bg-transparent font-normal"
                     >
                       <Plus size={13} aria-hidden="true" />
                       {day.muscles.length === 0 ? "Add a muscle" : "Add"}
-                    </button>
+                    </Chip>
                   )}
                 </div>
                 {addingMuscle && otherMuscles.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5 rounded-[16px] border border-white/[0.08] bg-black/20 p-2">
                     {otherMuscles.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => { h.toggleMuscle(day.id, m); setAddingMuscle(false); }}
-                        className="min-h-[44px] rounded-full bg-white/[0.05] px-3.5 text-sm text-foreground/85 active:scale-[0.96]"
-                      >
+                      <Chip key={m} onClick={() => { h.toggleMuscle(day.id, m); setAddingMuscle(false); }} className="font-normal">
                         {m}
-                      </button>
+                      </Chip>
                     ))}
                   </div>
                 )}

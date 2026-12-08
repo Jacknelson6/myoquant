@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { completeSession, prepareSession } from "../src/lib/training/lifecycle.ts";
 import { READINESS_HOLD_REASON } from "../src/lib/training/engine/progression.ts";
-import { dayBefore, levelFor, readinessHoldsLoad, readinessSnapshot, type RecoveryDay } from "../src/lib/training/recovery.ts";
+import { dayBefore, hrvBaseline, levelFor, readinessHoldsLoad, readinessSnapshot, type RecoveryDay } from "../src/lib/training/recovery.ts";
 import { getExerciseById } from "../src/lib/exercises.ts";
 import type { Mesocycle, ReadinessSnapshot, UserProfile, WorkoutExercise, WorkoutSet } from "../src/lib/training/types.ts";
 import { fixtureMesocycle, fixtureSnapshot, NOW } from "./fixtures.ts";
@@ -106,4 +106,17 @@ test("the completed-session record carries the readiness snapshot into the train
   assert.deepEqual(done.record.readiness, reading("low"));
   const plain = start(undefined);
   assert.equal("readiness" in completeSession({ meso: plain.meso, workout: plain.workout, now: NOW }).record, false);
+});
+
+test("an HRV night well under the lifter's own baseline caps an otherwise normal day at low", () => {
+  const hist = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"].map(
+    (day) => ({ day, provider: "oura" as const, readinessScore: 80, hrvMs: 60 }));
+  assert.equal(hrvBaseline(hist, "2026-12-06"), 60);
+  assert.equal(hrvBaseline(hist.slice(0, 4), "2026-12-06"), undefined, "too few readings");
+  const dip = { day: "2026-12-06", provider: "oura" as const, readinessScore: 88, hrvMs: 40 };
+  assert.equal(levelFor(dip), "good");
+  assert.equal(levelFor(dip, 60), "low");
+  assert.equal(levelFor({ ...dip, hrvMs: 50 }, 60), "good", "a small dip changes nothing");
+  assert.equal(readinessSnapshot([...hist, dip], "2026-12-06")?.level, "low");
+  assert.equal(levelFor({ ...dip, readinessScore: 50 }, 60), "very_low", "the baseline never lifts a day");
 });

@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
-import { ChevronLeft, MoreHorizontal } from "lucide-react";
-import { spring, staggerContainer, staggerItem } from "@/lib/motion";
+import { MoreHorizontal } from "lucide-react";
+import { spring } from "@/lib/motion";
 import { useAppStore, type MuscleGroup, ALL_MUSCLE_GROUPS } from "@/lib/store";
 import { useEffectiveLandmarks } from "@/components/use-landmarks";
 import { calculateVolumeProgression } from "@/lib/volume-calc";
@@ -16,14 +16,13 @@ import { CountUp } from "./count-up";
 import { MesocyclePath } from "./mesocycle-path";
 import { TrainingDays } from "./workout/day-picker";
 import { PlanActions } from "./plan-actions";
-import { IconButton, Sheet, Segmented, StatusDot } from "@/components/ui";
+import { IconButton, Sheet, Segmented, StatusDot, SubPage } from "@/components/ui";
 
 type Tab = "path" | "volume";
 const TAB_ORDER: Tab[] = ["path", "volume"];
 
 const TAB_EASE = [0.32, 0.72, 0, 1] as const;
 /** Sticky top bar height, not counting the safe area. */
-const BAR_HEIGHT = 52;
 /** Tab panels slide toward the tab you picked and crossfade. `custom` is the direction (+1 right, -1 left, 0 none). */
 const tabPanel: Variants = {
   enter: (dir: number) => ({ opacity: 0, x: dir * 28 }),
@@ -58,17 +57,6 @@ export function MesocycleDetail({ mesocycleId, onBack, onOpenPlan }: MesocycleDe
     setOpenMuscle(muscle);
   };
 
-  // iOS large title: once the big title scrolls under the bar, the bar turns to glass and shows a small title.
-  const [titleEl, setTitleEl] = useState<HTMLHeadingElement | null>(null);
-  const [titleGone, setTitleGone] = useState(false);
-  useEffect(() => {
-    if (!titleEl) return;
-    const io = new IntersectionObserver(([entry]) => setTitleGone(!entry.isIntersecting), {
-      rootMargin: `-${BAR_HEIGHT}px 0px 0px 0px`,
-    });
-    io.observe(titleEl);
-    return () => io.disconnect();
-  }, [titleEl]);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const handleVolumeChange = useCallback(
@@ -125,50 +113,24 @@ export function MesocycleDetail({ mesocycleId, onBack, onOpenPlan }: MesocycleDe
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 100 }}
       transition={spring.smooth}
-      className="min-h-screen"
+      className="min-h-dvh"
     >
-      {/* Sticky top bar: back stays pinned; the small title fades in once the large one scrolls away */}
-      <div className="sticky top-0 z-[var(--z-sticky)] -mt-[env(safe-area-inset-top)] pt-[env(safe-area-inset-top)]">
-        <motion.div
-          aria-hidden="true"
-          className="absolute inset-0 border-b border-white/[0.08] bg-background/70 backdrop-blur-xl backdrop-saturate-150"
-          initial={false}
-          animate={{ opacity: titleGone ? 1 : 0 }}
-          transition={{ duration: reduce ? 0 : 0.18 }}
-        />
-        <div className="relative flex items-center gap-2 px-4" style={{ height: BAR_HEIGHT }}>
-          <IconButton label="Back" onClick={onBack}>
-            <ChevronLeft size={20} />
-          </IconButton>
-          <motion.p
-            aria-hidden={!titleGone}
-            className="pointer-events-none absolute inset-x-16 truncate text-center text-base font-medium"
-            initial={false}
-            animate={{ opacity: titleGone ? 1 : 0, y: reduce || titleGone ? 0 : 6 }}
-            transition={{ duration: reduce ? 0 : 0.2, ease: TAB_EASE }}
-          >
-            {mesocycle.name}
-          </motion.p>
-          <IconButton label="Plan options" className="ml-auto" onClick={() => setMenuOpen(true)}>
+      <SubPage
+        enter={false}
+        onBack={onBack}
+        title={mesocycle.name}
+        trailing={
+          <IconButton label="Plan options" onClick={() => setMenuOpen(true)}>
             <MoreHorizontal size={20} />
           </IconButton>
-        </div>
-      </div>
-
-      {/* Large title on its own line so it never squeezes */}
-      <motion.div
-        className="px-4 pt-2 pb-4"
-        variants={staggerContainer(0.05, 0.05)}
-        initial={reduce ? false : "hidden"}
-        animate="visible"
+        }
+        subtitle={
+          <span className="flex flex-wrap items-center gap-x-2">
+            {mesocycle.split} · {mesocycle.durationWeeks} weeks
+            {mesocycle.active && <StatusDot tone="good">Active</StatusDot>}
+          </span>
+        }
       >
-        <motion.h1 ref={setTitleEl} variants={staggerItem} className="text-title font-normal leading-tight tracking-[-0.02em] [overflow-wrap:anywhere]">{mesocycle.name}</motion.h1>
-        <motion.p variants={staggerItem} className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-text-muted">
-          {mesocycle.split} · {mesocycle.durationWeeks} weeks
-          {mesocycle.active && <StatusDot tone="good">Active</StatusDot>}
-        </motion.p>
-      </motion.div>
-
       {/* Tab switcher */}
       <div className="px-4 mb-4">
         <Segmented
@@ -248,6 +210,7 @@ export function MesocycleDetail({ mesocycleId, onBack, onOpenPlan }: MesocycleDe
         onOpenPlan={onOpenPlan}
         onDeleted={onBack}
       />
+      </SubPage>
     </motion.div>
   );
 }

@@ -1,30 +1,65 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Info } from "lucide-react";
 import { IconButton, Sheet } from "@/components/ui";
 import { useAppStore } from "@/lib/store";
 import type { Exercise } from "@/lib/training/types";
 import { allCompletedSessions } from "@/lib/workout-stats";
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
-import { exerciseRecord, musclesFor, patternFor, patternLabel } from "@/lib/exercise-library";
+import { demoFor, exerciseRecord, musclesFor, patternFor } from "@/lib/exercise-library";
 import { formCues, setText } from "@/lib/progress/myo-voice";
+import type { ExerciseCues } from "@/lib/exercise-cues";
 import { MyoDemo } from "./myo-demo";
 import { MuscleMap } from "./muscle-map";
+
+// The per-exercise cue table is large, so it loads on first use instead of riding in every page that can open a sheet.
+type CueTable = Record<string, ExerciseCues>;
+let cueTable: CueTable | undefined;
+let cueLoad: Promise<CueTable> | undefined;
+const loadCues = () => (cueLoad ??= import("@/lib/exercise-cues").then((m) => (cueTable = m.EXERCISE_CUES)));
+
+/** The cue table, once loaded (undefined on the first render of the first sheet). */
+function useCueTable(): CueTable | undefined {
+  const [table, setTable] = useState(cueTable);
+  useEffect(() => {
+    if (!table) void loadCues().then(setTable);
+  }, [table]);
+  return table;
+}
+
+/** This exercise's own form cues; a custom exercise falls back to its movement pattern's. */
+export function cuesFor(exercise: Exercise, table: CueTable): ExerciseCues {
+  return table[exercise.id] ?? formCues[patternFor(exercise)];
+}
+
+/** Setup, the rep, and the mistake to watch for: the one form list, in the detail sheet and on a lift's progress. */
+export function FormCues({ exercise, className }: { exercise: Exercise; className?: string }) {
+  const table = useCueTable();
+  const cues = table && cuesFor(exercise, table);
+  return (
+    <dl className={`card-flat divide-y divide-white/[0.06] ${className ?? ""}`} aria-busy={!cues}>
+      {([["Setup", cues?.setup], ["The rep", cues?.rep], ["Watch for", cues?.mistake]] as const).map(([k, v]) => (
+        <div key={k} className="px-4 py-3">
+          <dt className="status-label text-text-muted">{k}</dt>
+          <dd className="mt-1 min-h-[1.375em] text-base leading-snug text-foreground/90">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 function Detail({ exercise }: { exercise: Exercise }) {
-  const pattern = patternFor(exercise);
   const { primary, secondary } = musclesFor(exercise);
-  const cues = formCues[pattern];
   const mesocycles = useAppStore((s) => s.mesocycles);
   const unit = useAppStore((s) => s.profile?.weightUnit ?? DEFAULT_WEIGHT_UNIT);
   const record = useMemo(() => exerciseRecord(allCompletedSessions(mesocycles), exercise.id), [mesocycles, exercise.id]);
 
   return (
     <div className="space-y-6 pb-2">
-      <MyoDemo pattern={pattern} label={`Ember demonstrating ${patternLabel(pattern).toLowerCase()}`} className="mx-auto w-full max-w-[240px]" />
+      <MyoDemo demo={demoFor(exercise)} label={`Ember demonstrating ${exercise.name}`} className="mx-auto w-full max-w-[240px]" />
 
       <section aria-label="Muscles">
         <MuscleMap primary={primary} secondary={secondary} />
@@ -40,14 +75,7 @@ function Detail({ exercise }: { exercise: Exercise }) {
 
       <section aria-label="Form">
         <h3 className="mb-2 text-sm text-text-muted">Form</h3>
-        <dl className="card-flat divide-y divide-white/[0.06]">
-          {([["Setup", cues.setup], ["The rep", cues.rep], ["Watch for", cues.mistake]] as const).map(([k, v]) => (
-            <div key={k} className="px-4 py-3">
-              <dt className="status-label text-text-muted">{k}</dt>
-              <dd className="mt-1 text-base leading-snug text-foreground/90">{v}</dd>
-            </div>
-          ))}
-        </dl>
+        <FormCues exercise={exercise} />
       </section>
 
       {record && (

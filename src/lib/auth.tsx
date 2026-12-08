@@ -88,6 +88,9 @@ async function reconcileOnSignIn(userId: string) {
   // the account existed) should be claimed, but only if this account has no cloud
   // data yet, so we never clobber a returning user's cloud state.
   const s = useAppStore.getState();
+  // This user's own cache is on the device: open the app from it now and let the cloud read land in the background
+  // (the merge reads local state when it lands, so nothing logged meanwhile is lost). A fresh device still waits.
+  if (persistedOwner === userId && (!!s.profile || s.mesocycles.length > 0)) useAppStore.setState({ hydrated: true });
   const hasAnonData =
     persistedOwner === null &&
     (!!s.profile || s.mesocycles.length > 0 || s.onboardingComplete);

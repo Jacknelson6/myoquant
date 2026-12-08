@@ -5,6 +5,9 @@ import { ALL_MUSCLE_GROUPS, type Exercise, type MuscleGroup } from "../src/lib/t
 import {
   PATTERNS,
   PATTERN_IDS,
+  VARIANT_DEMOS,
+  VARIANT_DEMO_IDS,
+  demoFor,
   demoFrames,
   exerciseRecord,
   filterLibrary,
@@ -223,4 +226,23 @@ test("every pattern's demo frames ship in public/, each under 50KB", async () =>
       assert.ok(size > 2000 && size <= 50_000, `${src} is ${size} bytes`);
     }
   }
+});
+
+test("variant demos cover real exercises, and every demo's frames ship in public/", async () => {
+  const { statSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const pub = fileURLToPath(new URL("../public", import.meta.url));
+  for (const key of VARIANT_DEMO_IDS) {
+    assert.ok(!PATTERN_IDS.includes(key as MovementPattern), `${key} shadows a pattern`);
+    for (const src of Object.values(demoFrames(key))) {
+      const size = statSync(pub + src).size;
+      assert.ok(size > 2000 && size <= 50_000, `${src} is ${size} bytes`);
+    }
+  }
+  for (const ids of Object.values(VARIANT_DEMOS)) for (const id of ids) byId(id);
+  const used = new Set(EXERCISE_DATABASE.map(demoFor));
+  for (const key of VARIANT_DEMO_IDS) assert.ok(used.has(key), `${key} is used by no exercise`);
+  assert.equal(demoFor(byId("face-pull")), "face-pull");
+  assert.equal(demoFor(byId("cable-seated-row")), "horizontal-pull");
+  assert.equal(demoFor({ id: "custom-x", name: "Machine Row", primaryMuscle: "Back" }), "horizontal-pull");
 });

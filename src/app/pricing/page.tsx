@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LinkButton } from '@/components/ui';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import { MarketingNav, MarketingFooter } from '@/components/marketing-chrome';
@@ -49,12 +49,9 @@ export default function PricingPage() {
               </li>
             ))}
           </ul>
-          <Link
-            href="/auth"
-            className="flex min-h-[48px] w-full items-center justify-center rounded-[16px] btn-priority px-4 text-base font-semibold"
-          >
+          <LinkButton href="/auth" variant="priority" block>
             Start training free
-          </Link>
+          </LinkButton>
         </motion.div>
 
         <p className="mt-10 text-sm text-text-muted">No credit card. No trial. Nothing to cancel.</p>

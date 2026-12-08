@@ -10,7 +10,9 @@ export default withPWA({
   dest: "public",
   cacheOnFrontEndNav: true,
   aggressiveFrontEndNavCaching: true,
-  reloadOnOnline: true,
+  // No full reload when the connection comes back: gym wifi flaps, and a reload mid-workout is a glitch. The outbox
+  // already resends queued saves when the app is back online.
+  reloadOnOnline: false,
   // Ember art: only the small copies (64 and 128px, what icons and most art show at) are precached on install.
   // The 256px copies and 512px masters, for the few large pictures, load on first view and then live in the
   // "images" runtime cache below.
@@ -63,7 +65,7 @@ export default withPWA({
         },
       },
       {
-        urlPattern: /^https?:\/\/[^/]+\/(dashboard|mesocycle|workout|progress|settings)?$/i,
+        urlPattern: /^https?:\/\/[^/]+\/(?:(?:dashboard|mesocycle|workout|progress|settings|exercises|streak)(?:\/[a-z-]+)?)?\/?(?:\?.*)?$/i,
         handler: "NetworkFirst",
         options: {
           cacheName: "pages",
@@ -71,7 +73,9 @@ export default withPWA({
             maxEntries: 16,
             maxAgeSeconds: 24 * 60 * 60,
           },
-          networkTimeoutSeconds: 3,
+          // A slow network falls back to the cached page quickly; HTML stays network-first so a deploy never
+          // serves a page whose script chunks are gone.
+          networkTimeoutSeconds: 1.5,
         },
       },
     ],

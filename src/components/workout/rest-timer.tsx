@@ -5,7 +5,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Exercise } from "@/lib/store";
-import { SELECTED_CHIP } from "@/components/ui/chip";
+import { Chip, ChoiceGroup, chipColumns } from "@/components/ui";
 
 /** Rest length choices offered from the timer. */
 export const REST_PRESETS = [60, 90, 120, 180] as const;
@@ -157,25 +157,24 @@ export function RestTimer({
       </div>
 
       {picking && (
-        <div className="flex items-center gap-1.5 px-3 pt-2" role="group" aria-label="Rest length">
+        <div className="flex items-center gap-1.5 px-3 pt-2">
           <Timer size={14} className="mr-0.5 shrink-0 text-text-muted" aria-hidden="true" />
-          {REST_PRESETS.map((sec) => (
-            <button
-              key={sec}
-              type="button"
-              aria-pressed={currentLength === sec}
-              onClick={() => {
-                onPreset(sec);
-                setPicking(false);
-              }}
-              className={cn(
-                "h-11 flex-1 rounded-full text-sm font-semibold tabular-nums",
-                currentLength === sec ? SELECTED_CHIP : "bg-white/[0.06] text-foreground"
-              )}
-            >
-              {formatClock(sec)}
-            </button>
-          ))}
+          <ChoiceGroup label="Rest length" className="grid min-w-0 flex-1 gap-1.5" style={chipColumns(REST_PRESETS.length)}>
+            {REST_PRESETS.map((sec) => (
+              <Chip
+                key={sec}
+                kind="radio"
+                selected={currentLength === sec}
+                onClick={() => {
+                  onPreset(sec);
+                  setPicking(false);
+                }}
+                className="tabular-nums"
+              >
+                {formatClock(sec)}
+              </Chip>
+            ))}
+          </ChoiceGroup>
         </div>
       )}
 

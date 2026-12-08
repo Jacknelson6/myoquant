@@ -2,9 +2,8 @@
 
 import { X } from "lucide-react";
 import type { StimulusCheck } from "@/lib/store";
-import { Button, Sheet, SELECTED_CHIP } from "@/components/ui";
+import { Button, Chip, ChoiceGroup, Sheet, chipColumns } from "@/components/ui";
 import { MyoCard, MyoLine } from "@/components/trainer/trainer";
-import { cn } from "@/lib/utils";
 import { firstExposurePrompt } from "@/lib/training/engine/progression";
 import { CHALLENGE_OPTIONS, PUMP_CHECK_OPTIONS, REPS_LEFT_OPTIONS } from "./flow";
 
@@ -63,29 +62,13 @@ function Chips<T extends number>({
   onPick: (v: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-      {options.map((o) => {
-        const on = value === o.value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => onPick(o.value)}
-            className={cn(
-              "h-11 rounded-full text-sm font-semibold transition-[background-color,color,transform] duration-150 pointer-coarse:active:scale-[0.97]",
-              on
-                ? SELECTED_CHIP
-                : "bg-white/[0.06] text-text-muted pointer-fine:hover:text-foreground",
-              !on && suggested === o.value && "ring-1 ring-inset ring-white/30 text-foreground"
-            )}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
+    <ChoiceGroup label={label} className="grid gap-1.5" style={chipColumns(options.length)}>
+      {options.map((o) => (
+        <Chip key={o.value} kind="radio" selected={value === o.value} suggested={suggested === o.value} onClick={() => onPick(o.value)}>
+          {o.label}
+        </Chip>
+      ))}
+    </ChoiceGroup>
   );
 }
 

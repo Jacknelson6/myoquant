@@ -8,8 +8,8 @@ import { useAppStore } from "@/lib/store";
 import type { Exercise, MuscleGroup } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { spring } from "@/lib/motion";
-import { SELECTED_CHIP } from "@/components/ui";
-import { patternFor } from "@/lib/exercise-library";
+import { Button, SELECTED_CHIP } from "@/components/ui";
+import { demoFor } from "@/lib/exercise-library";
 import { MyoFrame } from "@/components/exercises/myo-demo";
 import { ExerciseDetailSheet, ExerciseInfoButton } from "@/components/exercises/exercise-detail";
 
@@ -143,24 +143,13 @@ function CreateCustomExerciseForm({
       </div>
 
       <div className="flex gap-3 pt-2">
-        <button
-          onClick={onCancel}
-          className="flex-1 h-11 rounded-[16px] bg-surface border border-border text-sm font-medium"
-        >
+        <Button variant="secondary" onClick={onCancel} className="flex-1">
           Cancel
-        </button>
-        <motion.button
-          whileTap={{ scale: 0.97 }}
-          onClick={handleCreate}
-          disabled={!name.trim()}
-          className={cn(
-            "flex-1 h-11 min-h-[44px] rounded-[16px] text-sm font-bold transition-colors flex items-center justify-center gap-2",
-            name.trim() ? "btn-ember" : "bg-surface border border-border text-text-muted"
-          )}
-        >
+        </Button>
+        <Button onClick={handleCreate} disabled={!name.trim()} className="flex-1">
           <Plus size={16} />
           Create
-        </motion.button>
+        </Button>
       </div>
     </motion.div>
   );
@@ -397,7 +386,7 @@ export function ExercisePicker({
                         onClick={() => handleSelect(exercise)}
                         className="flex min-w-0 flex-1 items-center gap-3 p-3 text-left active:scale-[0.98] transition-transform"
                       >
-                        <MyoFrame pattern={patternFor(exercise)} size={40} />
+                        <MyoFrame demo={demoFor(exercise)} size={40} />
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
                             <p className="text-sm font-medium truncate">

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { LinkButton } from "@/components/ui";
 import { motion, useReducedMotion } from "framer-motion";
 import { barFill } from "@/lib/motion";
 import { useAppStore } from "@/lib/store";
@@ -32,10 +33,10 @@ export function LearnCard() {
             <span className="truncate">{lesson ? lesson.title : "All lessons done"}</span>
           </span>
         </Link>
-        <Link href={lesson ? `/progress/learn?lesson=${lesson.id}` : "/progress/learn"}
-          className="btn-glass inline-flex min-h-[44px] shrink-0 items-center rounded-[16px] px-4 text-sm font-medium text-foreground">
+        <LinkButton href={lesson ? `/progress/learn?lesson=${lesson.id}` : "/progress/learn"}
+          variant="glass" size="sm" className="shrink-0">
           {lesson ? (path.done === 0 ? "Start" : "Continue") : "Review"}
-        </Link>
+        </LinkButton>
       </div>
       <div className="mt-3 flex items-center gap-3">
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.08]">

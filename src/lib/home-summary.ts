@@ -26,6 +26,22 @@ export function calendarWeek(now: number = Date.now()): { start: number; end: nu
   return { start: monday.getTime(), end: sunday.getTime() };
 }
 
+/**
+ * When the lifter last finished a Session, in words: "today", "yesterday", a weekday inside the last week, else
+ * "N days ago". Null before the first Session. Lets Home show at a glance that a day passed without training.
+ */
+export function lastTrainedLabel(mesocycles: readonly Mesocycle[], now: number): string | null {
+  let last = 0;
+  for (const m of mesocycles) for (const r of m.completedWorkouts ?? []) if (r.completedAt > last && r.completedAt <= now) last = r.completedAt;
+  if (!last) return null;
+  const day = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const days = Math.round((day(now) - day(last)) / 864e5);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 7) return new Date(last).toLocaleDateString("en-US", { weekday: "long" });
+  return `${days} days ago`;
+}
+
 export type HeroStatus = "next" | "rest" | "blockComplete";
 
 /**

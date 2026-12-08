@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/toast";
 import { Button, Segmented, Sheet, StatusDot, TONE_DOT, type Tone } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { dayBefore, LEVEL_WORDS, levelFor, localDay } from "@/lib/training/recovery";
+import { dayBefore, hrvBaseline, LEVEL_WORDS, levelFor, localDay } from "@/lib/training/recovery";
 import type { RecoveryLevel } from "@/lib/training/types";
 import { completeOuraConnect, disconnectOura, startOuraConnect, syncRecovery } from "@/lib/wearables/client";
 import { CONNECT_IDLE, connectReducer, readConnectReturn, RETURN_PARAMS } from "@/lib/wearables/connect-flow";
@@ -250,7 +250,7 @@ export function RecoverySection() {
           <ol className="grid grid-cols-7 gap-1" aria-label="Readiness, last 7 days">
             {week.map((day) => {
               const d = byDay.get(day);
-              const level = levelFor(d);
+              const level = levelFor(d, hrvBaseline(recovery?.days ?? [], day));
               const label = new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "narrow" });
               return (
                 <li key={day} className="flex flex-col items-center gap-1 rounded-[16px] bg-white/[0.04] py-1.5"

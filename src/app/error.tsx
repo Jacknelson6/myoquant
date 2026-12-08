@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { AlertTriangle } from "lucide-react";
+import { Button } from "@/components/ui";
 
 export default function Error({
   error,
@@ -23,12 +24,9 @@ export default function Error({
       <p className="text-sm text-text-muted mb-6 max-w-xs">
         An unexpected error occurred. Your data is safe.
       </p>
-      <button
-        onClick={reset}
-        className="h-12 px-8 rounded-[16px] btn-ember font-semibold text-sm active:scale-[0.98] transition-transform"
-      >
+      <Button onClick={reset} className="px-8">
         Try again
-      </button>
+      </Button>
     </div>
   );
 }

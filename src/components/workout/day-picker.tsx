@@ -7,8 +7,7 @@ import { dayTakenBy, followsTrainingDays, WEEKDAY_LONG, WEEKDAY_SHORT } from "@/
 import { expandCollapse } from "@/lib/motion";
 import { isBlockComplete } from "@/lib/training/weeks";
 import { Button, Sheet } from "@/components/ui";
-import { SELECTED_CHIP } from "@/components/ui/chip";
-import { cn } from "@/lib/utils";
+import { Chip, ChoiceGroup } from "@/components/ui";
 import { ChevronRight } from "lucide-react";
 
 const LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
@@ -30,21 +29,20 @@ export function DayPicker({ meso, workout }: { meso: Mesocycle; workout: Workout
 
   return (
     <div className="pt-3">
-      <div role="radiogroup" aria-label={`${workout.name} training day`} className="grid grid-cols-7 gap-1">
+      <ChoiceGroup label={`${workout.name} training day`} className="grid grid-cols-7 gap-1">
         {LETTERS.map((letter, day) => {
           const on = workout.dayOfWeek === day;
           const taken = !on && !!dayTakenBy(meso, workout.id, day);
           return (
-            <button key={day} type="button" role="radio" aria-checked={on} onClick={() => pick(day)}
+            <Chip key={day} kind="radio" shape="square" selected={on} onClick={() => pick(day)}
               aria-label={`${WEEKDAY_LONG[day]}${taken ? ", has another workout" : ""}`}
-              className={cn("relative flex min-h-[44px] items-center justify-center rounded-[16px] font-mono text-xs outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-accent-text",
-                on ? SELECTED_CHIP : "bg-white/[0.04] text-text-muted")}>
+              className="relative px-0 font-mono text-xs font-normal outline-none focus-visible:ring-2 focus-visible:ring-accent-text">
               {letter}
               {taken && <span aria-hidden="true" className="absolute bottom-1.5 h-1 w-1 rounded-full bg-text-muted/60" />}
-            </button>
+            </Chip>
           );
         })}
-      </div>
+      </ChoiceGroup>
       <AnimatePresence initial={false}>
         {pending && (
           <motion.div key="share" {...expandCollapse} className="overflow-hidden">

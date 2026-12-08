@@ -10,7 +10,7 @@ import { getExerciseById } from "@/lib/exercises";
 import { buildSession } from "@/lib/training/engine/session";
 import { autoProgressionOn } from "@/lib/training/types";
 import { workoutNotes } from "@/lib/training/notes";
-import { effortInWords, plural, startTarget, weekProgress } from "@/lib/home-summary";
+import { effortInWords, lastTrainedLabel, plural, startTarget, weekProgress } from "@/lib/home-summary";
 import { weekStateOf } from "@/lib/derived";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/page-transition";
 import { AuthGuard } from "@/components/auth-guard";
@@ -19,6 +19,7 @@ import { MyoInsightCard } from "@/components/myo/myo-insight";
 import { Myo } from "@/components/myo/myo";
 import { ProgressCard } from "@/components/home/progress-card";
 import { RestDayCard } from "@/components/home/rest-day-card";
+import { RecoveryCard } from "@/components/home/recovery-card";
 import { DayAskCard, TakeDayOff } from "@/components/home/day-off";
 import { useProgress } from "@/components/use-progress";
 import { Button, Card, EmptyState, PageSkeleton, SectionTitle } from "@/components/ui";
@@ -84,6 +85,7 @@ function DashboardContent() {
   // One source of truth for the week: weekState drives the next-action card.
   // dayKey re-derives the week after midnight or a new week. Shared with Workout's Today, computed once per change.
   const state = activeMesocycle ? weekStateOf(activeMesocycle, dayKey) : null;
+  const lastTrained = lastTrainedLabel(mesocycles, now.getTime());
 
   // Next session: the same selection /workout auto-starts (first slot of the current
   // week without a completion record), so the hero names what Start workout launches.
@@ -169,11 +171,18 @@ function DashboardContent() {
       <div className="px-4 pb-4 pt-6">
         {/* Greeting */}
         <motion.header {...fadeSlide} className="mb-5 flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-base text-foreground"
-          >
-            {name ? name[0].toUpperCase() : "M"}
+          {/* Ember greets: proud after a session, sleepy on a rest day, cheering when the plan is done */}
+          <span aria-hidden="true" className="relative -my-2 -ml-1 flex h-14 w-14 shrink-0 items-end justify-center">
+            <span className="pointer-events-none absolute inset-2 rounded-full bg-ember/20 blur-xl" />
+            <Myo
+              size={52}
+              pose={
+                state?.status === "blockComplete" ? "cheering"
+                : lastTrained === "today" ? "proud"
+                : state?.status === "rest" ? "sleepy"
+                : "idle"
+              }
+            />
           </span>
           <div className="min-w-0">
             <h1 className="text-xl font-normal leading-tight tracking-[-0.01em] [overflow-wrap:anywhere] [text-wrap:balance]">
@@ -189,6 +198,11 @@ function DashboardContent() {
           <StaggerContainer delay={0.1} className="space-y-4">
             <StaggerItem>
               <ProgressCard progress={progressNow} />
+            </StaggerItem>
+
+            {/* Today's wearable reading, one row; nothing without Oura */}
+            <StaggerItem>
+              <RecoveryCard />
             </StaggerItem>
 
             {/* Ember asks once about a missed training day nobody explained */}
@@ -224,6 +238,7 @@ function DashboardContent() {
                       <p className="text-sm text-text-muted">
                         Week {state.currentWeek} of {state.totalWeeks}
                         {state.isDeload && " · Deload"}
+                        {lastTrained && lastTrained !== "today" && ` · Last trained ${lastTrained}`}
                       </p>
                       <span className="truncate rounded-full bg-white/[0.06] px-2.5 py-0.5 text-xs text-text-muted" title={effortInWords(state.currentWeek, state.totalWeeks)}>
                         {effortShort(state.currentWeek, state.totalWeeks)}

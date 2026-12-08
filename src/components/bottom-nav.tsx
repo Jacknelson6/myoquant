@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { EmberIcon } from "@/components/rewards/ember-icon";
 import type { IconName } from "@/lib/progress/icons";
 import { cn } from "@/lib/utils";
+import { isAppRoute as isAppRouteFor, tabFor } from "@/lib/app-routes";
 
 const tabs: { href: string; label: string; icon: IconName }[] = [
   { href: "/dashboard", label: "Home", icon: "home" },
@@ -20,15 +21,13 @@ export function BottomNav() {
   const reduce = useReducedMotion();
   // Always shown on app routes, including during a live workout (the workout dock sits just above it).
   // It stays put while scrolling, like a native tab bar: hiding it on scroll fought iOS momentum scrolling.
-  const showOnRoutes = ["/dashboard", "/mesocycle", "/workout", "/progress", "/settings"];
-  const isAppRoute = showOnRoutes.some((r) => pathname?.startsWith(r));
+  const isAppRoute = isAppRouteFor(pathname);
   if (!isAppRoute) return null;
 
   // Highlight the tab whose route prefixes the current path so nested routes
   // (e.g. /mesocycle/[id]) keep their tab active. Guard "/" so it never
   // matches everything.
-  const isTabActive = (href: string) =>
-    href === "/" ? pathname === "/" : pathname === href || pathname?.startsWith(`${href}/`);
+  const isTabActive = (href: string) => tabFor(pathname) === href;
 
   return (
     <nav

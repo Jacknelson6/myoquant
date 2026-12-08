@@ -34,7 +34,8 @@ export function useCanTakeDayOff(): boolean {
   return useMemo(() => {
     const today = restEligibility(storeSnapshot({ profile, mesocycles, customExercises: [], favoriteExercises: [], customSplits: [],
       onboardingComplete: true, activeWorkout: null, daySchedule }), now.getTime());
-    return !today.restEligible && !today.trainedToday && !today.dayOffToday;
+    // A flexible day (no Training days, a Session still open) offers it too: "not feeling it" is a real answer.
+    return (!today.restEligible || today.flexible) && !today.trainedToday && !today.dayOffToday;
   // Re-derived when Sessions or days off change or the day rolls over, not on every clock tick.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, mesocycles, daySchedule, day]);
@@ -52,7 +53,7 @@ export function TakeDayOff({ workoutId }: { workoutId?: string }) {
     <>
       <button type="button" onClick={() => setOpen(true)}
         className="mx-auto -mt-1 flex min-h-[44px] items-center px-3 text-sm text-text-muted outline-none pointer-fine:hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent-text">
-        Take the day off
+        Skip today
       </button>
       <DayOffSheet open={open} onClose={() => setOpen(false)} workoutId={workoutId} />
     </>
@@ -84,7 +85,7 @@ function DayOffSheet({ open, onClose, workoutId }: { open: boolean; onClose: () 
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title="Take the day off">
+    <Sheet open={open} onClose={onClose} title="Skip today">
       {freeDay && (
         <Segmented id="day-off-plan" label="Today's workout" value={plan} onChange={setPlan} className="mb-4"
           options={[{ value: "move", label: `Move to ${WEEKDAY_LONG[weekdayOf(dayFromKey(freeDay))].slice(0, 3)}` }, { value: "skip", label: "Skip it" }]} />

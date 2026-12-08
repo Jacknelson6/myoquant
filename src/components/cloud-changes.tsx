@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
+import { Button } from "@/components/ui";
 import { useAppStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 import { getCloudEpoch } from "@/lib/cloud-version";
@@ -50,7 +51,7 @@ export function CloudChanges() {
     <div className="mx-auto max-w-[640px] space-y-2">
       <p className="font-semibold">Your agent updated Myoquant</p>
       <p className="text-text-light">Save a copy of this device&apos;s work, then load the latest cloud data to continue. Any unsynced workout will be kept in the downloaded backup.</p>
-      <button type="button" disabled={busy} onClick={() => void refresh()} className="min-h-11 rounded-[16px] btn-ember px-4 font-semibold disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">{busy ? "Refreshing..." : "Save local backup and refresh"}</button>
+      <Button size="sm" disabled={busy} onClick={() => void refresh()}>{busy ? "Refreshing..." : "Save local backup and refresh"}</Button>
       {error && <p className="text-warning">{error}</p>}
     </div>
   </aside>;

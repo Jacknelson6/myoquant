@@ -1,17 +1,16 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Check, ChevronDown, ChevronLeft, Lock } from "lucide-react";
+import { Check, ChevronDown, Lock } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { barFill, expandCollapse } from "@/lib/motion";
 import { AuthGuard } from "@/components/auth-guard";
-import { PageTransition } from "@/components/page-transition";
-import { Sheet } from "@/components/ui";
+
+import { Sheet, SubPage } from "@/components/ui";
 import { EmberIcon } from "@/components/rewards/ember-icon";
 import { Myo } from "@/components/myo/myo";
 import { conceptById, CURRICULUM } from "@/lib/progress/curriculum";
@@ -49,19 +48,10 @@ function LearnContent() {
   const close = () => router.replace("/progress/learn");
 
   return (
-    <PageTransition>
-      <div className="mx-auto max-w-[640px] px-4 pb-8 pt-6">
-        <header className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-1">
-            <Link href="/progress" aria-label="Back to Progress" className="-ml-2 flex h-11 w-11 items-center justify-center text-text-muted">
-              <ChevronLeft size={22} aria-hidden="true" />
-            </Link>
-            <h1 className="flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="learn" size={30} />Learn</h1>
-          </div>
-          <span className="font-mono text-sm tabular-nums text-text-muted" aria-label={`${path.done} of ${path.total} lessons done`}>
+    <SubPage title="Learn" backHref="/progress" icon={<EmberIcon name="learn" size={30} />} trailing={<><span className="font-mono text-sm tabular-nums text-text-muted" aria-label={`${path.done} of ${path.total} lessons done`}>
             {path.done}/{path.total}
-          </span>
-        </header>
+          </span></>}>
+        <div className="px-4 pb-8">
 
         <div className="space-y-6">
           {path.units.map((u) => <UnitSection key={u.unit.id} unit={u} onOpen={open} />)}
@@ -78,7 +68,7 @@ function LearnContent() {
 
       <PastTipsSheet open={pastOpen} onClose={() => setPastOpen(false)} ids={pastTips.map((c) => c.id)} />
       {playing && <LessonPlayer key={playing.id} lesson={playing} onClose={close} />}
-    </PageTransition>
+    </SubPage>
   );
 }
 

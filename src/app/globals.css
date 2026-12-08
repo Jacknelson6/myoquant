@@ -88,8 +88,9 @@
 
 /* ── Base Styles ──────────────────────────────────────────────────────── */
 html {
-  -webkit-overflow-scrolling: touch;
   -webkit-tap-highlight-color: transparent;
+  /* No rubber-band past the page edges: a home-screen app should not bounce its chrome around. */
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -107,12 +108,29 @@ body {
   text-rendering: optimizeLegibility;
   /* Consistent digit widths app-wide so weights/reps/RIR/timers don't shimmer */
   font-variant-numeric: tabular-nums;
+  overscroll-behavior-y: none;
+}
+
+/* Installed app only: a long press on a button or card should not select text or open the iOS callout (the marketing
+   pages in a browser keep normal selection). Text fields stay selectable. */
+@media (display-mode: standalone) {
+  body {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  input, textarea, [contenteditable="true"] {
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
+  }
 }
 
 /* ── Ambient light field ───────────────────────────────────────────────────
    Soft monochrome light behind the app so glass surfaces have something to
    frost. A fixed pseudo-element (background-attachment: fixed is ignored
-   on iOS). Drifts very slowly; static under reduced motion. */
+   on iOS). Static: an animated layer under every blurred glass card made
+   iOS re-blur the whole screen each frame (scroll jank, battery). */
 body::before {
   content: "";
   position: fixed;
@@ -124,11 +142,6 @@ body::before {
     radial-gradient(24rem 24rem at 88% 34%, rgba(255, 255, 255, 0.08), transparent 62%),
     radial-gradient(32rem 26rem at 40% 92%, rgba(255, 255, 255, 0.07), transparent 64%),
     radial-gradient(18rem 18rem at 70% 70%, rgba(170, 176, 190, 0.07), transparent 60%);
-  animation: ambient-drift 38s ease-in-out infinite alternate;
-}
-@keyframes ambient-drift {
-  0% { transform: translate3d(0, 0, 0) scale(1); }
-  100% { transform: translate3d(-3%, 2%, 0) scale(1.06); }
 }
 
 /* ── Typography defaults ─────────────────────────────────────────────────

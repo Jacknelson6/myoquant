@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, createContext, useContext } from "rea
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, XCircle, X, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { IconButton } from "@/components/ui";
 import { toastAnimation } from "@/lib/motion";
 import { showOneToast, toastDuration } from "@/lib/ui-polish";
 
@@ -100,18 +101,19 @@ function ToastItem({
       {toast.type === "undo" && toast.onUndo && (
         <button
           onClick={() => onUndo(toast.id)}
-          className="-mr-2.5 shrink-0 inline-flex min-h-[36px] items-center rounded-full bg-white/[0.1] px-3.5 text-sm font-medium text-foreground desktop:mr-0"
+          className="-mr-2.5 shrink-0 inline-flex min-h-[44px] items-center rounded-full bg-white/[0.1] px-3.5 text-sm font-medium text-foreground desktop:mr-0"
         >
           Undo
         </button>
       )}
-      <button
+      <IconButton
+        label="Dismiss notification"
+        tone="subtle"
         onClick={(e) => { e.stopPropagation(); onDismiss(toast.id); }}
-        aria-label="Dismiss notification"
-        className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors pointer-fine:hover:text-foreground desktop:inline-flex"
+        className="hidden desktop:inline-flex"
       >
         <X size={16} />
-      </button>
+      </IconButton>
     </motion.div>
   );
 }

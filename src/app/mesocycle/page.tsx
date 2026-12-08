@@ -222,7 +222,7 @@ function MesocycleContent() {
               href="/exercises"
               className="card flex min-h-[60px] items-center gap-3 px-3 py-2 transition-colors pointer-fine:hover:bg-white/[0.03]"
             >
-              <MyoFrame pattern="curl" size={44} />
+              <MyoFrame demo="curl" size={44} />
               <span className="flex-1 text-base text-foreground">Exercises</span>
               <ChevronRight size={18} className="shrink-0 text-text-muted" aria-hidden="true" />
             </Link>

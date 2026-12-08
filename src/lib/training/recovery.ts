@@ -28,8 +28,24 @@ export const SHORT_SLEEP_MINUTES = 5 * 60;
 export const FEVER_DEVIATION_C = 1.0;
 export const WEAK_RHR_CONTRIBUTOR = 50;
 
-/** The level for one day's reading. A day with no score and no sleep figure is "none". */
-export function levelFor(d: RecoveryDay | undefined): RecoveryLevel {
+/** HRV this far under the lifter's own baseline marks an otherwise normal day low (Oura's score lags a sharp HRV dip). */
+export const HRV_DIP_RATIO = 0.75;
+/** Readings needed before the HRV baseline counts, and how far back it looks. */
+export const HRV_BASELINE_MIN = 5;
+export const HRV_BASELINE_DAYS = 14;
+
+/** Mean HRV over the days before `day` (up to HRV_BASELINE_DAYS back), or undefined with too few readings. */
+export function hrvBaseline(days: readonly RecoveryDay[], day: string): number | undefined {
+  const from = dayBefore(day, HRV_BASELINE_DAYS);
+  const vals = days.filter(d => d.day < day && d.day >= from && typeof d.hrvMs === "number" && d.hrvMs > 0).map(d => d.hrvMs as number);
+  return vals.length >= HRV_BASELINE_MIN ? vals.reduce((a, b) => a + b, 0) / vals.length : undefined;
+}
+
+/**
+ * The level for one day's reading. A day with no score and no sleep figure is "none". With an HRV `baseline`, a night
+ * well under it caps the day at low; that only ever eases training, so a missing baseline simply skips the rule.
+ */
+export function levelFor(d: RecoveryDay | undefined, baseline?: number): RecoveryLevel {
   if (!d) return "none";
   const score = typeof d.readinessScore === "number" ? d.readinessScore : undefined;
   const sleep = typeof d.sleepMinutes === "number" ? d.sleepMinutes : undefined;
@@ -38,6 +54,7 @@ export function levelFor(d: RecoveryDay | undefined): RecoveryLevel {
   if ((score !== undefined && score < VERY_LOW_SCORE) || fever) return "very_low";
   if ((score !== undefined && score < LOW_SCORE) || (sleep !== undefined && sleep < SHORT_SLEEP_MINUTES)) return "low";
   if (score === undefined) return "none";
+  if (baseline !== undefined && typeof d.hrvMs === "number" && d.hrvMs > 0 && d.hrvMs < baseline * HRV_DIP_RATIO) return "low";
   return score >= GOOD_SCORE ? "good" : "normal";
 }
 
@@ -90,9 +107,9 @@ export function readinessSnapshot(days: RecoveryDay[], today: string, healthy = 
   if (!healthy) return undefined;
   const byDay = new Map(days.map(d => [d.day, d]));
   const todays = byDay.get(today);
-  const level = levelFor(todays);
+  const level = levelFor(todays, hrvBaseline(days, today));
   if (!todays || level === "none") return undefined;
-  const lowIn = (n: number) => Array.from({ length: n }, (_, i) => byDay.get(dayBefore(today, i))).filter(d => d && isLow(levelFor(d))).length;
+  const lowIn = (n: number) => Array.from({ length: n }, (_, i) => byDay.get(dayBefore(today, i))).filter(d => d && isLow(levelFor(d, hrvBaseline(days, d.day)))).length;
   const num = (v: number | null | undefined) => (typeof v === "number" ? v : undefined);
   return {
     day: today, source: todays.provider, level,

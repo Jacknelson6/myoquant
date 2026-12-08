@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { motion, useInView, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
-import { demoFrames, type MovementPattern } from "@/lib/exercise-library";
+import { demoFrames, type DemoKey } from "@/lib/exercise-library";
 
 // One calm rep: about 1.2s up, a short hold, about 1.6s down, a short hold at the start.
 const UP = 1.2;
@@ -27,11 +27,11 @@ function Frame({ src, className }: { src: string; className?: string }) {
 }
 
 /**
- * Myo demonstrating a movement pattern: his start and end key frames crossfade at a calm rep tempo with a slight
+ * Ember demonstrating a movement: his start and end key frames crossfade at a calm rep tempo with a slight
  * squash and stretch. Pauses off screen. With reduced motion the two frames sit side by side, still.
  */
-export function MyoDemo({ pattern, label, className }: { pattern: MovementPattern; label: string; className?: string }) {
-  const { start, end } = demoFrames(pattern);
+export function MyoDemo({ demo, label, className }: { demo: DemoKey; label: string; className?: string }) {
+  const { start, end } = demoFrames(demo);
   const reduce = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   const live = useInView(ref, { margin: "64px" }) && !reduce;
@@ -73,10 +73,10 @@ export function MyoDemo({ pattern, label, className }: { pattern: MovementPatter
 }
 
 /** Myo's start frame, still, for list rows. */
-export function MyoFrame({ pattern, size = 44, className }: { pattern: MovementPattern; size?: number; className?: string }) {
+export function MyoFrame({ demo, size = 44, className }: { demo: DemoKey; size?: number; className?: string }) {
   return (
     <div aria-hidden="true" className={cn("relative shrink-0", className)} style={{ width: size, height: size }}>
-      <Frame src={demoFrames(pattern).start} />
+      <Frame src={demoFrames(demo).start} />
     </div>
   );
 }

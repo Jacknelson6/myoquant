@@ -131,7 +131,7 @@ Framer Motion, spring-based (`src/lib/motion.ts`). Springs over duration easing.
 
 - **Card surfaces**: `--color-card` `#17181b` base with `--color-card-top` `#2a2c31` as the soft top-left gradient highlight. Use `.card` (gradient, hairline border, 20px radius) or `.card-flat` (16px).
 - **Numerals**: `.num-display` for big light-weight numbers with small muted units. Status labels use `.status-label` with a colored dot.
-- **Kit** (`src/components/ui`, import from `@/components/ui`): `Button` (primary, secondary, outline, ghost, danger; 44px minimum), `IconButton` (label required), `Sheet` (the one overlay: bottom sheet on phones, panel on desktop), `Segmented` (tabs and segmented choices), `Card`, `Stat`, `BigNumber`, `StatusDot`, `SectionTitle`, `InsightCard`.
+- **Kit** (`src/components/ui`, import from `@/components/ui`): `Button` (priority, primary, secondary, outline, ghost, danger, glass; 44px minimum), `LinkButton` (a link with exactly Button's look; both share `buttonClasses`), `IconButton` (label required), `Sheet` (the one overlay: bottom sheet on phones, panel on desktop), `Segmented` (tabs and segmented choices), `Card`, `Stat`, `BigNumber`, `StatusDot`, `SectionTitle`, `InsightCard`.
 - **Z-index tokens**: `--z-sticky` 10 (sticky headers inside content), `--z-nav` 40, `--z-overlay` 60, `--z-modal` 80, `--z-banner` 95, `--z-splash` 100. Never use arbitrary z values.
 - **Copy rules**: sentence case, no em dashes, "Sign in", "mesocycle", priority tiers Emphasize / Grow / Maintain / Skip.
 

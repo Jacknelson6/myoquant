@@ -7,7 +7,7 @@ import { barFill } from "@/lib/motion";
 import { Check, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { Button, Sheet } from "@/components/ui";
+import { Button, ChoiceGroup, RadioTile, Sheet } from "@/components/ui";
 import { Myo } from "@/components/myo/myo";
 import { EmberIcon } from "@/components/rewards/ember-icon";
 import { lessonIcon } from "@/lib/progress/icons";
@@ -144,22 +144,22 @@ function ChoiceOptions({ screen, picked, reveal, onPick }: {
 }) {
   const order = choiceShuffle(screen);
   return (
-    <div className="space-y-2.5" role="radiogroup" aria-label={screen.prompt}>
+    <ChoiceGroup label={screen.prompt} className="space-y-2.5">
       {order.map((i) => {
         const right = reveal && i === screen.answer;
         const chosen = picked === i;
         return (
-          <button key={i} type="button" role="radio" aria-checked={chosen} disabled={reveal} onClick={() => onPick(i)}
+          <RadioTile key={i} selected={chosen} disabled={reveal} onClick={() => onPick(i)}
             className={cn("flex min-h-[56px] w-full items-center gap-3 rounded-[16px] border px-4 py-3 text-left text-md transition-[border-color,background-color,opacity] duration-150",
               right ? "border-ember bg-[color-mix(in_oklab,var(--color-ember)_12%,transparent)] text-foreground"
                 : chosen ? "border-foreground/80 bg-white/[0.07] text-foreground" : "border-white/[0.1] bg-white/[0.03] text-foreground/90 pointer-fine:hover:bg-white/[0.06]",
               reveal && !right && !chosen && "opacity-45")}>
             <span className="flex-1">{screen.options[i]}</span>
             {right && <Check size={18} className="shrink-0 text-ember" aria-hidden="true" />}
-          </button>
+          </RadioTile>
         );
       })}
-    </div>
+    </ChoiceGroup>
   );
 }
 

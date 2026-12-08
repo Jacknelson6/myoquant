@@ -1,15 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { PASS_RULE, type Progress, type WeekDot } from "@/lib/progress/engine";
 import { useProgress } from "@/components/use-progress";
 import { AuthGuard } from "@/components/auth-guard";
-import { PageTransition } from "@/components/page-transition";
+
 import { Explainer } from "@/components/explainer";
-import { SectionTitle, Sheet } from "@/components/ui";
+import { SectionTitle, Sheet, SubPage } from "@/components/ui";
 import { StreakCalendar } from "@/components/streak/streak-calendar";
 import { EmberIcon } from "@/components/rewards/ember-icon";
 import { plural } from "@/lib/home-summary";
@@ -34,22 +33,13 @@ function StreakContent() {
   const reduce = useReducedMotion() ?? false;
 
   return (
-    <PageTransition>
-      <div className="px-4 pb-4 pt-6">
-        <header className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-1">
-            <Link href="/dashboard" aria-label="Back to Home" className="-ml-2 flex h-11 w-11 items-center justify-center text-text-muted">
-              <ChevronLeft size={22} aria-hidden="true" />
-            </Link>
-            <h1 className="flex items-center gap-2 text-title font-normal tracking-[-0.02em]"><EmberIcon name="streak" size={30} />Streak</h1>
-          </div>
-          <Explainer compact className="-mr-2">
+    <SubPage title="Streak" backHref="/dashboard" icon={<EmberIcon name="streak" size={30} />} trailing={<><Explainer compact className="-mr-2">
             <p><strong className="text-foreground">Train or do the rest day check-in every day to grow your streak.</strong> Once you set training days, train on those and rest on the others. A workout on a rest day is a bonus day and counts too. Until you set them, a day is a training day only when your week can&apos;t spare it.</p>
             <p><strong className="text-foreground">A day off</strong> is a training day you skip with a reason: sore, sick, too tired or busy. It won&apos;t add to your streak or break it.</p>
             <p><strong className="text-foreground">A missed day</strong> (a training day with nothing logged, or a rest day with no check-in) holds your streak without adding. Only a whole week with no workouts, check-ins or days off ends it. Today never counts against you.</p>
             <p><strong className="text-foreground">A streak save</strong> covers a missed day, so it still adds to your streak. You earn one every {PASS_RULE.days} streak days and can hold {PASS_RULE.max}. Saves are used automatically.</p>
-          </Explainer>
-        </header>
+          </Explainer></>}>
+        <div className="px-4 pb-4">
 
         <Hero streak={streak} reduce={reduce} />
 
@@ -65,7 +55,7 @@ function StreakContent() {
 
         <SavesRow passes={streak.passes} reduce={reduce} />
       </div>
-    </PageTransition>
+    </SubPage>
   );
 }
 

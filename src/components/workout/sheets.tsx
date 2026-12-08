@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import type { ExerciseFeedback, WorkoutFeedback } from "@/lib/store";
-import { Button, Sheet, SELECTED_CHIP } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import { Button, Chip, ChoiceGroup, Sheet, chipColumns } from "@/components/ui";
 import { finishFeedback, JOINT_OPTIONS } from "./flow";
 
 // --- Single-choice row used by the feedback sheets ---
@@ -21,26 +20,13 @@ export function ChoiceRow<T extends string | number>({
   return (
     <div>
       <p className="mb-2 text-sm text-text-muted">{label}</p>
-      <div role="radiogroup" aria-label={label} className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-        {options.map((o) => {
-          const on = value === o.value;
-          return (
-            <button
-              key={String(o.value)}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => onChange(o.value)}
-              className={cn(
-                "h-11 rounded-full text-sm font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
-                on ? SELECTED_CHIP : "bg-white/[0.06] text-text-muted pointer-fine:hover:text-foreground"
-              )}
-            >
-              {o.label}
-            </button>
-          );
-        })}
-      </div>
+      <ChoiceGroup label={label} className="grid gap-1.5" style={chipColumns(options.length)}>
+        {options.map((o) => (
+          <Chip key={String(o.value)} kind="radio" selected={value === o.value} onClick={() => onChange(o.value)}>
+            {o.label}
+          </Chip>
+        ))}
+      </ChoiceGroup>
     </div>
   );
 }

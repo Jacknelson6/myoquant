@@ -27,7 +27,7 @@ export function ActiveWorkout() {
   const { allCompletedSets, allTotalSets } = session;
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="flex min-h-dvh flex-col bg-background">
       {/* Sticky header: the same eyebrow and page title as every other screen, and an ember progress line. */}
       <div className="sticky top-0 z-10 bg-background/85 backdrop-blur-xl">
         <div className="flex items-start justify-between gap-2 px-4 pb-3 pt-[max(env(safe-area-inset-top),16px)] desktop:px-0 desktop:pt-8">

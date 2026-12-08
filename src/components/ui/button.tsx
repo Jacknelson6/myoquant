@@ -1,6 +1,7 @@
 "use client";
 
-import { forwardRef, type ButtonHTMLAttributes } from "react";
+import { forwardRef, type AnchorHTMLAttributes, type ButtonHTMLAttributes } from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 type Variant = "priority" | "primary" | "secondary" | "ghost" | "danger" | "outline" | "glass";
@@ -29,28 +30,53 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   block?: boolean;
 }
 
+/** The one set of button classes, shared by Button and LinkButton so the two can never drift. */
+export function buttonClasses({
+  variant = "primary",
+  size = "md",
+  block,
+  className,
+}: {
+  variant?: Variant;
+  size?: Size;
+  block?: boolean;
+  className?: string;
+} = {}) {
+  return cn(
+    "inline-flex items-center justify-center gap-2 font-semibold select-none",
+    variant !== "glass" && "transition-[transform,background-color,color,opacity] duration-150 ease-out",
+    "active:scale-[0.97]",
+    "disabled:pointer-events-none disabled:opacity-40",
+    "rounded-[16px]",
+    VARIANTS[variant],
+    SIZES[size],
+    block && "w-full",
+    className
+  );
+}
+
 /** The one button. Use it instead of hand-rolling classes per screen. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = "primary", size = "md", block, className, type = "button", ...props },
   ref
 ) {
-  return (
-    <button
-      ref={ref}
-      type={type}
-      className={cn(
-        "inline-flex items-center justify-center gap-2 font-semibold select-none",
-        variant !== "glass" && "transition-[transform,background-color,color,opacity] duration-150 ease-out", "active:scale-[0.97]",
-        "disabled:pointer-events-none disabled:opacity-40",
-        "rounded-[16px]",
-        VARIANTS[variant],
-        SIZES[size],
-        block && "w-full",
-        className
-      )}
-      {...props}
-    />
-  );
+  return <button ref={ref} type={type} className={buttonClasses({ variant, size, block, className })} {...props} />;
+});
+
+export interface LinkButtonProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> {
+  href: string;
+  variant?: Variant;
+  size?: Size;
+  block?: boolean;
+  prefetch?: boolean;
+}
+
+/** A navigation link that looks exactly like Button. */
+export const LinkButton = forwardRef<HTMLAnchorElement, LinkButtonProps>(function LinkButton(
+  { variant = "primary", size = "md", block, className, ...props },
+  ref
+) {
+  return <Link ref={ref} className={buttonClasses({ variant, size, block, className })} {...props} />;
 });
 
 /** Square icon-only button with a required accessible name and a 44px target. */

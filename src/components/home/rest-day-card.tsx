@@ -43,8 +43,8 @@ export function RestDayCard() {
   const time = now.getTime();
   const daySchedule = useAppStore((s) => s.daySchedule);
   // With Training days set, every unscheduled day is a rest day; without them, any day the week can spare.
-  const eligible = useMemo(() => restEligibility(storeSnapshot({ profile, mesocycles, customExercises,
-    favoriteExercises: [], customSplits: [], onboardingComplete: true, activeWorkout: null, daySchedule }), time).restEligible,
+  const today = useMemo(() => restEligibility(storeSnapshot({ profile, mesocycles, customExercises,
+    favoriteExercises: [], customSplits: [], onboardingComplete: true, activeWorkout: null, daySchedule }), time),
   // Re-derived when Sessions or Training days change or the day rolls over, not on every clock tick.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [profile, mesocycles, customExercises, daySchedule, day]);
@@ -53,7 +53,19 @@ export function RestDayCard() {
     [mesocycles, day]);
 
   const [editing, setEditing] = useState(false);
+  const [resting, setResting] = useState(false);
   const [draft, setDraft] = useState<RestCheckinInput | null>(null);
+  // A rest day, a skipped day (it still counts as recovery), or a saved check-in. On a flexible day the workout leads
+  // and the check-in waits behind one quiet "Resting today?" row, so a training day never opens with rest questions.
+  const eligible = (today.restEligible && !today.flexible) || today.dayOffToday || resting;
+  if (!saved && today.flexible && !resting) {
+    return (
+      <Card as="section" className="flex items-center justify-between gap-3 p-4">
+        <p className="text-sm text-text-muted">Resting today?</p>
+        <Button size="sm" variant="secondary" onClick={() => setResting(true)}>Check in</Button>
+      </Card>
+    );
+  }
   if (!eligible && !saved) return null;
 
   if (saved && !editing) {

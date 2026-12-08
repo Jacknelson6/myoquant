@@ -265,7 +265,7 @@ test("copy says plan, never block, mesocycle or routine", () => {
 });
 
 test("top-level page titles share one step: text-title, normal weight, a 30px Ember icon", () => {
-  const pages = ["workout", "mesocycle", "progress", "settings", "progress/learn", "streak"];
+  const pages = ["workout", "mesocycle", "progress", "settings"];
   const offenders: string[] = [];
   for (const p of pages) {
     const text = readFileSync(join(SRC, "app", p, "page.tsx"), "utf8");
@@ -275,6 +275,22 @@ test("top-level page titles share one step: text-title, normal weight, a 30px Em
       if (!/(?:^|\s)text-title(?:\s|$)/.test(cls) || !/(?:^|\s)font-normal(?:\s|$)/.test(cls)) offenders.push(`${p}: ${cls}`);
       if (/<EmberIcon/.test(inner) && !/size=\{30\}/.test(inner)) offenders.push(`${p}: icon ${inner.slice(0, 40)}`);
     }
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test("sub pages use the one SubPage frame: sticky round back, swipe back, same large title", () => {
+  const subPages = ["exercises", "streak", "progress/learn", "progress/badges", "settings/advanced"];
+  const offenders: string[] = [];
+  for (const p of subPages) {
+    const text = readFileSync(join(SRC, "app", p, "page.tsx"), "utf8");
+    if (!/<SubPage\b/.test(text)) offenders.push(`${p}: no SubPage`);
+    if (/<h1\b/.test(text)) offenders.push(`${p}: own h1`);
+  }
+  // No hand-rolled back links anywhere in the app routes: a ChevronLeft inside a Link is the old pattern.
+  for (const file of walk(join(SRC, "app"))) {
+    const text = readFileSync(file, "utf8");
+    if (/<Link[^>]*>\s*<ChevronLeft/.test(text)) offenders.push(`${file.slice(SRC.length + 1)}: hand-built back link`);
   }
   assert.deepEqual(offenders, []);
 });
@@ -306,4 +322,31 @@ test("QA's phone subtext is hidden below md: plan builder, plan calendar, histor
   ];
   const missing = cases.filter(([f, re]) => !re.test(readFileSync(join(SRC, f), "utf8"))).map(([f, re]) => `${f}: ${String(re).slice(0, 60)}`);
   assert.deepEqual(missing, []);
+});
+
+test("button looks come only from the shared Button kit", () => {
+  // btn-ember, btn-priority and btn-glass are the kit's fills; screens use <Button> or <LinkButton>.
+  const OWNERS = new Set(["src/components/ui/button.tsx", "src/components/landing/primitives.tsx"]);
+  const offenders: string[] = [];
+  for (const file of CODE) {
+    if (OWNERS.has(rel(file))) continue;
+    const text = readFileSync(file, "utf8");
+    for (const m of text.matchAll(/["'`]([^"'`\n]*)["'`]/g)) {
+      if (/(?:^|\s)btn-(?:ember|priority|glass)(?:\s|$)/.test(m[1])) offenders.push(`${rel(file)}: ${m[1].trim().slice(0, 80)}`);
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test("single choices and on/off settings come from the kit: no hand-built radiogroup, radio or switch outside ui", () => {
+  // Segmented (2 to 4 options), ChoiceGroup with Chip or RadioTile (more, or tiles) and Switch own these roles.
+  // Allowlist a file here only with a one-line reason.
+  const ALLOWED = new Map<string, string>();
+  const offenders: string[] = [];
+  for (const file of CODE) {
+    if (rel(file).startsWith("src/components/ui/") || ALLOWED.has(rel(file))) continue;
+    const text = readFileSync(file, "utf8");
+    for (const m of text.matchAll(/role="(radiogroup|radio|switch)"/g)) offenders.push(`${rel(file)}: role="${m[1]}"`);
+  }
+  assert.deepEqual(offenders, []);
 });

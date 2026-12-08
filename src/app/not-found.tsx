@@ -1,8 +1,8 @@
 "use client";
 
 import { motion } from "framer-motion";
-import Link from "next/link";
 import { MyoquantMark } from "@/components/brand";
+import { LinkButton } from "@/components/ui";
 
 export default function NotFound() {
   return (
@@ -18,12 +18,9 @@ export default function NotFound() {
         <p className="mt-2 mb-8 hidden max-w-xs text-sm text-text-muted md:block">
           The page you&apos;re looking for doesn&apos;t exist. Let&apos;s get you back to training.
         </p>
-        <Link
-          href="/"
-          className="flex h-12 items-center justify-center rounded-[16px] btn-ember px-8 text-sm font-semibold transition-transform active:scale-[0.98]"
-        >
+        <LinkButton href="/" className="px-8">
           Back to home
-        </Link>
+        </LinkButton>
       </div>
     </motion.div>
   );

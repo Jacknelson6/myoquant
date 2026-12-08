@@ -31,7 +31,7 @@ function lifter(): Snapshot {
 
 test("rest-eligible: Monday with both Sessions still owed and six days left after today", () => {
   const r = restEligibility(lifter(), at(0, 0));
-  assert.deepEqual(r, { restEligible: true, trainedToday: false, dayOffToday: false, scheduled: false, owed: 2, daysLeft: 6 });
+  assert.deepEqual(r, { restEligible: true, trainedToday: false, dayOffToday: false, scheduled: false, owed: 2, daysLeft: 6, flexible: true });
 });
 
 test("must train: Saturday with both Sessions owed and only Sunday left", () => {
@@ -60,7 +60,7 @@ test("a week already done leaves every remaining day rest-eligible", () => {
   const state = lifter();
   finish(state, 2, 0, at(0, 0)); finish(state, 2, 1, at(0, 1));
   const r = restEligibility(state, at(0, 6));
-  assert.deepEqual(r, { restEligible: true, trainedToday: false, dayOffToday: false, scheduled: false, owed: 0, daysLeft: 0 });
+  assert.deepEqual(r, { restEligible: true, trainedToday: false, dayOffToday: false, scheduled: false, owed: 0, daysLeft: 0, flexible: false });
 });
 
 // ── The record and its rules ────────────────────────────────────
@@ -105,4 +105,10 @@ test("two devices merge by day: the newer edit wins, and local-only or newer loc
   const newerLocal = mergeRestCheckins(cloud, [{ day: "2027-01-10", soreness: {}, sleep: "poor", updatedAt: 11 }]);
   assert.equal(newerLocal.merged[0].sleep, "poor");
   assert.deepEqual(newerLocal.push.map(c => c.day), ["2027-01-10"]);
+});
+
+test("flexible: with no Training days a day with a Session still open is neither a rest day nor a must-train day", () => {
+  const r = restEligibility(lifter(), at(0, 0));
+  assert.equal(r.flexible, true, "Monday with both Sessions open: Home leads with the workout, rest waits behind 'Resting today?'");
+  assert.equal(restEligibility(lifter(), at(0, 5)).flexible, false, "a must-train day is not flexible");
 });

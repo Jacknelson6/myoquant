@@ -8,6 +8,7 @@ import { AuthProvider } from "@/lib/auth";
 import { flushPendingWorkoutSync, useAppStore } from "@/lib/store";
 import { registerCustomExerciseLookup } from "@/lib/exercises";
 import { CloudChanges } from "@/components/cloud-changes";
+import { RecoverySync } from "@/components/recovery-sync";
 import { startOutboxLoop } from "@/lib/outbox";
 import { captureInstallPrompt } from "@/lib/install";
 
@@ -77,6 +78,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           <WorkoutSyncFlush />
           <InstallPromptCapture />
           <CloudChanges />
+          <RecoverySync />
           {children}
           <CelebrationChain />
           <LessonDrawerHost />

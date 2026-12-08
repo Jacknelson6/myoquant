@@ -177,10 +177,55 @@ export function musclesFor(ex: Pick<Exercise, "id" | "name" | "primaryMuscle" | 
   return { primary: [ex.primaryMuscle], secondary: listed.length > 0 ? listed : clean(DEFAULT_SECONDARY[patternFor(ex)]) };
 }
 
-/** Myo's two demo key frames for a pattern. */
-export const demoFrames = (pattern: MovementPattern) => ({
-  start: `/myo/demo/${pattern}-start.webp`,
-  end: `/myo/demo/${pattern}-end.webp`,
+/**
+ * Movements that look different enough from their pattern's demo to get their own (a rear delt fly is not a seated
+ * row). Built-ins listed here use the variant; everything else uses the pattern demo.
+ */
+export const VARIANT_DEMOS = {
+  "rear-delt-fly": ["db-rear-delt-fly", "cable-rear-delt-fly", "reverse-pec-deck"],
+  "face-pull": ["face-pull"],
+  "bent-row": ["bb-bent-row", "bb-pendlay-row", "db-row", "t-bar-row", "meadows-row"],
+  "front-raise": ["db-front-raise", "cable-front-raise"],
+  "upright-row": ["db-upright-row", "cable-upright-row", "bb-upright-row"],
+  "push-up": ["push-up"],
+  dips: ["dips-chest", "dips-tricep"],
+  "pull-up": ["pull-up", "chin-up", "assisted-pull-up"],
+  "leg-press": ["leg-press", "single-leg-press"],
+  deadlift: ["bb-conventional-deadlift", "bb-sumo-deadlift", "rack-pull"],
+  "back-extension": ["back-extension"],
+  "glute-kickback": ["cable-kickback", "machine-cable-kickback"],
+  "hip-abduction": ["machine-abduction"],
+  "overhead-triceps": ["cable-overhead-ext", "db-overhead-ext"],
+  "skull-crusher": ["bb-skull-crusher", "db-jm-press"],
+  plank: ["plank"],
+  "hanging-leg-raise": ["hanging-leg-raise"],
+  "ab-wheel": ["ab-wheel-rollout"],
+  "farmer-carry": ["farmer-carry"],
+  "step-up": ["db-step-up"],
+  "db-kickback": ["db-kickback"],
+  "preacher-curl": ["preacher-curl", "db-preacher-curl", "spider-curl"],
+  "nordic-curl": ["nordic-curl", "machine-glute-ham-raise"],
+  "goblet-squat": ["db-goblet-squat", "db-sumo-squat"],
+  "russian-twist": ["russian-twist"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type DemoKey = MovementPattern | keyof typeof VARIANT_DEMOS;
+
+export const VARIANT_DEMO_IDS = Object.keys(VARIANT_DEMOS) as (keyof typeof VARIANT_DEMOS)[];
+
+const DEMO_BY_ID = new Map<string, DemoKey>(
+  (Object.entries(VARIANT_DEMOS) as [DemoKey, readonly string[]][]).flatMap(([key, ids]) => ids.map((id) => [id, key] as const))
+);
+
+/** The demo Ember plays for an exercise: its own variant when it has one, else its pattern's. */
+export function demoFor(ex: Pick<Exercise, "id" | "name" | "primaryMuscle">): DemoKey {
+  return DEMO_BY_ID.get(ex.id) ?? patternFor(ex);
+}
+
+/** Ember's two demo key frames for a demo. */
+export const demoFrames = (demo: DemoKey) => ({
+  start: `/myo/demo/${demo}-start.webp`,
+  end: `/myo/demo/${demo}-end.webp`,
 });
 
 /** Library search: name words, then pattern and muscle filters (secondary muscles count). Sorted by name. */

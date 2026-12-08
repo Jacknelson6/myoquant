@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Home, Calendar, Dumbbell, BarChart3, User } from "lucide-react";
 import { MyoquantMark } from "@/components/brand";
 import { cn } from "@/lib/utils";
+import { isAppRoute as isAppRouteFor, tabFor } from "@/lib/app-routes";
 
 // Same order as the phone tab bar.
 const mainTabs = [
@@ -30,13 +31,11 @@ function itemClass(isActive: boolean) {
 export function SideNav() {
   const pathname = usePathname();
 
-  const showOnRoutes = ["/dashboard", "/mesocycle", "/workout", "/progress", "/settings"];
-  const isAppRoute = showOnRoutes.some((r) => pathname?.startsWith(r));
+  const isAppRoute = isAppRouteFor(pathname);
   if (!isAppRoute) return null;
 
   // Prefix-aware so nested routes (e.g. /mesocycle/[id]) keep their item active.
-  const isTabActive = (href: string) =>
-    pathname === href || pathname?.startsWith(`${href}/`);
+  const isTabActive = (href: string) => tabFor(pathname) === href;
 
   return (
     <aside className={cn(

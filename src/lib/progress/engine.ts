@@ -534,6 +534,12 @@ export interface RestEligibility {
   owed: number;
   /** Days left in the week after today. */
   daysLeft: number;
+  /**
+   * No Training days are set and a Session is still open this week, so today could go either way: Home leads with the
+   * workout and offers the Rest day check-in only when the lifter says they are resting (never "how was your day off?"
+   * on a day they meant to train).
+   */
+  flexible: boolean;
 }
 
 /**
@@ -559,9 +565,11 @@ export function restEligibility(snapshot: Snapshot, now: number): RestEligibilit
   // Today's own Day off is left out, so logging it never turns today into a rest day.
   const target = sched ? fullTarget : excusedTarget(fullTarget, week, firstIndex, addDays(today, -1), perDay, logs);
   const trainingDay = sched ? sched.planned.has(i) && today >= sched.from : overSlack(target, doneBefore, i) > 0;
+  const restEligible = !trainedToday && !trainingDay;
+  const owed = Math.max(0, target - done);
   return {
-    restEligible: !trainedToday && !trainingDay,
-    trainedToday, dayOffToday, scheduled: !!sched, owed: Math.max(0, target - done), daysLeft: 6 - i,
+    restEligible, trainedToday, dayOffToday, scheduled: !!sched, owed, daysLeft: 6 - i,
+    flexible: !sched && restEligible && !dayOffToday && owed > 0,
   };
 }
 

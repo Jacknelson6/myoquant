@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { LinkButton } from '@/components/ui';
 import { motion } from 'framer-motion';
 import { BarChart3, LayoutGrid, Layers, MessageSquare, TrendingUp } from 'lucide-react';
 import { MarketingNav, MarketingFooter } from '@/components/marketing-chrome';
@@ -75,18 +75,12 @@ export default function FeaturesPage() {
         </div>
 
         <div className="mt-12 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-          <Link
-            href="/auth"
-            className="inline-flex min-h-[44px] h-12 items-center justify-center rounded-[16px] btn-priority px-8 text-sm font-semibold"
-          >
+          <LinkButton href="/auth" variant="priority" className="px-8">
             Create free account
-          </Link>
-          <Link
-            href="/"
-            className="inline-flex min-h-[44px] h-12 items-center justify-center rounded-[16px] border border-border-strong px-8 text-sm font-semibold text-foreground transition hover:bg-surface-hover active:scale-[0.97]"
-          >
+          </LinkButton>
+          <LinkButton href="/" variant="outline" className="px-8">
             Back to home
-          </Link>
+          </LinkButton>
         </div>
       </div>
       <MarketingFooter />

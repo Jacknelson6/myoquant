@@ -97,3 +97,14 @@ test("the streak page counts perfect weeks gently, with no stray spacing", () =>
   assert.equal(perfectWeeksLine(1), "1 perfect week so far.");
   assert.equal(perfectWeeksLine(5), "5 perfect weeks so far.");
 });
+
+test("lastTrainedLabel says when the last Session was, so a skipped day shows on Home", async () => {
+  const { lastTrainedLabel } = await import("../src/lib/home-summary.ts");
+  const now = new Date(2026, 11, 7, 9).getTime();
+  const meso = (at: number) => [{ completedWorkouts: [{ completedAt: at }] }] as never;
+  assert.equal(lastTrainedLabel([], now), null);
+  assert.equal(lastTrainedLabel(meso(new Date(2026, 11, 7, 7).getTime()), now), "today");
+  assert.equal(lastTrainedLabel(meso(new Date(2026, 11, 6, 20).getTime()), now), "yesterday");
+  assert.equal(lastTrainedLabel(meso(new Date(2026, 11, 4, 7).getTime()), now), "Friday");
+  assert.equal(lastTrainedLabel(meso(new Date(2026, 10, 20, 7).getTime()), now), "17 days ago");
+});

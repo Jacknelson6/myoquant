@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Copy, EllipsisVertical, MoreHorizontal, PlusSquare, Share, Star } from "lucide-react";
-import { Button, Sheet, SELECTED_CHIP } from "@/components/ui";
+import { Button, Segmented, Sheet } from "@/components/ui";
 import { MyoquantTile } from "@/components/brand";
 import { cn } from "@/lib/utils";
 import {
@@ -281,23 +281,14 @@ export function InstallGuideSheet({ open, onClose }: { open: boolean; onClose: (
         )
       }
     >
-      <div role="radiogroup" aria-label="Your phone" className="mx-auto mb-5 grid max-w-[260px] grid-cols-2 gap-1 rounded-full bg-white/[0.06] p-1">
-        {(["ios", "android"] as const).map((p) => (
-          <button
-            key={p}
-            type="button"
-            role="radio"
-            aria-checked={phone === p}
-            onClick={() => choose(p)}
-            className={cn(
-              "min-h-[40px] rounded-full text-sm font-medium transition-colors",
-              phone === p ? SELECTED_CHIP : "text-foreground/70"
-            )}
-          >
-            {p === "ios" ? "iPhone" : "Android"}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        id="install-phone"
+        label="Your phone"
+        value={phone}
+        onChange={choose}
+        options={[{ value: "ios", label: "iPhone" }, { value: "android", label: "Android" }]}
+        className="mx-auto mb-5 max-w-[260px]"
+      />
       {/* Drawn at 168x330, shown at 82% so the demo and the step fit a phone without scrolling. */}
       <div className="mx-auto h-[271px] w-[138px]">
         <div className="origin-top-left scale-[0.82]">

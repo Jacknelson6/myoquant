@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronRight, Search, SlidersHorizontal } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { EXERCISE_DATABASE } from "@/lib/exercises";
 import { ALL_MUSCLE_GROUPS, type Exercise, type MuscleGroup } from "@/lib/training/types";
@@ -11,9 +10,9 @@ import { PATTERNS, filterLibrary, patternFor, type MovementPattern } from "@/lib
 import { libraryLines } from "@/lib/progress/myo-voice";
 import { expandCollapse } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { SELECTED_CHIP } from "@/components/ui";
+import { SELECTED_CHIP, SubPage } from "@/components/ui";
 import { AuthGuard } from "@/components/auth-guard";
-import { PageTransition } from "@/components/page-transition";
+
 import { MyoLine } from "@/components/trainer/trainer";
 import { MyoFrame } from "@/components/exercises/myo-demo";
 import { ExerciseDetailSheet } from "@/components/exercises/exercise-detail";
@@ -58,14 +57,8 @@ function ExerciseLibrary() {
   const active = (pattern ? 1 : 0) + (muscle ? 1 : 0);
 
   return (
-    <PageTransition>
-      <div className="px-4 pb-24 pt-6">
-        <header className="mb-4 flex items-center gap-1">
-          <Link href="/workout" aria-label="Back to Workout" className="-ml-2 flex h-11 w-11 items-center justify-center text-text-muted">
-            <ChevronLeft size={22} aria-hidden="true" />
-          </Link>
-          <h1 className="text-title font-normal tracking-[-0.02em]">Exercises</h1>
-        </header>
+    <SubPage title="Exercises" backHref="/mesocycle">
+        <div className="px-4 pb-24">
 
         <div className="flex gap-2">
           <label className="relative min-w-0 flex-1">
@@ -136,7 +129,7 @@ function ExerciseLibrary() {
                       onClick={() => setOpen(e)}
                       className="flex min-h-[56px] w-full items-center gap-3 px-3 py-1.5 text-left transition-colors pointer-fine:hover:bg-white/[0.03]"
                     >
-                      <MyoFrame pattern={g.id} size={44} />
+                      <MyoFrame demo={g.id} size={44} />
                       <span className="min-w-0 flex-1 truncate text-base text-foreground">{e.name}</span>
                       <ChevronRight size={18} className="shrink-0 text-text-muted" aria-hidden="true" />
                     </button>
@@ -148,6 +141,6 @@ function ExerciseLibrary() {
         </div>
       </div>
       <ExerciseDetailSheet exercise={open} onClose={() => setOpen(null)} />
-    </PageTransition>
+    </SubPage>
   );
 }

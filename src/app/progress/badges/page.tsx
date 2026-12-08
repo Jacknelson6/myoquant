@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+
 import { useAppStore } from "@/lib/store";
 import { useProgress } from "@/components/use-progress";
 import { badgeDef, badgeSeenId, type BadgeId, type BadgeProgress } from "@/lib/progress/badges";
@@ -10,9 +9,9 @@ import { getExerciseById } from "@/lib/exercises";
 import { DEFAULT_WEIGHT_UNIT } from "@/lib/settings-logic";
 import { cn } from "@/lib/utils";
 import { AuthGuard } from "@/components/auth-guard";
-import { PageTransition } from "@/components/page-transition";
+
 import { Explainer } from "@/components/explainer";
-import { SectionTitle, Sheet, Stat } from "@/components/ui";
+import { SectionTitle, Sheet, Stat, SubPage } from "@/components/ui";
 import { BadgeArt, LevelShield, tierName } from "@/components/badges/badge-art";
 import { LevelBar } from "@/components/rewards/reward-art";
 import { bandGlow, REWARD_ACCENT, tint } from "@/lib/progress/art";
@@ -50,20 +49,11 @@ function BadgesContent() {
   };
 
   return (
-    <PageTransition>
-      <div className="px-4 pb-4 pt-6">
-        <header className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-1">
-            <Link href="/progress" aria-label="Back to Progress" className="-ml-2 flex h-11 w-11 items-center justify-center text-text-muted">
-              <ChevronLeft size={22} aria-hidden="true" />
-            </Link>
-            <h1 className="text-title font-normal tracking-[-0.02em]">Badges</h1>
-          </div>
-          <Explainer compact className="-mr-2">
+    <SubPage title="Badges" backHref="/progress" trailing={<><Explainer compact className="-mr-2">
             <p><strong className="text-foreground">Badges</strong> come from your training history, so a session logged anywhere counts. Most have tiers: bronze, silver, gold, then gem.</p>
             <p><strong className="text-foreground">Locked badges</strong> show how close you are. Tap any badge to see how to earn it.</p>
-          </Explainer>
-        </header>
+          </Explainer></>}>
+        <div className="px-4 pb-4">
 
         <section className="card-flat relative flex items-center gap-4 overflow-hidden px-4 py-4" aria-label={`Level ${xp.level}`}>
           <span aria-hidden="true" className="pointer-events-none absolute -left-8 -top-10 h-36 w-36 rounded-full blur-3xl" style={{ background: tint(REWARD_ACCENT, bandGlow(xp.level) / 2) }} />
@@ -112,7 +102,7 @@ function BadgesContent() {
       <Sheet open={!!selected} onClose={() => setOpenId(null)} title={selected ? badgeDef(selected.id).name : undefined}>
         {selected && <BadgeDetail badge={selected} />}
       </Sheet>
-    </PageTransition>
+    </SubPage>
   );
 }
 

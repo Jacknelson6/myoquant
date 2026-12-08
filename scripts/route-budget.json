@@ -3,7 +3,7 @@
   "budgets": {
     "/": 315,
     "/auth": 310,
-    "/dashboard": 340,
+    "/dashboard": 345,
     "/exercises": 325,
     "/features": 310,
     "/guidebook": 305,
@@ -12,13 +12,13 @@
     "/p": 310,
     "/pricing": 310,
     "/privacy": 310,
-    "/progress": 335,
+    "/progress": 340,
     "/progress/badges": 335,
     "/progress/learn": 325,
     "/settings": 335,
     "/settings/advanced": 335,
-    "/streak": 330,
+    "/streak": 335,
     "/terms": 310,
-    "/workout": 360
+    "/workout": 368
   }
 }

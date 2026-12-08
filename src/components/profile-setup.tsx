@@ -12,7 +12,7 @@ import { VOLUME_DEFAULTS } from "@/lib/volume-defaults";
 import { cn } from "@/lib/utils";
 import type { IconName } from "@/lib/progress/icons";
 import { onboardingLines as lines, type MyoPose } from "@/lib/progress/myo-voice";
-import { Button } from "@/components/ui";
+import { Button, ChoiceGroup, RadioTile } from "@/components/ui";
 import { Myo } from "@/components/myo/myo";
 import { EmberIcon } from "@/components/rewards/ember-icon";
 
@@ -234,26 +234,29 @@ function useTileIn() {
   });
 }
 
+/** An option tile that fades in and presses like the rest of the setup flow. */
+const MotionTile = motion.create(RadioTile);
+
 function Tiles<T extends string>({ label, options, value, onPick }: {
   label: string; options: Option<T>[]; value: T | null; onPick: (v: T) => void;
 }) {
   const tileIn = useTileIn();
   return (
-    <div role="radiogroup" aria-label={label} className="space-y-3">
+    <ChoiceGroup label={label} className="space-y-3">
       {options.map((o, i) => {
         const on = value === o.value;
         return (
-          <motion.button key={o.value} type="button" role="radio" aria-checked={on} onClick={() => onPick(o.value)}
+          <MotionTile key={o.value} selected={on} onClick={() => onPick(o.value)}
             {...tileIn(i)} whileTap={{ scale: 0.98 }}
             className="card flex min-h-[68px] w-full items-center gap-4 px-4 text-left">
             <Selected on={on} />
             <EmberIcon name={o.icon} size={40} dim={value !== null && !on} className="transition-[filter,opacity] duration-200" />
             <span className="relative flex-1 text-md font-medium text-foreground">{o.label}</span>
             {on && <Check size={20} aria-hidden="true" className="relative shrink-0 text-ember" />}
-          </motion.button>
+          </MotionTile>
         );
       })}
-    </div>
+    </ChoiceGroup>
   );
 }
 
@@ -268,39 +271,39 @@ function GoalStep({ value, onChange }: { value: Goal | null; onChange: (g: Goal)
 function DayTiles({ value, onPick }: { value: number | null; onPick: (d: number) => void }) {
   const tileIn = useTileIn();
   return (
-    <div role="radiogroup" aria-label={lines.days} className="grid grid-cols-5 gap-2.5">
+    <ChoiceGroup label={lines.days} className="grid grid-cols-5 gap-2.5">
       {DAYS.map((d, i) => {
         const on = value === d;
         return (
-          <motion.button key={d} type="button" role="radio" aria-checked={on} aria-label={`${d} days`} onClick={() => onPick(d)}
+          <MotionTile key={d} selected={on} aria-label={`${d} days`} onClick={() => onPick(d)}
             {...tileIn(i)} whileTap={{ scale: 0.95 }}
             className="card flex aspect-[4/5] items-center justify-center">
             <Selected on={on} />
             <span className={cn("relative font-mono text-title font-light tabular-nums", on ? "text-ember" : "text-foreground")}>{d}</span>
-          </motion.button>
+          </MotionTile>
         );
       })}
-    </div>
+    </ChoiceGroup>
   );
 }
 
 function UnitTiles({ value, onPick }: { value: WeightUnit; onPick: (u: WeightUnit) => void }) {
   const tileIn = useTileIn();
   return (
-    <div role="radiogroup" aria-label={lines.units} className="grid grid-cols-2 gap-3">
+    <ChoiceGroup label={lines.units} className="grid grid-cols-2 gap-3">
       {UNITS.map((u, i) => {
         const on = value === u.value;
         return (
-          <motion.button key={u.value} type="button" role="radio" aria-checked={on} onClick={() => onPick(u.value)}
+          <MotionTile key={u.value} selected={on} onClick={() => onPick(u.value)}
             {...tileIn(i)} whileTap={{ scale: 0.97 }}
             className="card flex flex-col items-center justify-center gap-1 py-7">
             <Selected on={on} />
             <span className={cn("relative font-mono text-4xl font-light", on ? "text-ember" : "text-foreground")}>{u.short}</span>
             <span className="relative text-base text-foreground/90">{u.label}</span>
-          </motion.button>
+          </MotionTile>
         );
       })}
-    </div>
+    </ChoiceGroup>
   );
 }
 
