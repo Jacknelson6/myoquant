@@ -52,3 +52,13 @@ export function windowOpensAt(s: WakeSettings, d: LocalDate): number | null {
   const deadline = deadlineFor(s, d);
   return deadline === null ? null : deadline - (s.graceMinutes + WINDOW_LEAD_MINUTES) * 60_000;
 }
+
+/** The first scheduled wake check after local date `d`, within `maxDays`, or null when none is set. */
+export function nextWindowAfter(s: WakeSettings, d: LocalDate, maxDays = 14): { date: LocalDate; opensAt: number } | null {
+  for (let i = 1; i <= maxDays; i++) {
+    const date = addDays(d, i);
+    const opensAt = windowOpensAt(s, date);
+    if (opensAt !== null) return { date, opensAt };
+  }
+  return null;
+}

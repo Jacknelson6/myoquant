@@ -73,7 +73,12 @@ function SetupForm({ existing, run }: { existing: Settings | null; run: Run }) {
   const canAdd = customTarget.length >= 3 && customTarget.length <= 60 && !targets.includes(customTarget) && targets.length < 12;
   const offTomorrow = offDates.includes(tomorrow);
   const validUrl = (() => { try { return payUrl.trim().startsWith("https://") && Boolean(new URL(payUrl.trim())); } catch { return false; } })();
-  const valid = targets.length > 0 && recipient.trim().length > 0 && validUrl;
+  // Says why Save is off, one thing at a time.
+  const missing = targets.length === 0 ? "Pick something to photograph."
+    : recipient.trim().length === 0 ? "Add who gets paid."
+    : !validUrl ? "Pay link must start with https://"
+    : null;
+  const valid = missing === null;
 
   async function save() {
     setSaving(true);
@@ -156,7 +161,8 @@ function SetupForm({ existing, run }: { existing: Settings | null; run: Run }) {
         </section>
 
         <div>
-          {!existing && <p className="mb-3 text-sm text-text-muted">Misses count from tomorrow.</p>}
+          {missing ? <p className="mb-3 text-sm text-text-muted">{missing}</p>
+            : !existing && <p className="mb-3 text-sm text-text-muted">Misses count from tomorrow.</p>}
           <Button variant="priority" block disabled={!valid || saving} onClick={() => void save()}>{saving ? "Saving…" : "Save"}</Button>
           {message && <p className="mt-3 text-sm text-foreground/85" role="alert">{message}</p>}
         </div>

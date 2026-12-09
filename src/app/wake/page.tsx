@@ -9,6 +9,7 @@ import { BigNumber, Button, EmptyState, IconButton, PageSkeleton, SubPage } from
 import { Myo } from "@/components/myo/myo";
 import { formatCents, useWake, WAKE_ERRORS, type WakeState } from "@/components/wake/use-wake";
 import { photoToJpegDataUrl } from "@/lib/wake/image";
+import { addDays, nextWindowAfter, weekdayOf } from "@/lib/wake/schedule";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +34,8 @@ function timeLeft(ms: number): string {
 function clock(ms: number, timeZone: string): string {
   return new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
 }
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 function WakeContent() {
   const router = useRouter();
@@ -99,6 +102,10 @@ function WakeContent() {
   const { settings, today } = state;
   const late = today.status === "open" && today.deadline !== null && now > today.deadline;
   const early = today.status === "open" && today.opensAt !== null && now < today.opensAt;
+  // A first setup starts the next day: say so instead of a bare "no check today".
+  const next = today.status === "none" || today.status === "off" ? nextWindowAfter(settings, today.date) : null;
+  const notStarted = !!settings.activeFrom && today.date < settings.activeFrom;
+  const nextDay = next ? (next.date === addDays(today.date, 1) ? "tomorrow" : WEEKDAYS[weekdayOf(next.date)]) : null;
 
   return (
     <SubPage title="Wake Me Up" backHref="/dashboard" trailing={settingsButton}>
@@ -143,7 +150,16 @@ function WakeContent() {
               </>
             )}
             {(today.status === "none" || today.status === "off") && (
-              <h2 className="text-2xl font-semibold leading-tight tracking-[-0.01em]">No wake check today</h2>
+              <>
+                <h2 className="text-2xl font-semibold leading-tight tracking-[-0.01em]">
+                  {notStarted && nextDay ? `Starts ${nextDay}` : "No wake check today"}
+                </h2>
+                {next && nextDay && (
+                  <p className="mt-2 text-sm tabular-nums text-text-muted">
+                    {notStarted ? `Opens at ${clock(next.opensAt, settings.timezone)}` : `Next opens ${nextDay} at ${clock(next.opensAt, settings.timezone)}`}
+                  </p>
+                )}
+              </>
             )}
           </div>
         </section>

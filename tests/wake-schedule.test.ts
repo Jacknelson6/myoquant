@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addDays, deadlineFor, localDateIn, weekdayOf, windowOpensAt, zonedToUtc } from "../src/lib/wake/schedule.ts";
+import { addDays, deadlineFor, localDateIn, nextWindowAfter, weekdayOf, windowOpensAt, zonedToUtc } from "../src/lib/wake/schedule.ts";
 import type { WakeSettings } from "../src/lib/wake/types.ts";
 
 const base: WakeSettings = {
@@ -38,4 +38,13 @@ test("no deadline when off: unscheduled weekday, off date, before activeFrom, di
   assert.equal(deadlineFor(base, "2026-11-30"), null);
   assert.equal(deadlineFor({ ...base, activeFrom: null }, "2026-12-08"), null);
   assert.equal(deadlineFor({ ...base, enabled: false }, "2026-12-08"), null);
+});
+
+test("nextWindowAfter finds the first scheduled check after a date", () => {
+  const fresh = { ...base, activeFrom: "2026-12-10" };
+  assert.deepEqual(nextWindowAfter(fresh, "2026-12-09"), { date: "2026-12-10", opensAt: windowOpensAt(fresh, "2026-12-10") });
+  // Saturday is scheduled, Sunday is not: from Saturday the next check is Monday.
+  assert.equal(nextWindowAfter(base, "2026-12-12")?.date, "2026-12-14");
+  assert.equal(nextWindowAfter({ ...base, offDates: ["2026-12-14"] }, "2026-12-12")?.date, "2026-12-15");
+  assert.equal(nextWindowAfter({ ...base, enabled: false }, "2026-12-12"), null);
 });
