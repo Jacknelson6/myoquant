@@ -8,9 +8,9 @@ import { cn } from "@/lib/utils";
 import { formatCents, useWake } from "@/components/wake/use-wake";
 
 /**
- * Wake Me Up on Today: the morning's photo while its window is open, otherwise what is owed. Nothing for a signed-out
- * or local-only lifter (it needs the server), nothing before setup, and nothing on a quiet morning with a clean slate.
- * Shown with or without an active plan; it renders nothing at all when quiet, so it leaves no gap.
+ * Wake Me Up on Today: the morning's photo while its window is open, what is owed, an invitation before setup, and a
+ * quiet row with the streak otherwise, so the feature is always one tap from Home. Nothing for a signed-out or
+ * local-only lifter (it needs the server). Shown with or without an active plan.
  */
 export function WakeCard({ className }: { className?: string }) {
   const { user } = useAuth();
@@ -20,13 +20,22 @@ export function WakeCard({ className }: { className?: string }) {
 }
 
 function WakeCardBody({ className }: { className?: string }) {
-  const { state } = useWake();
+  const { state, loading } = useWake();
   const now = useNow().getTime();
-  const today = state?.today;
-  if (!state?.settings || !today) return null;
+  if (loading || !state) return null;
+  if (!state.settings) {
+    return (
+      <Card as="section" className={cn("p-5", className)}>
+        <h2 className="text-base font-medium">Wake Me Up</h2>
+        <p className="mt-1 hidden text-sm text-text-muted md:block">Snap a photo each morning to prove you&apos;re up.</p>
+        <LinkButton href="/wake/setup" variant="secondary" block className="mt-4">Set up</LinkButton>
+      </Card>
+    );
+  }
+  const today = state.today;
 
   // The server sends the target only once the window opens.
-  const open = today.status === "open" && today.target !== null && today.opensAt !== null && now >= today.opensAt
+  const open = !!today && today.status === "open" && today.target !== null && today.opensAt !== null && now >= today.opensAt
     && (today.deadline === null || now <= today.deadline);
   if (open) {
     return (
@@ -44,5 +53,12 @@ function WakeCardBody({ className }: { className?: string }) {
       </Card>
     );
   }
-  return null;
+  return (
+    <Card as="section" className={cn("flex items-center justify-between gap-3 p-4", className)}>
+      <p className="text-sm tabular-nums">
+        Wake Me Up{!state.settings.enabled ? " is off" : state.streak > 0 ? ` · ${state.streak}-day streak` : ""}
+      </p>
+      <LinkButton href="/wake/setup" size="sm" variant="ghost">{state.settings.enabled ? "Edit" : "Turn on"}</LinkButton>
+    </Card>
+  );
 }
